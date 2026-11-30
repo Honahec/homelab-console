@@ -16,9 +16,15 @@ user's own privileges and the App's installation permissions.
 Configure Worker secrets named `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
 `SESSION_SECRET`. Use at least 32 random bytes for the session key. For local
 development, use an App with the local callback and put those values in
-`.dev.vars`. For a hosted instance, use Wrangler secrets and run `pnpm deploy`
-with your Cloudflare account credentials. Configure your own custom domain in
-Wrangler if needed.
+`.dev.vars`. The production Worker uses the name and custom domain in `wrangler.jsonc`.
+When self-hosting, replace the domain with yours or remove the `routes` entry
+to use workers.dev. Set the OAuth secrets on that Worker.
+
+To publish from GitHub, configure the `CLOUDFLARE_API_TOKEN` Actions secret
+and `CLOUDFLARE_ACCOUNT_ID` repository variable in the console repository.
+The workflow deploys a validated build on pushes to main or manual dispatch
+from main. Pull requests run the checks. For a local release, sign in with
+Wrangler and run `pnpm deploy` from the console repository.
 
 ## Connect a project
 
