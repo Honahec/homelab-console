@@ -16,9 +16,10 @@ user's own privileges and the App's installation permissions.
 Configure Worker secrets named `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
 `SESSION_SECRET`. Use at least 32 random bytes for the session key. For local
 development, use an App with the local callback and put those values in
-`.dev.vars`. The production Worker uses the name and custom domain in `wrangler.jsonc`.
-When self-hosting, replace the domain with yours or remove the `routes` entry
-to use workers.dev. Set the OAuth secrets on that Worker.
+`.dev.vars`. By default Wrangler publishes the console at the workers.dev URL
+for your account. To use your own hostname, add a Custom Domain under the
+Worker's **Settings → Domains & Routes** in Cloudflare. Set the GitHub App
+callback URL to match the hostname you use to sign in.
 
 To publish from GitHub, configure the `CLOUDFLARE_API_TOKEN` Actions secret
 and `CLOUDFLARE_ACCOUNT_ID` repository variable in the console repository.
