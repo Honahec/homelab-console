@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -113,11 +114,11 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
         ))}
         {available && info && (
           <>
-            {info.deploymentFiles && <p>本次更新包含私库部署文件的变更。</p>}
+            {info.deploymentFiles && <p><strong>本次更新包含私库部署文件的变更。</strong></p>}
             {info.breaking && (
               <Alert>
                 <AlertDescription>
-                  此次升级包含破坏性变更。请先完成发布说明中列出的准备步骤。
+                  此次升级包含破坏性变更。请先阅读上方的迁移步骤。
                 </AlertDescription>
               </Alert>
             )}
@@ -141,7 +142,7 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
                       disabled={update.isPending}
                       onChange={(e) => setIncludeStarter(e.target.checked)}
                     />
-                    在 {projectName} 创建拉取请求，供我审阅
+                    在 {projectName} 创建 Pull Request
                   </label>
                 )}
                 {info.breaking && (
@@ -177,10 +178,12 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
         )}
         <Button
           variant="outline"
+          aria-busy={status.isFetching}
           disabled={status.isFetching || update.isPending}
           onClick={() => void status.refetch()}
         >
-          重新检查
+          {status.isFetching && <Spinner data-icon="inline-start" aria-hidden="true" />}
+          {status.isFetching ? "正在检查…" : "重新检查"}
         </Button>
       </DialogContent>
     </Dialog>
