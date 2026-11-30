@@ -1,5 +1,7 @@
 # Set up the console
 
+## Configure GitHub sign-in
+
 Create a GitHub App with a callback at `https://<console-host>/api/auth/callback`.
 Enable expiring user access tokens. Install the App in the account that owns
 the private project and grant it access to that project. To serve multiple
@@ -13,28 +15,18 @@ repository Variables and Secrets write permissions. GitHub applies both the
 user's own privileges and the App's installation permissions.
 [Creating a repository](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
 
-Configure Worker secrets named `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
-`SESSION_SECRET`. Use at least 32 random bytes for the session key. For local
-development, use an App with the local callback and put those values in
-`.dev.vars`. By default Wrangler publishes the console at the workers.dev URL
-for your account. To use your own hostname, add a Custom Domain under the
-Worker's **Settings → Domains & Routes** in Cloudflare. Set the GitHub App
-callback URL to match the hostname you use to sign in.
+## Deploy to Cloudflare
 
-To publish from GitHub, configure the `CLOUDFLARE_API_TOKEN` Actions secret
-and `CLOUDFLARE_ACCOUNT_ID` repository variable in the console repository.
-The workflow checks pushes to main and pull requests. Production releases use
-stable version tags such as `v1.0.0`. Before bumping the version, add a heading such as
-`## v1.0.1` to the top of [CHANGELOG.md](../CHANGELOG.md) and commit the
-user-facing changes and any upgrade instructions under it. Then run
-`npm version patch` (or `minor` / `major`) and `git push --atomic origin main --follow-tags`.
-Actions verifies the tag matches `package.json`, checks the build, deploys the
-version when Cloudflare credentials are configured, and publishes that changelog entry in the Actions summary and GitHub Releases.
-
-The README button creates a copy in your Git account and builds it in Cloudflare.
-Use the detected build and deploy commands. Workers Builds can run on every
-push, and the deploy command skips an already deployed package version. For a
-local release, sign in with Wrangler and run `pnpm deploy`.
+1. Open the **Deploy to Cloudflare** button in the [README](../README.md).
+   Choose your Cloudflare and Git accounts, then select a name for the Worker
+   and the repository that will hold your copy of the console.
+2. Enter the GitHub App's client ID and client secret as `GITHUB_CLIENT_ID`
+   and `GITHUB_CLIENT_SECRET`. For `SESSION_SECRET`, generate a separate random
+   key with `openssl rand -hex 32`. Accept the detected build and deploy commands.
+3. Open the workers.dev URL shown after deployment. To use your own hostname,
+   add a Custom Domain under the Worker's **Settings → Domains & Routes**.
+   Set the GitHub App callback to `https://<your-console-host>/api/auth/callback`
+   for the hostname you chose, then sign in to the console.
 
 ## Connect a project
 
