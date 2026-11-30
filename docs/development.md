@@ -41,6 +41,11 @@ Configure the `CLOUDFLARE_API_TOKEN` Actions secret and
    with `git push --atomic origin main --follow-tags`.
 3. Open the Actions run for the tag. It checks the version and build, deploys
    the Worker when Cloudflare credentials are configured, and copies the
-   changelog entry into the run summary and the GitHub Release.
+   changelog entry into the run summary and the GitHub Release. The release
+   job advances the `latest` install branch to the commit identified by the
+   latest published stable tag. Each version keeps its own tag.
 
-For a local release, sign in with Wrangler and run `pnpm deploy`.
+For a local deployment of the latest published version, fetch the tags and
+check out the tag shown in [Releases](https://github.com/Honahec/homelab-console/releases/latest).
+Install dependencies with `pnpm install --frozen-lockfile`, sign in with
+Wrangler, and run `pnpm run deploy`.

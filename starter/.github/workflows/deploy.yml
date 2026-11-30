@@ -37,7 +37,7 @@ jobs:
       matrix: ${{ steps.targets.outputs.matrix }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/validate-stack
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -71,7 +71,7 @@ jobs:
             | if $host != "" and length == 0 then error("active host not found") else . end
           ')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: generated-config
           path: ${{ runner.temp }}/generated
@@ -92,14 +92,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.validate.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Reject obsolete deployments
         run: |
           git fetch --depth=1 origin main
           git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- config cue.mod cmd/homelab ops go.mod go.sum
       - name: Build homelab CLI
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/homelab" ./cmd/homelab
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: generated-config
           path: ${{ runner.temp }}/generated
@@ -114,7 +114,7 @@ jobs:
             exit 1
           }
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ vars.GHCR_USERNAME || github.repository_owner }}
@@ -233,7 +233,7 @@ jobs:
             --arg observedAt "$(date -u +%FT%TZ)" --arg previousRevision "$PREVIOUS" --argjson managed "$MANAGED" \
             --argjson environmentFiles "$environment_files" \
             '{host: $host, revision: $revision, state: $state, managed: $managed, observedAt: $observedAt, environmentFiles: $environmentFiles} | if $previousRevision == "" then . else . + {previousRevision: $previousRevision} end' > "$RUNNER_TEMP/deployment-result.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: deployment-${{ matrix.host }}-${{ github.run_attempt }}

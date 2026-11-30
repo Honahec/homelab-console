@@ -33,7 +33,7 @@ jobs:
       group: homelab-host-${{ inputs.host }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check inventory and revision
         id: target
         env:
@@ -82,7 +82,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets[format('{0}_SSH_KEY', steps.target.outputs.prefix)] }}
           ENCRYPTED_ENV: ${{ inputs.payload }}
         run: bash .github/scripts/host-lifecycle.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: host-result-${{ github.run_attempt }}
           path: ${{ runner.temp }}/host-result.json

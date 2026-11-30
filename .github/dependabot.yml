@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    groups:
+      javascript:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: "gomod"
+    directories:
+      - "/cue"
+      - "/starter"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    groups:
+      go-modules:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/starter/.github/workflows"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
