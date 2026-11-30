@@ -37,6 +37,7 @@ import { Issue } from "./Controls";
 import { Changes, Deployments } from "./Activity";
 
 import { ConsoleUpdate } from "./ConsoleUpdate";
+import { PrivateDeploymentUpdate } from "./PrivateDeploymentUpdate";
 import { Projects } from "./Projects";
 
 const Workspace = lazy(() =>
@@ -233,6 +234,7 @@ export default function App() {
             </div>
           </header>
           <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
+            <PrivateDeploymentUpdate project={selected.id} />
             <Issue error={logout.error || deployment.error} />
             {page === "servers" && (
               <>

@@ -12,7 +12,6 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, type Project } from "@/lib/api";
-import { version } from "../package.json";
 import { Issue } from "./Controls";
 
 export function Projects({
@@ -47,12 +46,6 @@ export function Projects({
     onSuccess: ({ id }) => location.replace("/?project=" + id),
   });
 
-  const sync = useMutation({
-    mutationFn: (id: string) => api<{ pull: string | null }>("project/starter-update", {
-      tag: "v" + version, acknowledgeBreaking: false,
-    }, id),
-  });
-
   const logoutButton = (
     <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>
       退出登录
@@ -83,17 +76,6 @@ export function Projects({
                 打开 {project.name}
               </Button>
             )
-          )}
-          {project && !pending && (
-            <>
-              <Button variant="outline" disabled={sync.isPending || task.isPending} onClick={() => sync.mutate(project.id)}>
-                {sync.isPending ? "正在检查部署文件…" : "同步私库部署文件"}
-              </Button>
-              <Issue error={sync.error} />
-              {sync.data && <p role="status">{sync.data.pull
-                ? <a className="underline" href={sync.data.pull}>查看部署文件更新 PR</a>
-                : "该仓库的部署文件已是当前版本。"}</p>}
-            </>
           )}
           <Tabs defaultValue="bind">
             <TabsList>

@@ -149,7 +149,7 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
                     <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
                       {includeStarter
                         ? "点击下方确认更新，中台会先创建或复用 PR，并在这里显示查看链接，然后开始更新中台。"
-                        : "如需稍后创建 PR，升级后点击侧栏「切换项目」→「同步私库部署文件」。"}
+                        : "升级后打开原项目，点击部署文件提示中的「创建迁移 PR」。"}
                     </p>
                   </div>
                 )}
