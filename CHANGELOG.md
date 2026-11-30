@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0.1
+
+### English
+
+- GitHub installations can follow stable releases automatically. A daily workflow applies upstream changes to the connected console repository, where Cloudflare builds the update. Open the project selector for the installed version and upgrade instructions.
+- Running `pnpm version patch`, `minor` or `major` opens a bilingual changelog draft in your Git editor. The saved notes and package version are included in the same tagged commit.
+- The installation button follows the latest stable tag. The console and starter include MIT license information, and the project accepts private vulnerability reports.
+
+### 中文
+
+- 通过 GitHub 安装的中台支持自动跟随正式版。工作流每天检查上游更新，把变更提交到连接 Cloudflare 的中台仓库，再由 Cloudflare 构建发布。项目选择页可查看当前版本和升级说明。
+- 运行 `pnpm version patch`、`minor` 或 `major` 时，Git 编辑器会打开双语更新日志草稿。保存后，更新说明和版本号会一起提交并打上标签。
+- 一键部署按钮跟随最新正式版标签。中台和 Starter 均附有 MIT 许可证，项目现已支持私密漏洞报告。
+
 ## v1.0.0
 
 ### English
