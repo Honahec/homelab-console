@@ -32,13 +32,14 @@ The final check uses CUE v0.17.0 on your PATH.
 Configure the `CLOUDFLARE_API_TOKEN` Actions secret and
 `CLOUDFLARE_ACCOUNT_ID` repository variable for the publishing repository.
 
-1. On an up-to-date main branch, add a heading such as `## v1.0.1` at the top
-   of the [changelog](../CHANGELOG.md). Summarize user-facing changes and upgrade steps
-   under `### English`, then translate each item in order under `### 中文`.
-   Commit both sections together.
-2. Run `pnpm version patch` for a patch release, or use `minor` or `major` for
-   the corresponding version bump. Push the commit and annotated tag together
-   with `git push --atomic origin main --follow-tags`.
+1. From a clean main checkout, run `pnpm version patch`, `minor`, or `major`.
+   The version hook opens the Git editor with a draft for the new version.
+   Write the English summary followed by its Chinese translation and save.
+   pnpm includes the changelog and package version in the tagged commit.
+   An editor failure or an empty language section cancels the bump.
+   For unattended releases, commit a completed entry first or set `GIT_EDITOR`
+   to a command that fills the supplied Markdown file.
+2. Review the tagged commit and run `git push --atomic origin main --follow-tags`.
 3. Open the Actions run for the tag. It checks the version and build, deploys
    the Worker when Cloudflare credentials are configured, and copies the
    changelog entry into the run summary and the GitHub Release. The release

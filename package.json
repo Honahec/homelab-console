@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "version": "node scripts/version-notes.mjs",
     "dev": "pnpm run build:cue && vite",
     "build": "pnpm run build:cue && pnpm run cf-typegen && tsc -b && vite build",
     "lint": "oxlint",

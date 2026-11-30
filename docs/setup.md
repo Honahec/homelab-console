@@ -28,6 +28,30 @@ user's own privileges and the App's installation permissions.
    Set the GitHub App callback to `https://<your-console-host>/api/auth/callback`
    for the hostname you chose, then sign in to the console.
 
+## Update an installed console
+
+Starting with v1.0.1, GitHub installations include **Update installed console**
+under Actions in the console source repository created by the deploy button.
+It checks the upstream stable release daily. Choose **Run workflow** on the
+default branch for an immediate check. Enable Actions if your repository asks.
+If the template import omitted the workflow, copy the
+[update workflow](https://github.com/Honahec/homelab-console/blob/latest/.github/workflows/update-console.yml)
+to the same path on your default branch.
+
+The updater applies the changes between version tags in your installation
+repository. It pushes the update to the default branch, which must be the
+branch connected to Cloudflare Workers Builds. The next successful build
+publishes the new version to your existing Worker. You can follow the
+deployment under the Worker's **Deployments** tab.
+
+The job needs permission to push application files to that branch. If an
+upstream change conflicts with your local edits, the job stops before pushing.
+Resolve the conflicting changes in a branch and merge them as an ordinary
+update. Repository workflows stay under your control. Disable the scheduled
+workflow in GitHub Actions to manage upgrades manually. GitLab installations
+can track the same [release tags](https://github.com/Honahec/homelab-console/releases)
+and apply them to their connected production branch.
+
 ## Connect a project
 
 - **Bind an existing project** by entering its GitHub `owner/repository`.

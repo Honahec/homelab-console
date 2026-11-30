@@ -9,7 +9,7 @@ in the selected private repository.
 
 Use the button to deploy the latest stable release to your own Cloudflare account. Supply the GitHub App
 client ID, client secret and a random session key in the setup form.
-[Setup guide](docs/setup.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
+[Setup guide](docs/setup.md) · [Updating an installation](docs/setup.md#update-an-installed-console) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
 
 ## Contributing
 

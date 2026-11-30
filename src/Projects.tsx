@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -118,6 +119,9 @@ export function Projects({
           <Button variant="ghost" onClick={onLogout} disabled={task.isPending}>
             退出登录
           </Button>
+          <a className="text-center text-sm text-muted-foreground underline" href="https://github.com/Honahec/homelab-console/blob/latest/docs/setup.md#update-an-installed-console">
+            v{version} · 更新中台
+          </a>
         </CardContent>
       </Card>
     </main>
