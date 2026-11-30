@@ -1,21 +1,23 @@
 # Changelog
 
-## Unreleased
+## v2.0.0
+
+<!-- private-deployment-files: true -->
 
 ### English
 
 - **Breaking:** Private projects now keep host settings in `config/<host>.cue` and shared CUE rules at the repository root. v2.0.0 can open both layouts. Older consoles can only open the original layout, so upgrade the console before merging a private migration PR.
 - The dashboard reads `.homelab-starter-version` when you open a project. A missing or outdated record prompts you to create a migration PR or review an existing one. Projects on the expected deployment version show no notice, including after a console-only release.
-- To migrate from v1.x, confirm the console update, wait for Cloudflare to finish and reopen your project. Choose “创建迁移 PR” if prompted, or “查看迁移 PR” if one is open. Verify that your hosts and services load and the PR checks pass before merging. To review the PR ahead of the upgrade, run `pnpm starter:migrate OWNER/PRIVATE-REPOSITORY v2.0.0` from the v2.0.0 console checkout.
-- Release highlights from v1.1.0–v1.1.2: standalone installations, release-tracking forks and the maintainer’s own instance can review stable releases and confirm upgrades in the console. A blue dot beside the running version signals an update. v2.0.0 places the branch and commit badge to its right and shows progress when rechecking.
+- To migrate from v1.1.2, confirm the console update, wait for Cloudflare to finish and reopen your project. Choose “创建迁移 PR” if prompted, or “查看迁移 PR” if one is open. Verify that your hosts and services load and the PR checks pass before merging. To review the PR ahead of the upgrade, run `pnpm starter:migrate OWNER/PRIVATE-REPOSITORY v2.0.0` from the v2.0.0 console checkout.
+- The update dialog flags releases that change private deployment files and lets you create a PR in the bound repository when confirming the upgrade. Rechecking shows progress. The dashboard displays the branch and commit to the right of the running version.
 - The README, setup guide and contributor guide are available in English and Simplified Chinese. CI now validates deployment workflows in the directory layout that private projects actually receive. The console’s JavaScript dependencies and CI actions, and the Starter’s Go dependencies, have also been updated.
 
 ### 中文
 
 - **破坏性变更：** 私库的主机配置保存在 `config/<主机>.cue`，共用的 CUE 规则移到仓库根目录。v2.0.0 可以打开新旧两种布局。旧版中台只能打开原布局，请先升级中台，再合并私库迁移 PR。
-- 打开项目时，控制台会读取 `.homelab-starter-version`。缺少版本记录或部署版本落后时，可以创建迁移 PR 或查看已有 PR。部署版本匹配时，控制台不显示提示；只更新中台的版本也不会要求迁移私库。
-- 从 v1.x 升级时，先在中台确认更新，等 Cloudflare 部署完成后重新打开原项目。根据提示点击「创建迁移 PR」或「查看迁移 PR」。确认主机和服务可以正常查看、PR 检查通过后再合并。如需提前审阅，可在 v2.0.0 中台源码目录运行 `pnpm starter:migrate OWNER/PRIVATE-REPOSITORY v2.0.0`。
-- 回顾 v1.1.0 至 v1.1.2：独立安装、跟踪正式版的 fork 和维护者自己的实例都可以在中台查看发布说明并确认升级。有更新时，当前版本号左侧显示蓝点。v2.0.0 将分支和提交标识放回版本号右侧，并在重新检查期间显示加载状态。
+- 打开项目时，控制台会读取 `.homelab-starter-version`。缺少版本记录或部署版本落后时，可以创建迁移 PR 或查看已有 PR。部署版本匹配时，控制台保持原样。仅更新中台的发布沿用原部署版本。
+- 从 v1.1.2 升级时，先在中台确认更新，等 Cloudflare 部署完成后重新打开原项目。根据提示点击「创建迁移 PR」或「查看迁移 PR」。确认主机和服务可以正常查看、PR 检查通过后再合并。如需提前审阅，可在 v2.0.0 中台源码目录运行 `pnpm starter:migrate OWNER/PRIVATE-REPOSITORY v2.0.0`。
+- 更新弹窗会标明哪些发布涉及私库部署文件，确认升级时可以一并在绑定的私库创建 PR。重新检查时会显示加载状态。控制台将分支和提交标识放回当前版本号右侧。
 - README、部署指南和贡献者指南均提供英文和简体中文。CI 会按私库实际接收的目录结构校验部署工作流。本次还更新了中台的 JavaScript 依赖、CI 使用的 Actions 和私库模板的 Go 依赖。
 
 ## v1.1.2
