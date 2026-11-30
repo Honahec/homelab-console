@@ -2,7 +2,13 @@ import { version } from "../package.json";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,10 +31,13 @@ export function Projects({
   const [name, setName] = useState("homelab");
   const task = useMutation({
     mutationFn: async (action: "bind" | "create" | "initialize") => {
-      if (action === "bind") return api<{ id: string }>("projects/bind", { name: existing.trim() });
+      if (action === "bind")
+        return api<{ id: string }>("projects/bind", { name: existing.trim() });
       let target = pending;
       if (action === "create") {
-        const { id } = await api<{ id: string }>("projects/create", { name: name.trim() });
+        const { id } = await api<{ id: string }>("projects/create", {
+          name: name.trim(),
+        });
         target = { id, name: login + "/" + name.trim(), pending: true };
         setPending(target);
       }
@@ -47,7 +56,10 @@ export function Projects({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {pending ? (
-            <Button disabled={task.isPending} onClick={() => task.mutate("initialize")}>
+            <Button
+              disabled={task.isPending}
+              onClick={() => task.mutate("initialize")}
+            >
               继续初始化 {pending.name}
             </Button>
           ) : (
@@ -98,7 +110,9 @@ export function Projects({
               >
                 <FieldGroup>
                   <Field>
-                    <FieldLabel htmlFor="new">在 {login} 下创建私有仓库</FieldLabel>
+                    <FieldLabel htmlFor="new">
+                      在 {login} 下创建私有仓库
+                    </FieldLabel>
                     <Input
                       id="new"
                       value={name}
@@ -115,12 +129,14 @@ export function Projects({
           </Tabs>
           {task.isPending && <p role="status">正在连接 GitHub…</p>}
           <Issue error={task.error || logoutError} />
-          {task.isError && pending && <p>请确认 GitHub App 已获此仓库的访问权，然后继续初始化。</p>}
+          {task.isError && pending && (
+            <p>请确认 GitHub App 已获此仓库的访问权，然后继续初始化。</p>
+          )}
           <Button variant="ghost" onClick={onLogout} disabled={task.isPending}>
             退出登录
           </Button>
-          <a className="text-center text-sm text-muted-foreground underline" href="https://github.com/Honahec/homelab-console/blob/latest/docs/setup.md#update-an-installed-console">
-            v{version} · 更新中台
+          <a className="text-center text-sm text-muted-foreground underline">
+            v{version}
           </a>
         </CardContent>
       </Card>
