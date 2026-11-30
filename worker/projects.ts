@@ -3,8 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { base64, defaultBranch, github } from "./github.ts";
 import { readProject, selectProject, type Environment } from "./session.ts";
-import { starterMarker } from "./starter-update.ts";
-import manifest from "../package.json" with { type: "json" };
+import { installedDeployment, starterMarker } from "./starter-update.ts";
 import { checkLayout, privateRepo } from "./project-repository.ts";
 import additions from "./starter.generated.json" with { type: "json" };
 
@@ -71,7 +70,7 @@ projectRoutes.post("/initialize", async (c) => {
           branch: { repositoryNameWithOwner: data.full_name, branchName: defaultBranch },
           expectedHeadOid: head.sha,
           message: { headline: "feat: initialize private homelab" },
-          fileChanges: { additions: [...additions, { path: starterMarker, contents: base64("v" + manifest.version + "\n") }] },
+          fileChanges: { additions: [...additions, { path: starterMarker, contents: base64(installedDeployment + "\n") }] },
         },
       },
     );

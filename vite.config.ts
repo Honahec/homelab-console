@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import manifest from "./package.json" with { type: "json" };
+import { privateDeploymentVersion } from "./shared/deployment-notes.ts";
 import { spawnSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -13,6 +16,9 @@ const source = remote.match(/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|git@github\
 
 export default defineConfig({
   define: {
+    __PRIVATE_DEPLOYMENT_VERSION__: JSON.stringify(privateDeploymentVersion(
+      readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8"), "v" + manifest.version,
+    )),
     __CONSOLE_REPOSITORY__: JSON.stringify(source ?? ""),
     __CONSOLE_BRANCH__: JSON.stringify(process.env.WORKERS_CI_BRANCH ?? ""),
   },

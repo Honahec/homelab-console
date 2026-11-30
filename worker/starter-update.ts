@@ -18,6 +18,9 @@ import { privateFilePath } from "../shared/deployment-notes.ts";
 import { mergeCustomFiles } from "./starter-merge.ts";
 
 export const starterMarker = ".homelab-starter-version";
+declare const __PRIVATE_DEPLOYMENT_VERSION__: string;
+export const installedDeployment = typeof __PRIVATE_DEPLOYMENT_VERSION__ === "string"
+  ? __PRIVATE_DEPLOYMENT_VERSION__ : installed;
 const legacy = "v1.0.0";
 const lastUntracked = "v1.1.2";
 type Target = ReturnType<typeof repository>;
@@ -59,46 +62,63 @@ export async function syncStarter(c: Context<Environment>) {
       acknowledgeBreaking: z.boolean(),
     })
     .parse(await c.req.json());
+  let deployment = installedDeployment;
   if (tag !== installed) {
     const info = await releaseInfo();
     if (!info.releases.length || tag !== info.latest || (info.breaking && !acknowledgeBreaking))
       throw new HTTPException(409, { message: "请重新检查版本并确认迁移说明。" });
+    deployment = info.releases.find((release) => release.deploymentFiles)?.tag ?? deployment;
   }
 
-  const result = await prepareStarterPull(repository(c), tag);
+  const result = await prepareStarterPull(repository(c), tag, deployment);
   return c.json({ pull: result.pull }, result.created ? 201 : 200);
 }
 
-async function inspectStarter(target: Target, tag: string) {
+async function readVersion(target: Target, ref: string, tag: string) {
+  let baseline: string;
+  try {
+    baseline = (await fileAt(target, starterMarker, ref)).trim();
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 404) return undefined;
+    throw error;
+  }
+  if (!stable.test(baseline))
+    throw new HTTPException(409, { message: "请检查私库中的部署文件版本记录：" + starterMarker });
+  if (compare(baseline, tag) > 0)
+    throw new HTTPException(409, { message: "私库的部署文件版本高于此中台，请先检查中台更新。" });
+  return baseline;
+}
+
+async function openMigration({ client, owner, repo }: Target, branch: string) {
+  const { data } = await client.request("GET /repos/{owner}/{repo}/pulls", {
+    owner, repo, base: defaultBranch, head: owner + ":" + branch, state: "open",
+  });
+  return data.find((pr) => pr.head.repo?.id === pr.base.repo.id)?.html_url;
+}
+
+export async function starterStatus(c: Context<Environment>) {
+  const target = repository(c);
+  const version = await readVersion(target, defaultBranch, installed);
+  if (version && compare(version, installedDeployment) >= 0)
+    return c.json({ state: "current", pull: null });
+
+  const pull = await openMigration(target, "starter-sync/" + installedDeployment);
+  return c.json({ state: pull ? "open" : "required", pull: pull ?? null });
+}
+
+export async function prepareStarterPull(target: Target, tag: string, deployment = tag): Promise<{ pull: string | null; created?: boolean }> {
   const { client, owner, repo } = target;
   const dest = { owner, repo };
   const { data: head } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
-    ...dest,
-    ref: defaultBranch,
+    ...dest, ref: defaultBranch,
   });
+  const baseline = await readVersion(target, head.sha, tag);
+  if (baseline && compare(baseline, deployment) >= 0) return { pull: null };
+  const branch = "starter-sync/" + deployment;
+  const open = await openMigration(target, branch);
+  if (open) return { pull: open };
+
   const local = await treeAt(client, dest, head.commit.tree.sha);
-  const baseline = local.has(starterMarker)
-    ? (await fileAt(target, starterMarker, head.sha)).trim()
-    : undefined;
-  if (baseline !== undefined && !stable.test(baseline))
-    throw new HTTPException(409, { message: "请检查私库中的部署文件版本记录：" + starterMarker });
-  if (baseline && compare(baseline, tag) > 0)
-    throw new HTTPException(409, { message: "私库的部署文件版本高于此中台，请先检查中台更新。" });
-  if (baseline === tag) return { state: "current" as const };
-
-  const branch = "starter-sync/" + tag;
-  const existing = async () => {
-    const { data } = await client.request("GET /repos/{owner}/{repo}/pulls", {
-      ...dest,
-      base: defaultBranch,
-      head: owner + ":" + branch,
-      state: "open",
-    });
-    return data.find((pr) => pr.head.repo?.id === pr.base.repo.id)?.html_url;
-  };
-  const open = await existing();
-  if (open) return { state: "open" as const, pull: open };
-
   const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
     ...upstream,
     ref: tag,
@@ -121,34 +141,6 @@ async function inspectStarter(target: Target, tag: string) {
   const merged = await mergeCustomFiles(target, base, next, local);
   for (const path of merged.keys()) local.set(path, next.get(path)!);
   const edits = changedFiles(base, next, local, true);
-  // A project can already contain a release change that was applied by hand.
-  // Record the new baseline when its tracked files changed, so subsequent
-  // syncs compare against the version actually integrated by the operator.
-  const templateChanged = [...new Set([...base.keys(), ...next.keys()])].some((path) => {
-    const before = base.get(path),
-      after = next.get(path);
-    return (
-      (before?.type === "blob" || after?.type === "blob") &&
-      (before?.sha !== after?.sha || before?.mode !== after?.mode)
-    );
-  });
-  if (!edits.length && !merged.size && !(baseline && templateChanged))
-    return { state: "current" as const };
-
-  return { state: "required" as const, head, release, edits, merged, existing, branch };
-}
-
-export async function starterStatus(c: Context<Environment>) {
-  const plan = await inspectStarter(repository(c), installed);
-  return c.json({ state: plan.state, pull: plan.state === "open" ? plan.pull : null });
-}
-
-export async function prepareStarterPull(target: Target, tag: string): Promise<{ pull: string | null; created?: boolean }> {
-  const plan = await inspectStarter(target, tag);
-  if (plan.state !== "required") return { pull: plan.state === "open" ? plan.pull : null };
-  const { head, release, edits, merged, existing, branch } = plan;
-  const { client, owner, repo } = target;
-  const dest = { owner, repo };
   const extra = [...merged]
     .filter(([, entry]) => entry.changed)
     .map(([path, { content, mode }]) => ({
@@ -163,7 +155,7 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     head.commit.tree.sha,
     release.sha,
     edits,
-    [...extra, { path: starterMarker, type: "blob", mode: "100644", content: tag + "\n" }],
+    [...extra, { path: starterMarker, type: "blob", mode: "100644", content: deployment + "\n" }],
   );
   const headline = "chore: sync Homelab Starter to " + tag;
   const { data: commit } = await client.request("POST /repos/{owner}/{repo}/git/commits", {
@@ -180,7 +172,7 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     });
   } catch (error) {
     if (!(error instanceof Error && "status" in error && error.status === 422)) throw error;
-    const concurrent = await existing();
+    const concurrent = await openMigration(target, branch);
     if (concurrent) return { pull: concurrent };
     // A previous request may have created the branch but lost its response.
     const { data: saved } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
@@ -206,7 +198,7 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     return { pull: pr.html_url, created: true };
   } catch (error) {
     if (error instanceof Error && "status" in error && error.status === 422) {
-      const concurrent = await existing();
+      const concurrent = await openMigration(target, branch);
       if (concurrent) return { pull: concurrent };
     }
     throw error;

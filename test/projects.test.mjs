@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import manifest from "../package.json" with { type: "json" };
+import { privateDeploymentVersion } from "../shared/deployment-notes.ts";
 import { mergeText } from "../worker/starter-merge.ts";
 import { test } from "node:test";
 import { Hono } from "hono";
@@ -161,6 +162,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   let marker;
   let deploymentSha;
   const writes = [];
+  const reads = [];
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
     const { hostname, pathname, searchParams } = new URL(url);
     if (hostname === "codeload.github.com")
@@ -170,6 +172,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
         }),
       );
     const key = (options.method ?? "GET") + " " + decodeURIComponent(pathname);
+    if (key.startsWith("GET ")) reads.push(key);
     if (key === "GET /repos/tester/lab") return Response.json(meta);
     if (key === "GET /repos/tester/lab/git/trees/main") return Response.json(tree);
     if (key === "GET /repos/tester/lab/commits/main")
@@ -185,7 +188,8 @@ test("Starter sync respects project binding, updates managed files on a PR branc
         ],
       });
     if (key === "GET /repos/tester/lab/contents/.homelab-starter-version")
-      return Response.json({ type: "file", encoding: "base64", content: Buffer.from(marker).toString("base64") });
+      return marker === undefined ? Response.json({ message: "Not Found" }, { status: 404 }) :
+        Response.json({ type: "file", encoding: "base64", content: Buffer.from(marker).toString("base64") });
     if (key === "GET /repos/tester/lab/pulls") {
       assert.equal(searchParams.get("head"), "tester:starter-sync/" + tag);
       return Response.json(
@@ -210,9 +214,10 @@ test("Starter sync respects project binding, updates managed files on a PR branc
       assert.equal(body.base_tree, "local-tree");
       assert.deepEqual(
         body.tree.map((x) => x.path).sort(),
-        [path, ".homelab-starter-version"].sort(),
+        (deploymentSha === oid ? [".homelab-starter-version"] : [path, ".homelab-starter-version"]).sort(),
       );
-      assert.equal(body.tree.find((x) => x.path === path).content, src);
+      if (deploymentSha !== oid) assert.equal(body.tree.find((x) => x.path === path).content, src);
+      assert.equal(body.tree.find((x) => x.path === ".homelab-starter-version").content, tag + "\n");
       return Response.json({ sha: "new-tree" });
     }
     if (key === "POST /repos/tester/lab/git/commits") {
@@ -236,15 +241,20 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   const sync = (id) => request("project/starter-update", { tag, acknowledgeBreaking: false }, id);
   const status = async () => (await request("project/starter-update", undefined, "9")).json();
   assert.equal((await request("project/starter-update", undefined, "stale")).status, 409);
+  reads.length = 0;
   marker = tag;
   assert.deepEqual(await status(), { state: "current", pull: null });
+  const markerReads = ["GET /repos/tester/lab", "GET /repos/tester/lab/contents/.homelab-starter-version"];
+  assert.deepEqual(reads, markerReads);
   marker = "v9999.0.0";
   assert.match((await status()).error, /高于此中台/);
   marker = "invalid";
   assert.match((await status()).error, /版本记录/);
   marker = undefined;
   deploymentSha = oid;
-  assert.deepEqual(await status(), { state: "current", pull: null });
+  reads.length = 0;
+  assert.deepEqual(await status(), { state: "required", pull: null });
+  assert.deepEqual(reads, [...markerReads, "GET /repos/tester/lab/pulls"]);
   deploymentSha = undefined;
   assert.deepEqual(await status(), { state: "required", pull: null });
   assert.equal(writes.length, 0);
@@ -257,6 +267,20 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   marker = tag;
   assert.deepEqual(await status(), { state: "current", pull: null });
   assert.equal(writes.length, 4);
+
+  // Even a manually updated repository needs a PR to record its version.
+  marker = undefined;
+  deploymentSha = oid;
+  opened = false;
+  assert.equal((await sync("9")).status, 201);
+  assert.equal(writes.length, 8);
+});
+
+test("console-only releases retain the last private deployment version", () => {
+  const notes = "## v2.0.1\n<!-- private-deployment-files: false -->\n" +
+    "## v2.0.0\n<!-- private-deployment-files: true -->\n";
+  assert.equal(privateDeploymentVersion(notes, "v2.0.1"), "v2.0.0");
+  assert.equal(privateDeploymentVersion("## v1.0.0\nOriginal release", "v1.0.0"), "v1.0.0");
 });
 
 test("three-way Starter updates retain local settings, recognize shared deletions and reject overlapping edits", () => {

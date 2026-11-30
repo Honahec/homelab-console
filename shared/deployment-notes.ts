@@ -8,6 +8,17 @@ export function deploymentNotes(notes: string) {
   };
 }
 
+// The changelog is newest first. Console-only releases keep the last deployment version.
+export function privateDeploymentVersion(changelog: string, release: string) {
+  for (const section of changelog.split(/^## /m).slice(1)) {
+    const [tag, ...lines] = section.trim().split(/\r?\n/);
+    if (/^v\d+\.\d+\.\d+$/.test(tag) && deploymentNotes(lines.join("\n")).changed)
+      return tag;
+  }
+  // Original release notes predate deployment metadata.
+  return release;
+}
+
 export function privateFilePath(source: string, legacy: boolean) {
   if (!source.startsWith("starter/")) return;
   const path = source.slice(8).replace(/^workflows(?=\/|$)/, ".github/workflows");
