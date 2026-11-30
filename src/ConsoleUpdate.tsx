@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -70,10 +69,6 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>中台更新</DialogTitle>
-          <DialogDescription>
-            当前运行 v{version}
-            {info && " · 最新正式版 " + info.latest}
-          </DialogDescription>
         </DialogHeader>
         {status.isPending && <p role="status">正在检查更新…</p>}
         <Issue error={status.error || update.error || starter.error} />
