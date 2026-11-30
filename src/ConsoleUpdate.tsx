@@ -23,16 +23,30 @@ type Status = {
 };
 const project = "https://github.com/Honahec/homelab-console";
 
-export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
+export function ConsoleUpdate({ projectName }: { projectName?: string }) {
+  const signedIn = Boolean(projectName);
+  const [includeStarter, setIncludeStarter] = useState(true);
   const [acknowledged, setAcknowledged] = useState("");
   const status = useQuery({
     queryKey: ["console-update"],
     queryFn: () => api<Status>("console/update"),
     staleTime: 60_000,
   });
-  const update = useMutation({
+  const starter = useMutation({
     mutationFn: (tag: string) =>
-      api<{ commit: string }>("console/update", { tag, acknowledgeBreaking: acknowledged === tag }),
+      api<{ pull: string | null }>("project/starter-update", {
+        tag,
+        acknowledgeBreaking: acknowledged === tag,
+      }),
+  });
+  const update = useMutation({
+    mutationFn: async (tag: string) => {
+      if (projectName && includeStarter) await starter.mutateAsync(tag);
+      return api<{ commit: string }>("console/update", {
+        tag,
+        acknowledgeBreaking: acknowledged === tag,
+      });
+    },
   });
   const info = status.data;
   const available = Boolean(info?.releases.length);
@@ -43,11 +57,15 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
       >
         {signedIn ? (
           <>
-            {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}
-            v{version}
+            {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v
+            {version}
             <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
           </>
-        ) : available ? "发现更新 " + info?.latest : "中台 v" + version}
+        ) : available ? (
+          "发现更新 " + info?.latest
+        ) : (
+          "中台 v" + version
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -58,7 +76,18 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
           </DialogDescription>
         </DialogHeader>
         {status.isPending && <p role="status">正在检查更新…</p>}
-        <Issue error={status.error || update.error} />
+        <Issue error={status.error || update.error || starter.error} />
+        {starter.data && (
+          <p role="status">
+            {starter.data.pull ? (
+              <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">
+                查看 {projectName} 的 Starter 更新 PR ↗
+              </a>
+            ) : (
+              "私库没有待同步的 Starter 变更。"
+            )}
+          </p>
+        )}
         {info && !available && <p>当前没有可安装的更新。</p>}
         {info?.releases.map(({ tag, notes }) => (
           <section key={tag} className="grid gap-2">
@@ -105,6 +134,16 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
               <p>登录后可发起更新。</p>
             ) : info.managed ? (
               <>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={includeStarter}
+                    disabled={update.isPending}
+                    onChange={(e) => setIncludeStarter(e.target.checked)}
+                  />
+                  有 Starter 变更时，在 {projectName} 创建更新 PR
+                </label>
                 {info.breaking && (
                   <label className="flex items-center gap-2">
                     <input
@@ -119,7 +158,11 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
                   disabled={update.isPending || (info.breaking && acknowledged !== info.latest)}
                   onClick={() => update.mutate(info.latest)}
                 >
-                  {update.isPending ? "正在更新部署分支…" : "确认更新到 " + info.latest}
+                  {starter.isPending
+                    ? "正在检查私库变更…"
+                    : update.isPending
+                      ? "正在更新部署分支…"
+                      : "确认更新到 " + info.latest}
                 </Button>
               </>
             ) : (
@@ -131,6 +174,15 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
               </a>
             )}
           </>
+        )}
+        {projectName && (!available || !info?.managed) && (
+          <Button
+            variant="outline"
+            disabled={starter.isPending || update.isPending}
+            onClick={() => starter.mutate("v" + version)}
+          >
+            {starter.isPending ? "正在检查私库变更…" : "同步当前版本的 Starter 到 " + projectName}
+          </Button>
         )}
         <Button
           variant="outline"

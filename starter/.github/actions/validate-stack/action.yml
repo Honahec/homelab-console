@@ -27,7 +27,7 @@ runs:
         sh .github/scripts/check-image-tags.sh "$RUNNER_TEMP/generated" "$BASE_REVISION"
         for script in ops/*.sh; do sh -n "$script"; done
         go test ./...
-        cue fmt --check config/*.cue
+        cue fmt --check homelab-*.cue config/*.cue
         git diff --check
         for dir in "$RUNNER_TEMP/generated/"*; do
           [ -d "$dir" ] || continue

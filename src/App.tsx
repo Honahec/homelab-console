@@ -223,7 +223,7 @@ export default function App() {
               </Breadcrumb>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <ConsoleUpdate signedIn />
+              <ConsoleUpdate projectName={selected.name} />
               {config.data && (
                 <Badge variant="outline" className="font-mono">
                   <GitBranch data-icon="inline-start" />

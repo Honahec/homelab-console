@@ -44,7 +44,7 @@ jobs:
           set -eu
           test "$REVISION" = "$GITHUB_SHA"
           git fetch --depth=1 origin main
-          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- config cue.mod ops .github/scripts
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- homelab-schema.cue homelab-outputs.cue config cue.mod ops .github/scripts
           if ! printf '%s' "$HOST_ID" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'; then exit 1; fi
           test "${#HOST_ID}" -le 32
           GOBIN="$RUNNER_TEMP/bin" go install cuelang.org/go/cmd/cue@v0.17.0

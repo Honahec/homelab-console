@@ -32,10 +32,11 @@ jobs:
               && secrets.GHCR_TOKEN || github.token }}
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
         run: |
-          if git diff --quiet "$BASE_REVISION" HEAD -- config cue.mod; then exit 0; fi
+          if git diff --quiet "$BASE_REVISION" HEAD -- homelab-schema.cue homelab-outputs.cue config cue.mod; then exit 0; fi
           workspace=$(mktemp -d)
           mkdir "$workspace/base" "$workspace/docker"
           git archive "$BASE_REVISION" config cue.mod | tar -xf - -C "$workspace/base"
+          sh .github/scripts/export-base-rules.sh "$BASE_REVISION" "$workspace/base"
           cue -C "$workspace/base" export ./config -e hosts --out json > "$workspace/before.json"
           cue export ./config -e hosts --out json > "$workspace/after.json"
 

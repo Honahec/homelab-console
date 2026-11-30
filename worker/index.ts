@@ -30,6 +30,7 @@ import type { Environment } from "./session.ts";
 import { projectRoutes, requireProject } from "./projects.ts";
 import { HTTPException } from "hono/http-exception";
 
+import { syncStarter } from "./starter-update.ts";
 import { checkUpdates, applyUpdate } from "./updates.ts";
 
 const app = new Hono<Environment>();
@@ -135,6 +136,7 @@ app.use(
 app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
 app.use("/api/*", requireProject);
+app.post("/api/project/starter-update", syncStarter);
 
 app.get("/api/config", async (c) => {
   const { owner, repo, client } = repository(c);
@@ -148,6 +150,7 @@ app.get("/api/config", async (c) => {
   if (!Array.isArray(data)) throw new Error("GitHub config directory is unavailable");
   const paths = [
     "cue.mod/module.cue",
+    ...(data.some(file => file.name === "00-package.cue") ? ["homelab-schema.cue", "homelab-outputs.cue"] : []),
     ...data
       .filter((file) => file.type === "file" && file.name.endsWith(".cue"))
       .map((file) => file.path),

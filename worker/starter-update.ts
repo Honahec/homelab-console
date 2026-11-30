@@ -1,0 +1,203 @@
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { defaultBranch, fileAt, repository } from "./github.ts";
+import type { Environment } from "./session.ts";
+import {
+  changedFiles,
+  compare,
+  installed,
+  releaseInfo,
+  releaseTree,
+  stable,
+  treeAt,
+  upstream,
+} from "./updates.ts";
+
+import { mergeCustomFiles } from "./starter-merge.ts";
+
+export const starterMarker = ".homelab-starter-version";
+const legacy = "v1.0.0";
+const lastUntracked = "v1.1.2";
+type Target = ReturnType<typeof repository>;
+type Tree = Awaited<ReturnType<typeof treeAt>>;
+
+async function starterAt(client: Target["client"], ref: string) {
+  const tree = await treeAt(client, upstream, ref);
+  const files: Tree = new Map();
+  const legacyLayout = !tree.has("starter/homelab-schema.cue");
+  for (const entry of tree.values()) {
+    if (!entry.path.startsWith("starter/")) continue;
+    const path = entry.path.slice("starter/".length);
+    // Host files, project documentation and local ignore rules belong to the user.
+    if (["README.md", "LICENSE", ".gitignore"].includes(path)) continue;
+    if (
+      path.startsWith("config/") &&
+      path !== "config/00-package.cue" &&
+      !(legacyLayout && ["config/schema.cue", "config/outputs.cue"].includes(path))
+    )
+      continue;
+    files.set(path, { ...entry, path });
+  }
+  if (
+    !files.has(legacyLayout ? "config/schema.cue" : "homelab-schema.cue") ||
+    files.has(starterMarker)
+  )
+    throw new HTTPException(409, { message: "发布版本缺少有效的 Starter。" });
+  return files;
+}
+
+// Earlier installations have no marker. All tags through v1.1.2 used one
+// of these two file versions. Recognize either without adopting local edits.
+export function legacyBaseline(oldest: Tree, recent: Tree, local: Tree) {
+  const base = new Map(oldest);
+  for (const path of new Set([...oldest.keys(), ...recent.keys()])) {
+    const entry = recent.get(path);
+    if (entry && entry.sha === local.get(path)?.sha) base.set(path, entry);
+    else if (!entry && !local.has(path)) base.delete(path);
+  }
+  return base;
+}
+
+export async function syncStarter(c: Context<Environment>) {
+  const { tag, acknowledgeBreaking } = z
+    .object({
+      tag: z.string().regex(stable),
+      acknowledgeBreaking: z.boolean(),
+    })
+    .parse(await c.req.json());
+  if (tag !== installed) {
+    const info = await releaseInfo();
+    if (!info.releases.length || tag !== info.latest || (info.breaking && !acknowledgeBreaking))
+      throw new HTTPException(409, { message: "请重新检查版本并确认迁移说明。" });
+  }
+
+  const target = repository(c);
+  const { client, owner, repo } = target;
+  const dest = { owner, repo };
+  const { data: head } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+    ...dest,
+    ref: defaultBranch,
+  });
+  const local = await treeAt(client, dest, head.commit.tree.sha);
+  const baseline = local.has(starterMarker)
+    ? (await fileAt(target, starterMarker, head.sha)).trim()
+    : undefined;
+  if (baseline !== undefined && !stable.test(baseline))
+    throw new HTTPException(409, { message: "私库中的 Starter 版本记录无效：" + starterMarker });
+  if (baseline && compare(baseline, tag) > 0)
+    throw new HTTPException(409, { message: "私库已使用更高版本的 Starter。" });
+  if (baseline === tag) return c.json({ pull: null });
+
+  const branch = "starter-sync/" + tag;
+  const existing = async () => {
+    const { data } = await client.request("GET /repos/{owner}/{repo}/pulls", {
+      ...dest,
+      base: defaultBranch,
+      head: owner + ":" + branch,
+      state: "open",
+    });
+    return data.find((pr) => pr.head.repo?.id === pr.base.repo.id)?.html_url;
+  };
+  const open = await existing();
+  if (open) return c.json({ pull: open });
+
+  const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+    ...upstream,
+    ref: tag,
+  });
+  const [old, next] = await Promise.all([
+    starterAt(client, baseline ?? legacy),
+    starterAt(client, release.sha),
+  ]);
+  const base = baseline ? old : legacyBaseline(old, await starterAt(client, lastUntracked), local);
+  // The original GraphQL seed gave every file mode 100644. Respect the local
+  // executable bit for content-only script updates.
+  for (const [path, before] of base) {
+    const after = next.get(path),
+      here = local.get(path);
+    if (here?.mode === "100644" && before.mode === "100755" && after?.mode === before.mode) {
+      base.set(path, { ...before, mode: here.mode });
+      next.set(path, { ...after, mode: here.mode });
+    }
+  }
+  const merged = await mergeCustomFiles(target, base, next, local);
+  for (const path of merged.keys()) local.set(path, next.get(path)!);
+  const edits = changedFiles(base, next, local, true);
+  // A project can already contain a release change that was applied by hand.
+  // Record the new baseline when its tracked files changed, so subsequent
+  // syncs compare against the version actually integrated by the operator.
+  const templateChanged = [...new Set([...base.keys(), ...next.keys()])].some((path) => {
+    const before = base.get(path),
+      after = next.get(path);
+    return (
+      (before?.type === "blob" || after?.type === "blob") &&
+      (before?.sha !== after?.sha || before?.mode !== after?.mode)
+    );
+  });
+  if (!edits.length && !merged.size && !(baseline && templateChanged))
+    return c.json({ pull: null });
+  const extra = [...merged]
+    .filter(([, entry]) => entry.changed)
+    .map(([path, { content, mode }]) => ({
+      path,
+      mode,
+      content,
+      type: "blob" as const,
+    }));
+  const tree = await releaseTree(
+    client,
+    dest,
+    head.commit.tree.sha,
+    release.sha,
+    edits,
+    "starter/",
+    [...extra, { path: starterMarker, type: "blob", mode: "100644", content: tag + "\n" }],
+  );
+  const headline = "chore: sync Homelab Starter to " + tag;
+  const { data: commit } = await client.request("POST /repos/{owner}/{repo}/git/commits", {
+    ...dest,
+    tree,
+    parents: [head.sha],
+    message: headline,
+  });
+  try {
+    await client.request("POST /repos/{owner}/{repo}/git/refs", {
+      ...dest,
+      ref: "refs/heads/" + branch,
+      sha: commit.sha,
+    });
+  } catch (error) {
+    if (!(error instanceof Error && "status" in error && error.status === 422)) throw error;
+    const concurrent = await existing();
+    if (concurrent) return c.json({ pull: concurrent });
+    // A previous request may have created the branch but lost its response.
+    const { data: saved } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+      ...dest,
+      ref: branch,
+    });
+    if (saved.commit.tree.sha !== tree || saved.parents[0]?.sha !== head.sha)
+      throw new HTTPException(409, {
+        message: "请先检查私库中已有的分支 " + branch + "，处理后重试。",
+      });
+  }
+  try {
+    const { data: pr } = await client.request("POST /repos/{owner}/{repo}/pulls", {
+      ...dest,
+      base: defaultBranch,
+      head: branch,
+      title: headline,
+      body:
+        "Review the Starter changes before merging into main.\n\n[Release notes](https://github.com/Honahec/homelab-console/releases/tag/" +
+        tag +
+        ")",
+    });
+    return c.json({ pull: pr.html_url }, 201);
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 422) {
+      const concurrent = await existing();
+      if (concurrent) return c.json({ pull: concurrent });
+    }
+    throw error;
+  }
+}

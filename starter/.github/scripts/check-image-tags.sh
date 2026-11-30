@@ -6,11 +6,12 @@ base=$2
 if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
   exit 0
 fi
+git fetch --no-tags --depth=1 origin "$base"
+if ! git cat-file -e FETCH_HEAD:cue.mod/module.cue; then exit 0; fi
 before=$(mktemp -d)
 trap 'rm -r "$before"' EXIT
-git fetch --no-tags --depth=1 origin "$base"
-if ! git cat-file -e FETCH_HEAD:config/schema.cue; then exit 0; fi
 git archive FETCH_HEAD config cue.mod | tar -xf - -C "$before"
+sh .github/scripts/export-base-rules.sh FETCH_HEAD "$before"
 cue -C "$before" export ./config -e outputs --out json > "$before/outputs.json"
 
 for directory in "$generated/"*; do

@@ -61,6 +61,24 @@ connected GitHub source, deploy the published tag using your deployment tool.
 If you previously enabled the v1.0.1 scheduled updater in your own copy,
 remove its `.github/workflows/update-console.yml` to switch to confirmation-only updates.
 
+### Sync the Starter with a private project
+
+When confirming a console update, leave the Starter checkbox selected to open
+a PR in the named private project if its template needs updating. Once the
+new console is running, review and merge the PR in GitHub. The console also offers a separate sync for its running
+version. This lets you upgrade an older installation first or catch up another
+project later. Grant the GitHub App Contents and Pull requests write access,
+plus Workflows write access for workflow changes.
+
+Edit inventory, services, ports and sites in `config/<host>.cue`. The Starter
+maintains the root CUE schema and output rules, CLI, workflows and deployment
+scripts. `config/00-package.cue` declares the package for an empty inventory.
+README, license and ignore rules are seeded once. The Starter PR records its
+release in `.homelab-starter-version`. Existing projects can keep using the
+old layout until the migration PR is merged. Non-overlapping edits to managed
+text files are carried forward. If edits overlap, reconcile the named file
+with the release in a private PR and retry, or upgrade the console separately.
+
 ## Connect a project
 
 - **Bind an existing project** by entering its GitHub `owner/repository`.

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - config/**
+      - homelab-schema.cue
+      - homelab-outputs.cue
       - cue.mod/**
       - cmd/homelab/**
       - ops/**
@@ -96,7 +98,7 @@ jobs:
       - name: Reject obsolete deployments
         run: |
           git fetch --depth=1 origin main
-          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- config cue.mod cmd/homelab ops go.mod go.sum
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- homelab-schema.cue homelab-outputs.cue config cue.mod cmd/homelab ops go.mod go.sum
       - name: Build homelab CLI
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/homelab" ./cmd/homelab
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

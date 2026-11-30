@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { zipSync } from "fflate";
+import manifest from "../package.json" with { type: "json" };
+import { mergeText } from "../worker/starter-merge.ts";
 import { test } from "node:test";
 import { Hono } from "hono";
 import app from "../worker/index.ts";
@@ -111,10 +115,12 @@ test("create seeds only a new private project and resumes after environment setu
       assert.equal(input.expectedHeadOid, "first");
       assert.equal(input.branch.repositoryNameWithOwner, "tester/lab");
       const files = input.fileChanges.additions.map((file) => file.path);
-      for (const path of paths) assert.ok(files.includes(path), path);
+      for (const path of paths.filter((p) => !p.startsWith("config/")))
+        assert.ok(files.includes(path), path);
+      for (const path of ["homelab-schema.cue", "homelab-outputs.cue", ".homelab-starter-version"])
+        assert.ok(files.includes(path), path);
       assert.deepEqual(files.filter((path) => path.startsWith("config/")).sort(), [
-        "config/outputs.cue",
-        "config/schema.cue",
+        "config/00-package.cue",
       ]);
       seeded = true;
       return { data: { createCommitOnBranch: { commit: { oid: "second" } } } };
@@ -132,4 +138,111 @@ test("create seeds only a new private project and resumes after environment setu
   assert.equal((await request("projects/initialize", { id: "9" })).status, 200);
   assert.equal((await (await request("session")).json()).project.pending, false);
   assert.equal(calls.filter((key) => key === "POST /graphql").length, 1);
+});
+
+test("Starter sync respects project binding, updates managed files on a PR branch and reuses the PR on retry", async (t) => {
+  const path = ".github/workflows/deploy.yml";
+  const src = "name: Deploy\n";
+  const oid = createHash("sha1")
+    .update("blob " + Buffer.byteLength(src) + "\0" + src)
+    .digest("hex");
+  const release = "a".repeat(40);
+  const tag = "v" + manifest.version;
+  const item = (path, sha = "b".repeat(40)) => ({ path, type: "blob", mode: "100644", sha });
+  const upstreamTree = (next) => ({
+    tree: [
+      item("starter/config/schema.cue"),
+      item("starter/" + path, next ? oid : "b".repeat(40)),
+      item("starter/config/example.cue", next ? oid : "c".repeat(40)),
+      item("starter/README.md", next ? oid : "c".repeat(40)),
+    ],
+  });
+  let opened = false;
+  const writes = [];
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname === "codeload.github.com")
+      return new Response(
+        zipSync({
+          ["homelab-console-" + release + "/starter/" + path]: Buffer.from(src),
+        }),
+      );
+    const key = (options.method ?? "GET") + " " + decodeURIComponent(pathname);
+    if (key === "GET /repos/tester/lab") return Response.json(meta);
+    if (key === "GET /repos/tester/lab/git/trees/main") return Response.json(tree);
+    if (key === "GET /repos/tester/lab/commits/main")
+      return Response.json({ sha: "head", commit: { tree: { sha: "local-tree" } } });
+    if (key === "GET /repos/tester/lab/git/trees/local-tree")
+      return Response.json({
+        tree: [
+          item(path),
+          item("config/example.cue", "custom"),
+          item("config/schema.cue"),
+          item("README.md", "custom"),
+        ],
+      });
+    if (key === "GET /repos/tester/lab/pulls") {
+      assert.equal(searchParams.get("head"), "tester:starter-sync/" + tag);
+      return Response.json(
+        opened
+          ? [
+              {
+                head: { repo: { id: 9 } },
+                base: { repo: { id: 9 } },
+                html_url: "https://github.com/tester/lab/pull/4",
+              },
+            ]
+          : [],
+      );
+    }
+    if (key.startsWith("GET /repos/Honahec/homelab-console/commits/"))
+      return Response.json({ sha: release });
+    if (key.startsWith("GET /repos/Honahec/homelab-console/git/trees/"))
+      return Response.json(upstreamTree(key.endsWith(release)));
+    const body = JSON.parse(options.body);
+    writes.push(key);
+    if (key === "POST /repos/tester/lab/git/trees") {
+      assert.equal(body.base_tree, "local-tree");
+      assert.deepEqual(
+        body.tree.map((x) => x.path).sort(),
+        [path, ".homelab-starter-version"].sort(),
+      );
+      assert.equal(body.tree.find((x) => x.path === path).content, src);
+      return Response.json({ sha: "new-tree" });
+    }
+    if (key === "POST /repos/tester/lab/git/commits") {
+      assert.deepEqual(body.parents, ["head"]);
+      return Response.json({ sha: "new-commit" });
+    }
+    if (key === "POST /repos/tester/lab/git/refs") {
+      assert.equal(body.ref, "refs/heads/starter-sync/" + tag);
+      return Response.json({});
+    }
+    if (key === "POST /repos/tester/lab/pulls") {
+      assert.equal(body.base, "main");
+      assert.equal(body.head, "starter-sync/" + tag);
+      opened = true;
+      return Response.json({ html_url: "https://github.com/tester/lab/pull/4" });
+    }
+    throw Error(key);
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const sync = (id) => request("project/starter-update", { tag, acknowledgeBreaking: false }, id);
+  assert.equal((await sync("stale")).status, 409);
+  assert.equal((await sync("9")).status, 201);
+  assert.deepEqual(await (await sync("9")).json(), {
+    pull: "https://github.com/tester/lab/pull/4",
+  });
+  assert.equal(writes.length, 4);
+});
+
+test("three-way Starter updates retain local settings, recognize shared deletions and reject overlapping edits", () => {
+  assert.equal(
+    mergeText("one\ntwo\nthree\n", "new\ntwo\nthree\n", "one\ntwo\ncustom\n"),
+    "new\ntwo\ncustom\n",
+  );
+  assert.equal(mergeText("a\nb\nc\nd\n", "a\nd\n", "a\nb\nd\n"), "a\nd\n");
+  assert.equal(mergeText("a\nb\n", "a\nc\n", "a\nd\n"), null);
+  assert.equal(mergeText("a\nb\n", "a\nx\nb\n", "a\ny\nb\n"), null);
 });

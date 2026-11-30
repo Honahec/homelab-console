@@ -8,13 +8,14 @@ const paths = [
   "go.mod",
   "go.sum",
   "cue.mod/module.cue",
-  "config/schema.cue",
-  "config/outputs.cue",
+  "homelab-schema.cue",
+  "homelab-outputs.cue",
+  "config/00-package.cue",
   ...["deploy", "validate", "host-lifecycle"].map((name) => `.github/workflows/${name}.yml`),
   ".github/actions/validate-stack/action.yml",
   ".github/actions/image-review/compare.py",
   ".github/actions/image-review/changelog.py",
-  ...["check-image-tags", "configure-ssh", "host-lifecycle"].map(
+  ...["export-base-rules", "check-image-tags", "configure-ssh", "host-lifecycle"].map(
     (name) => `.github/scripts/${name}.sh`,
   ),
   ...["main", "remote", "environment"].flatMap((name) => [

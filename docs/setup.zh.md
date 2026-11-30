@@ -28,6 +28,12 @@
 
 如果使用 GitLab，或部署未连接 GitHub 源码仓库，请使用自己的部署工具部署已发布的标签。如果你曾在自己的副本中启用 v1.0.1 的定时更新工作流，请删除 `.github/workflows/update-console.yml`，以便只在确认后更新。
 
+### 同步私库的 Starter
+
+确认中台更新时，默认勾选同步 Starter。如果有模板变更，中台会在弹窗标明的私库中创建 PR。等新版中台部署完成后，你可以在 GitHub 审阅并合并该 PR。也可以单独同步当前运行版本，适用于刚从旧版中台升级，或之后切换到其他项目的情况。GitHub App 需要对私库拥有 **Contents** 和 **Pull requests** 写权限，修改工作流还需要 **Workflows** 写权限。
+
+主机、服务、端口和站点配置写在 `config/<主机>.cue`。仓库根目录的 CUE 校验与输出规则、CLI、工作流和部署脚本由 Starter 维护。`config/00-package.cue` 为尚未添加主机的仓库声明 CUE 包。README、许可证和忽略规则只在初始化时写入。Starter PR 会在 `.homelab-starter-version` 中记录版本。旧项目可以在合并迁移 PR 前继续使用原布局。对于手动修改过的模板文件，中台会保留与上游改动互不重叠的部分。遇到冲突时，可以先在私库 PR 中对照发布版处理提示的文件再重试，也可以取消勾选，仅更新中台。
+
 ## 连接项目
 
 - **绑定已有项目**。输入 GitHub 仓库的 `owner/repository`。中台会检查仓库是否私有、默认分支是否为 `main`，并检查 CUE 模块、配置 schema、输出定义，以及 validate、deploy 和 host-lifecycle 三个工作流。项目的主机元数据和工作流输入应与 Starter 兼容。绑定过程只读取仓库。

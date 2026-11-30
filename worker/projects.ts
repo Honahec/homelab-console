@@ -1,8 +1,10 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { defaultBranch, github } from "./github.ts";
+import { base64, defaultBranch, github } from "./github.ts";
 import { readProject, selectProject, type Environment } from "./session.ts";
+import { starterMarker } from "./starter-update.ts";
+import manifest from "../package.json" with { type: "json" };
 import additions from "./starter.generated.json" with { type: "json" };
 
 export const projectRoutes = new Hono<Environment>();
@@ -13,8 +15,7 @@ const fullName = z
   .regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}$/);
 const required = [
   "cue.mod/module.cue",
-  "config/schema.cue",
-  "config/outputs.cue",
+
   ".github/workflows/validate.yml",
   ".github/workflows/deploy.yml",
   ".github/workflows/host-lifecycle.yml",
@@ -43,7 +44,10 @@ async function checkLayout(target: Awaited<ReturnType<typeof privateRepo>>) {
   const files = new Set(
     tree.data.tree.filter((item) => item.type === "blob").map((item) => item.path),
   );
-  const missing = required.filter((path) => !files.has(path));
+  const rules = files.has("homelab-schema.cue")
+    ? ["homelab-schema.cue", "homelab-outputs.cue", "config/00-package.cue"]
+    : ["config/schema.cue", "config/outputs.cue"];
+  const missing = [...required, ...rules].filter((path) => !files.has(path));
   if (missing.length)
     throw new HTTPException(409, { message: "缺少 Homelab 文件：" + missing.join(", ") });
 }
@@ -105,7 +109,7 @@ projectRoutes.post("/initialize", async (c) => {
           branch: { repositoryNameWithOwner: data.full_name, branchName: defaultBranch },
           expectedHeadOid: head.sha,
           message: { headline: "feat: initialize private homelab" },
-          fileChanges: { additions },
+          fileChanges: { additions: [...additions, { path: starterMarker, contents: base64("v" + manifest.version + "\n") }] },
         },
       },
     );

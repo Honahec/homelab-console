@@ -8,11 +8,11 @@ import type { Bindings, Environment } from "./session.ts";
 
 declare const __CONSOLE_REPOSITORY__: string;
 declare const __CONSOLE_BRANCH__: string;
-const upstream = { owner: "Honahec", repo: "homelab-console" };
+export const upstream = { owner: "Honahec", repo: "homelab-console" };
 const official = upstream.owner + "/" + upstream.repo;
-const installed = "v" + manifest.version;
-const stable = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
-const compare = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+export const installed = "v" + manifest.version;
+export const stable = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+export const compare = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
 function destination(env: Bindings) {
   const name =
@@ -48,7 +48,7 @@ export function updateSummary(changelog: string, current: string) {
   return { current, latest, releases, breaking };
 }
 
-async function releaseInfo() {
+export async function releaseInfo() {
   // The publisher only advances latest after publishing a stable tagged release.
   const response = await fetch(
     "https://raw.githubusercontent.com/" + official + "/latest/CHANGELOG.md",
@@ -69,7 +69,7 @@ type Entry = { path: string; sha: string; mode: string; type: string };
 type Client = ReturnType<typeof github>;
 type Repo = { owner: string; repo: string };
 
-async function treeAt(client: Client, repo: Repo, tree_sha: string) {
+export async function treeAt(client: Client, repo: Repo, tree_sha: string) {
   const { data } = await client.request("GET /repos/{owner}/{repo}/git/trees/{tree_sha}", {
     ...repo,
     tree_sha,
@@ -88,11 +88,12 @@ export function changedFiles(
   base: Map<string, Entry>,
   next: Map<string, Entry>,
   local: Map<string, Entry>,
+  includeWorkflows = false,
 ) {
   const edits: { path: string; entry?: Entry }[] = [];
   const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
   for (const path of new Set([...base.keys(), ...next.keys()])) {
-    if (path === ".github" || path.startsWith(".github/")) continue;
+    if (!includeWorkflows && (path === ".github" || path.startsWith(".github/"))) continue;
     const before = base.get(path),
       after = next.get(path),
       here = local.get(path);
@@ -110,6 +111,77 @@ export function changedFiles(
     edits.push({ path, entry: after });
   }
   return edits;
+}
+
+type Write = {
+  path: string;
+  mode: "100644" | "100755";
+  type: "blob";
+  sha?: string | null;
+  content?: string;
+};
+
+export async function releaseTree(
+  client: Client,
+  target: Repo,
+  baseTree: string,
+  release: string,
+  edits: ReturnType<typeof changedFiles>,
+  prefix = "",
+  extra: Write[] = [],
+) {
+  // A single archive also keeps large text-only releases within Workers' subrequest budget.
+  const response = await fetch("https://codeload.github.com/" + official + "/zip/" + release);
+  if (!response.ok) throw new Error("Release archive unavailable");
+  const wanted = new Set(edits.filter((e) => e.entry).map((e) => e.path));
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()), {
+    filter: (file) =>
+      file.name.slice(file.name.indexOf("/") + 1).startsWith(prefix) &&
+      wanted.has(file.name.slice(file.name.indexOf("/") + 1 + prefix.length)),
+  });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const tree: Write[] = [...extra];
+  for (const { path, entry } of edits) {
+    const item = {
+      path,
+      type: "blob" as const,
+      mode: entry?.mode === "100755" ? ("100755" as const) : ("100644" as const),
+    };
+    if (!entry) {
+      tree.push({ ...item, sha: null });
+      continue;
+    }
+    const bytes = files[upstream.repo + "-" + release + "/" + prefix + path];
+    if (!bytes) throw new Error("Release archive does not contain " + path);
+    // Verify archive bytes against Git, including files affected by export filters.
+    const header = new TextEncoder().encode("blob " + bytes.length + "\0");
+    const blob = new Uint8Array(header.length + bytes.length);
+    blob.set(header);
+    blob.set(bytes, header.length);
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", blob)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    if (digest !== entry.sha) conflict(path);
+    try {
+      tree.push({ ...item, content: decoder.decode(bytes) });
+    } catch {
+      let encoded = "";
+      for (let i = 0; i < bytes.length; i += 8192)
+        encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const { data } = await client.request("POST /repos/{owner}/{repo}/git/blobs", {
+        ...target,
+        content: btoa(encoded),
+        encoding: "base64",
+      });
+      tree.push({ ...item, sha: data.sha });
+    }
+  }
+  const { data } = await client.request("POST /repos/{owner}/{repo}/git/trees", {
+    ...target,
+    base_tree: baseTree,
+    tree,
+  });
+  return data.sha;
 }
 
 async function copyRelease(
@@ -132,66 +204,11 @@ async function copyRelease(
     treeAt(client, target, localCommit.commit.tree.sha),
   ]);
   const edits = changedFiles(base, next, local);
-  // A single archive also keeps large text-only releases within Workers' subrequest budget.
-  const response = await fetch("https://codeload.github.com/" + official + "/zip/" + release);
-  if (!response.ok) throw new Error("Release archive unavailable");
-  const wanted = new Set(edits.filter((e) => e.entry).map((e) => e.path));
-  const files = unzipSync(new Uint8Array(await response.arrayBuffer()), {
-    filter: (file) => wanted.has(file.name.slice(file.name.indexOf("/") + 1)),
-  });
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  type Write = {
-    path: string;
-    mode: "100644" | "100755";
-    type: "blob";
-    sha?: string | null;
-    content?: string;
-  };
-  const tree: Write[] = [];
-  for (const { path, entry } of edits) {
-    const item = {
-      path,
-      type: "blob" as const,
-      mode: entry?.mode === "100755" ? ("100755" as const) : ("100644" as const),
-    };
-    if (!entry) {
-      tree.push({ ...item, sha: null });
-      continue;
-    }
-    const bytes = files[upstream.repo + "-" + release + "/" + path];
-    if (!bytes) throw new Error("Release archive does not contain " + path);
-    // Verify archive bytes against Git, including files affected by export filters.
-    const prefix = new TextEncoder().encode("blob " + bytes.length + "\0");
-    const blob = new Uint8Array(prefix.length + bytes.length);
-    blob.set(prefix);
-    blob.set(bytes, prefix.length);
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", blob)), (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("");
-    if (digest !== entry.sha) conflict(path);
-    try {
-      tree.push({ ...item, content: decoder.decode(bytes) });
-    } catch {
-      let encoded = "";
-      for (let i = 0; i < bytes.length; i += 8192)
-        encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      const { data } = await client.request("POST /repos/{owner}/{repo}/git/blobs", {
-        ...target,
-        content: btoa(encoded),
-        encoding: "base64",
-      });
-      tree.push({ ...item, sha: data.sha });
-    }
-  }
-  const { data } = await client.request("POST /repos/{owner}/{repo}/git/trees", {
-    ...target,
-    base_tree: localCommit.commit.tree.sha,
-    tree,
-  });
+  const tree = await releaseTree(client, target, localCommit.commit.tree.sha, release, edits);
   return (
     await client.request("POST /repos/{owner}/{repo}/git/commits", {
       ...target,
-      tree: data.sha,
+      tree,
       parents: [head],
       message: "chore: update Homelab Console to " + tag,
     })
