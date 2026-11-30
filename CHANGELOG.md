@@ -4,15 +4,15 @@
 
 ### English
 
-- **Breaking:** The private repository now keeps deployment rules separate from host configuration. Older consoles cannot open the migrated layout. Keep any migration Pull Request open while upgrading the console.
-- Confirm the console update here. Once Cloudflare finishes deploying, refresh the console and open your existing project to verify that its hosts and services load.
-- If you do not have a migration Pull Request yet, choose “同步私库部署文件” on the project selector. Review the private repository’s Pull Request and merge it once its checks pass.
+- **Breaking:** Older consoles cannot open a private repository after its deployment files are migrated. Keep the migration Pull Request open until the upgraded console can open your project.
+- If this dialog has no option to create a Pull Request, confirm the console update first. After Cloudflare deploys it, refresh and open your project. In the sidebar, choose “切换项目”, then “同步私库部署文件”. The console creates the migration Pull Request in the bound repository or reuses an open one.
+- Select “查看部署文件更新 PR” to review the changes on GitHub. Once the project’s hosts and services load in the new console and the PR checks pass, merge it.
 
 ### 中文
 
-- **破坏性变更：** 私库将部署规则与主机配置分开存放。旧版中台无法打开迁移后的项目。如果已经创建迁移 Pull Request，请先保留，等新版中台验证通过后再合并。
-- 在本窗口确认更新。等 Cloudflare 部署完成后刷新中台，打开原项目，确认主机和服务可以正常查看。
-- 如果还没有迁移 Pull Request，回到项目选择页，点击「同步私库部署文件」。审阅私库中的 Pull Request，等检查通过后合并。
+- **破坏性变更：** 私库部署文件迁移后，旧版中台无法打开项目。请等新版中台能打开原项目后再合并迁移 Pull Request。
+- 如果本窗口没有创建 Pull Request 的选项，先确认更新中台。等 Cloudflare 部署完成，刷新并打开原项目。点击侧栏「切换项目」→「同步私库部署文件」，中台就会在绑定的私库创建迁移 PR，已有的 PR 会直接复用。
+- 点击随后出现的「查看部署文件更新 PR」，在 GitHub 审阅变更。确认新版中台能显示原有主机和服务、PR 检查通过后，再合并。
 
 ## v1.1.2
 
