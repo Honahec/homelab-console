@@ -38,8 +38,16 @@ export function ConsoleUpdate({ signedIn = false }: { signedIn?: boolean }) {
   const available = Boolean(info?.releases.length);
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant={available ? "outline" : "ghost"} size="sm" />}>
-        {available ? "发现更新 " + info?.latest : "中台 v" + version}
+      <DialogTrigger
+        render={<Button variant={!signedIn && available ? "outline" : "ghost"} size="sm" />}
+      >
+        {signedIn ? (
+          <>
+            {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}
+            v{version}
+            <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
+          </>
+        ) : available ? "发现更新 " + info?.latest : "中台 v" + version}
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>

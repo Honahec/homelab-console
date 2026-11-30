@@ -30,7 +30,7 @@ secrets. A main-only fork can create `latest` at the upstream release tag.
 
 ## Update an installed console
 
-Open the version button on the sign-in screen, project selector, or dashboard.
+Open the version button on the sign-in screen or dashboard.
 The console checks for a stable release on each visit. Review the changes
 since your running version. For a major upgrade or a marked breaking change,
 complete any migration steps and acknowledge them before confirming.

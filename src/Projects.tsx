@@ -1,4 +1,3 @@
-import { ConsoleUpdate } from "./ConsoleUpdate";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -46,6 +45,12 @@ export function Projects({
     },
     onSuccess: ({ id }) => location.replace("/?project=" + id),
   });
+
+  const logoutButton = (
+    <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>
+      退出登录
+    </Button>
+  );
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center p-5">
@@ -95,9 +100,12 @@ export function Projects({
                       onChange={(e) => setExisting(e.target.value)}
                     />
                   </Field>
-                  <Button type="submit" disabled={task.isPending}>
-                    绑定仓库
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    {logoutButton}
+                    <Button type="submit" disabled={task.isPending}>
+                      绑定仓库
+                    </Button>
+                  </div>
                 </FieldGroup>
               </form>
             </TabsContent>
@@ -120,9 +128,12 @@ export function Projects({
                       onChange={(e) => setName(e.target.value)}
                     />
                   </Field>
-                  <Button type="submit" disabled={task.isPending}>
-                    创建并初始化
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    {logoutButton}
+                    <Button type="submit" disabled={task.isPending}>
+                      创建并初始化
+                    </Button>
+                  </div>
                 </FieldGroup>
               </form>
             </TabsContent>
@@ -132,10 +143,6 @@ export function Projects({
           {task.isError && pending && (
             <p>请确认 GitHub App 已获此仓库的访问权，然后继续初始化。</p>
           )}
-          <Button variant="ghost" onClick={onLogout} disabled={task.isPending}>
-            退出登录
-          </Button>
-          <ConsoleUpdate signedIn />
         </CardContent>
       </Card>
     </main>

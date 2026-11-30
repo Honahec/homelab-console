@@ -221,16 +221,14 @@ export default function App() {
                   )}
                 </BreadcrumbList>
               </Breadcrumb>
-            </div>
-            <div className="flex items-center gap-2">
-              <ConsoleUpdate signedIn />
               {config.data && (
                 <Badge variant="outline" className="font-mono">
                   <GitBranch data-icon="inline-start" />
-                  main · {config.data.snapshot.revision.slice(0, 7)}
+                  main {config.data.snapshot.revision.slice(0, 7)}
                 </Badge>
               )}
             </div>
+            <ConsoleUpdate signedIn />
           </header>
           <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
             <Issue error={logout.error || deployment.error} />
