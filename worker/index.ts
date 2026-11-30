@@ -30,7 +30,7 @@ import type { Environment } from "./session.ts";
 import { projectRoutes, requireProject } from "./projects.ts";
 import { HTTPException } from "hono/http-exception";
 
-import { syncStarter } from "./starter-update.ts";
+import { starterStatus, syncStarter } from "./starter-update.ts";
 import { checkUpdates, applyUpdate } from "./updates.ts";
 
 const app = new Hono<Environment>();
@@ -136,6 +136,7 @@ app.use(
 app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
 app.use("/api/*", requireProject);
+app.get("/api/project/starter-update", starterStatus);
 app.post("/api/project/starter-update", syncStarter);
 
 app.get("/api/config", async (c) => {

@@ -158,6 +158,8 @@ test("Starter sync respects project binding, updates managed files on a PR branc
     ],
   });
   let opened = false;
+  let marker;
+  let deploymentSha;
   const writes = [];
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
     const { hostname, pathname, searchParams } = new URL(url);
@@ -175,12 +177,15 @@ test("Starter sync respects project binding, updates managed files on a PR branc
     if (key === "GET /repos/tester/lab/git/trees/local-tree")
       return Response.json({
         tree: [
-          item(path),
+          item(path, deploymentSha),
+          ...(marker ? [item(".homelab-starter-version")] : []),
           item("config/example.cue", "custom"),
           item("config/schema.cue"),
           item("README.md", "custom"),
         ],
       });
+    if (key === "GET /repos/tester/lab/contents/.homelab-starter-version")
+      return Response.json({ type: "file", encoding: "base64", content: Buffer.from(marker).toString("base64") });
     if (key === "GET /repos/tester/lab/pulls") {
       assert.equal(searchParams.get("head"), "tester:starter-sync/" + tag);
       return Response.json(
@@ -229,11 +234,28 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   const request = await browser();
   assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
   const sync = (id) => request("project/starter-update", { tag, acknowledgeBreaking: false }, id);
+  const status = async () => (await request("project/starter-update", undefined, "9")).json();
+  assert.equal((await request("project/starter-update", undefined, "stale")).status, 409);
+  marker = tag;
+  assert.deepEqual(await status(), { state: "current", pull: null });
+  marker = "v9999.0.0";
+  assert.match((await status()).error, /高于此中台/);
+  marker = "invalid";
+  assert.match((await status()).error, /版本记录/);
+  marker = undefined;
+  deploymentSha = oid;
+  assert.deepEqual(await status(), { state: "current", pull: null });
+  deploymentSha = undefined;
+  assert.deepEqual(await status(), { state: "required", pull: null });
+  assert.equal(writes.length, 0);
   assert.equal((await sync("stale")).status, 409);
   assert.equal((await sync("9")).status, 201);
   assert.deepEqual(await (await sync("9")).json(), {
     pull: "https://github.com/tester/lab/pull/4",
   });
+  assert.deepEqual(await status(), { state: "open", pull: "https://github.com/tester/lab/pull/4" });
+  marker = tag;
+  assert.deepEqual(await status(), { state: "current", pull: null });
   assert.equal(writes.length, 4);
 });
 

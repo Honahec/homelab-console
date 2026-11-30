@@ -69,7 +69,7 @@ export async function syncStarter(c: Context<Environment>) {
   return c.json({ pull: result.pull }, result.created ? 201 : 200);
 }
 
-export async function prepareStarterPull(target: Target, tag: string): Promise<{ pull: string | null; created?: boolean }> {
+async function inspectStarter(target: Target, tag: string) {
   const { client, owner, repo } = target;
   const dest = { owner, repo };
   const { data: head } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
@@ -81,10 +81,10 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     ? (await fileAt(target, starterMarker, head.sha)).trim()
     : undefined;
   if (baseline !== undefined && !stable.test(baseline))
-    throw new HTTPException(409, { message: "私库中的 Starter 版本记录无效：" + starterMarker });
+    throw new HTTPException(409, { message: "请检查私库中的部署文件版本记录：" + starterMarker });
   if (baseline && compare(baseline, tag) > 0)
-    throw new HTTPException(409, { message: "私库已使用更高版本的 Starter。" });
-  if (baseline === tag) return { pull: null };
+    throw new HTTPException(409, { message: "私库的部署文件版本高于此中台，请先检查中台更新。" });
+  if (baseline === tag) return { state: "current" as const };
 
   const branch = "starter-sync/" + tag;
   const existing = async () => {
@@ -97,7 +97,7 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     return data.find((pr) => pr.head.repo?.id === pr.base.repo.id)?.html_url;
   };
   const open = await existing();
-  if (open) return { pull: open };
+  if (open) return { state: "open" as const, pull: open };
 
   const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
     ...upstream,
@@ -133,7 +133,22 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     );
   });
   if (!edits.length && !merged.size && !(baseline && templateChanged))
-    return { pull: null };
+    return { state: "current" as const };
+
+  return { state: "required" as const, head, release, edits, merged, existing, branch };
+}
+
+export async function starterStatus(c: Context<Environment>) {
+  const plan = await inspectStarter(repository(c), installed);
+  return c.json({ state: plan.state, pull: plan.state === "open" ? plan.pull : null });
+}
+
+export async function prepareStarterPull(target: Target, tag: string): Promise<{ pull: string | null; created?: boolean }> {
+  const plan = await inspectStarter(target, tag);
+  if (plan.state !== "required") return { pull: plan.state === "open" ? plan.pull : null };
+  const { head, release, edits, merged, existing, branch } = plan;
+  const { client, owner, repo } = target;
+  const dest = { owner, repo };
   const extra = [...merged]
     .filter(([, entry]) => entry.changed)
     .map(([path, { content, mode }]) => ({
