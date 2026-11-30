@@ -24,11 +24,12 @@ callback URL to match the hostname you use to sign in.
 To publish from GitHub, configure the `CLOUDFLARE_API_TOKEN` Actions secret
 and `CLOUDFLARE_ACCOUNT_ID` repository variable in the console repository.
 The workflow checks pushes to main and pull requests. Production releases use
-stable version tags such as `v1.0.0`. From an up-to-date main branch, run
+stable version tags such as `v1.0.0`. Before bumping the version, add a heading such as
+`## v1.0.1` to the top of [CHANGELOG.md](../CHANGELOG.md) and commit the
+user-facing changes and any upgrade instructions under it. Then run
 `npm version patch` (or `minor` / `major`) and `git push --atomic origin main --follow-tags`.
 Actions verifies the tag matches `package.json`, checks the build, deploys the
-version when Cloudflare credentials are configured, and publishes the changes
-since the previous release in the Actions summary and GitHub Releases.
+version when Cloudflare credentials are configured, and publishes that changelog entry in the Actions summary and GitHub Releases.
 
 The README button creates a copy in your Git account and builds it in Cloudflare.
 Use the detected build and deploy commands. Workers Builds can run on every

@@ -13,7 +13,7 @@ newly initialized repositories.
 
 Use the button to deploy to your own Cloudflare account. Supply the GitHub App
 client ID, client secret and a random session key in the setup form.
-[Setup guide](docs/setup.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
+[Setup guide](docs/setup.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
 
 ## Contributing
 
