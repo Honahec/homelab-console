@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.2
+
+### English
+
+- The project selector hides the version and places sign-out on the left of the bind or create action.
+- The dashboard shows the running version in the upper-right corner. A blue dot appears to its left when a stable update is available. Select the version to review the release.
+
+### 中文
+
+- 项目选择页隐藏版本号，左侧退出登录，右侧绑定仓库或创建项目。
+- 工作台右上角显示当前运行版本。有正式版更新时，版本号左侧会出现蓝点，点击版本号即可查看更新说明。
+
 ## v1.1.1
 
 ### English
