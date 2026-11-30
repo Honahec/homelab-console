@@ -29,9 +29,6 @@ The final check uses CUE v0.17.0 on your PATH.
 
 ## Publish a version
 
-Configure the `CLOUDFLARE_API_TOKEN` Actions secret and
-`CLOUDFLARE_ACCOUNT_ID` repository variable for the publishing repository.
-
 1. From a clean main checkout, run `pnpm version patch`, `minor`, or `major`.
    The version hook opens the Git editor with a draft for the new version.
    Write the English summary followed by its Chinese translation and save.
@@ -40,8 +37,7 @@ Configure the `CLOUDFLARE_API_TOKEN` Actions secret and
    For unattended releases, commit a completed entry first or set `GIT_EDITOR`
    to a command that fills the supplied Markdown file.
 2. Review the tagged commit and run `git push --atomic origin main --follow-tags`.
-3. Open the Actions run for the tag. It checks the version and build, deploys
-   the Worker when Cloudflare credentials are configured, and copies the
+3. Open the Actions run for the tag. It checks the version and build, then copies the
    changelog entry into the run summary and the GitHub Release. The release
    job advances the `latest` install branch to the commit identified by the
    latest published stable tag. Each version keeps its own tag.

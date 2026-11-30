@@ -37,8 +37,8 @@ complete any migration steps and acknowledge them before confirming.
 
 Install the GitHub App on the **console source repository** as well as your
 private homelab. To apply an update, sign in as a user with push access and
-grant the App Contents write access on the console repository. Forks following
-`latest` can also need Workflows write access if the release updates workflows.
+grant the App Contents write access on the console repository. Installations that fast-forward to release tags can also need Workflows write
+access if the release updates workflows.
 The console detects the source repository and Workers Builds branch at build
 time. If detection is unavailable, set the Worker variables `CONSOLE_REPOSITORY`
 (`owner/repository`) and `CONSOLE_BRANCH` to the GitHub repository and branch
@@ -50,8 +50,11 @@ to the tagged commit. For standalone copies, the console applies the release's
 file changes in a single commit, preserving installation workflows. Resolve
 overlapping local edits or branch protection requirements in GitHub. Follow
 the build in Cloudflare, then refresh to verify the running version. If a
-build fails, inspect and retry it from Workers Builds. The official instance
-is deployed by its release workflow. For GitLab or deployments without a
+build fails, inspect and retry it from Workers Builds. For an installation in the upstream
+repository, connect Workers Builds to its dedicated `production` branch,
+initialized at a stable release tag. The operator confirms updates in the
+same dialog. Each confirmation fast-forwards `production` to the reviewed
+tag. Publishing a release advances `latest` for new installations. For GitLab or deployments without a
 connected GitHub source, deploy the published tag using your deployment tool.
 If you previously enabled the v1.0.1 scheduled updater in your own copy,
 remove its `.github/workflows/update-console.yml` to switch to confirmation-only updates.

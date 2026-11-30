@@ -20,8 +20,10 @@ function destination(env: Bindings) {
     (typeof __CONSOLE_REPOSITORY__ === "string" ? __CONSOLE_REPOSITORY__ : "");
   const branch =
     env.CONSOLE_BRANCH ?? (typeof __CONSOLE_BRANCH__ === "string" ? __CONSOLE_BRANCH__ : "");
-  if (!/^[\w.-]+\/[\w.-]+$/.test(name) || name.toLowerCase() === official.toLowerCase() || !branch)
-    return null;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(name) || !branch) return null;
+  // The publisher owns main, latest and release tags. Only its installation
+  // branch can be advanced by the running console.
+  if (name.toLowerCase() === official.toLowerCase() && branch !== "production") return null;
   const [owner, repo] = name.split("/");
   return { owner, repo, branch };
 }
@@ -238,9 +240,12 @@ export async function applyUpdate(c: Context<Environment>) {
     ...upstream,
     ref: input.tag,
   });
-  const fork =
-    metadata.source?.full_name.toLowerCase() === official.toLowerCase() && branch === "latest";
-  const sha = fork ? release.sha : await copyRelease(client, dest, head, input.tag, release.sha);
+  const tracksTags =
+    metadata.full_name.toLowerCase() === official.toLowerCase() ||
+    (metadata.source?.full_name.toLowerCase() === official.toLowerCase() && branch === "latest");
+  const sha = tracksTags
+    ? release.sha
+    : await copyRelease(client, dest, head, input.tag, release.sha);
   await client.request("PATCH /repos/{owner}/{repo}/git/refs/{ref}", {
     ...dest,
     ref,

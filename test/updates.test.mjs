@@ -124,3 +124,60 @@ test("standalone upgrade requires a session, same origin, reviewed release and r
   assert.deepEqual(mutations[1].body.parents, ["local"]);
   assert.equal(mutations[2].body.force, false);
 });
+
+test("publisher installation advances only production to the reviewed tagged commit", async (t) => {
+  const origin = "https://console.example";
+  const env = {
+    SESSION_SECRET: "unit-test-session-secret-32-characters",
+    CONSOLE_REPOSITORY: "Honahec/homelab-console",
+    CONSOLE_BRANCH: "production",
+  };
+  const login = new Hono().get("/", async (c) => {
+    await createSession(c, { login: "maintainer", token: "test-only" }, 600);
+    return c.text("");
+  });
+  const cookie = (await login.request(origin, {}, env)).headers.get("set-cookie").split(";")[0];
+  const tag = "v99.0.0";
+  const release = "a".repeat(40);
+  const writes = [];
+  t.mock.method(globalThis, "fetch", async (url, opts = {}) => {
+    const { pathname, hostname } = new URL(url);
+    if (hostname === "raw.githubusercontent.com")
+      return new Response("## " + tag + "\n- release\n");
+    const path = decodeURIComponent(pathname);
+    if (opts.method === "PATCH") {
+      writes.push([path, JSON.parse(opts.body)]);
+      return Response.json({ object: { sha: release } });
+    }
+    if (path.endsWith("/git/ref/heads/production"))
+      return Response.json({ object: { sha: "old" } });
+    if (path.endsWith("/contents/package.json"))
+      return Response.json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+      });
+    if (path.endsWith("/commits/" + tag)) return Response.json({ sha: release });
+    assert.equal(path, "/repos/Honahec/homelab-console");
+    return Response.json({ full_name: env.CONSOLE_REPOSITORY, permissions: { push: true } });
+  });
+  const confirm = () =>
+    app.request(
+      origin + "/api/console/update",
+      {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ tag, acknowledgeBreaking: true }),
+      },
+      env,
+    );
+  for (const branch of ["main", "latest", ""]) {
+    env.CONSOLE_BRANCH = branch;
+    assert.equal((await confirm()).status, 409);
+  }
+  env.CONSOLE_BRANCH = "production";
+  assert.equal((await confirm()).status, 200);
+  assert.deepEqual(writes, [
+    ["/repos/Honahec/homelab-console/git/refs/heads/production", { sha: release, force: false }],
+  ]);
+});

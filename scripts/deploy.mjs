@@ -27,7 +27,7 @@ for (const { version_id, percentage } of active?.versions ?? []) {
     throw new Error("A newer release is already deployed: " + current);
 }
 
-// Workers Builds and the tag workflow run the build before the deploy command.
+// Workers Builds runs the build before the deploy command.
 if (!process.env.WORKERS_CI && !process.argv.includes("--built"))
   execFileSync("pnpm", ["run", "build"], { stdio: "inherit" });
 execFileSync("wrangler", ["deploy", "--tag", tag, "--message", "Release " + tag], { stdio: "inherit" });
