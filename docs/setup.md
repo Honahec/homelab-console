@@ -63,11 +63,10 @@ remove its `.github/workflows/update-console.yml` to switch to confirmation-only
 
 ### Sync the Starter with a private project
 
-When confirming a console update, leave the Starter checkbox selected to open
-a PR in the named private project if its template needs updating. Once the
-new console is running, review and merge the PR in GitHub. The console also offers a separate sync for its running
-version. This lets you upgrade an older installation first or catch up another
-project later. Grant the GitHub App Contents and Pull requests write access,
+If an update includes private deployment files, the update dialog names the
+private project and offers to open a PR. Once the new console is running,
+review and merge that PR in GitHub. To catch up a project separately, use
+**同步私库部署文件** in the project selector. Grant the GitHub App Contents and Pull requests write access,
 plus Workflows write access for workflow changes.
 
 Edit inventory, services, ports and sites in `config/<host>.cue`. The Starter

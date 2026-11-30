@@ -2,6 +2,8 @@
 
 ## v1.1.2
 
+<!-- private-deployment-files: false -->
+
 ### English
 
 - The project selector hides the version and places sign-out on the left of the bind or create action.
@@ -14,6 +16,8 @@
 
 ## v1.1.1
 
+<!-- private-deployment-files: false -->
+
 ### English
 
 - Maintainers can review and confirm updates in their own console. Publishing a stable tag makes the release available to installations. The upstream installation tracks a dedicated production branch, which advances on confirmation.
@@ -23,6 +27,8 @@
 - 维护者也可以在自己的中台查看并确认升级。发布稳定版标签后，各实例即可发现更新。官方实例使用独立的生产分支，确认升级后才推进到对应版本。
 
 ## v1.1.0
+
+<!-- private-deployment-files: false -->
 
 ### English
 
@@ -35,6 +41,8 @@
 - README 提供 Cloudflare 一键部署入口，贡献者也可以部署自己的 fork。遇到破坏性变更或跨主版本升级时，中台会提示先阅读迁移说明。
 
 ## v1.0.1
+
+<!-- private-deployment-files: true -->
 
 ### English
 
@@ -49,6 +57,8 @@
 - 一键部署按钮跟随最新正式版标签。中台和 Starter 均附有 MIT 许可证，项目现已支持私密漏洞报告。
 
 ## v1.0.0
+
+<!-- private-deployment-files: true -->
 
 ### English
 

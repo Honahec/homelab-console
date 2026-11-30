@@ -25,6 +25,8 @@ go -C starter test ./...
 
 ## 发布版本
 
+版本脚本会比较本次与上一版的私库部署文件，自动在更新日志中填写 `<!-- private-deployment-files: true -->` 或 `false`。维护者在双语摘要中说明实际影响。发布工作流会对照 Git 再次核对该字段。
+
 1. 确认当前位于 `main` 分支且工作区干净，然后根据变更运行 `pnpm version patch`、`pnpm version minor` 或 `pnpm version major`。版本脚本会用 Git 编辑器打开更新日志草稿。先写英文摘要，再写中文翻译并保存。pnpm 会将更新日志和版本号一起提交，并给该提交打标签。如果编辑器报错或任一语言的摘要为空，本次版本更新会取消。无人值守发布时，可以提前提交写好的更新日志条目，或将 `GIT_EDITOR` 设为能填写草稿文件的命令。
 2. 核对标签指向的提交，然后运行 `git push --atomic origin main --follow-tags`。
 3. 在 GitHub Actions 中打开该标签触发的运行记录。工作流会核对版本、检查构建，并将对应的更新日志写入运行摘要和 GitHub Release。发布任务会将供安装使用的 `latest` 分支推进到最新稳定版标签对应的提交。每个版本保留各自的标签。

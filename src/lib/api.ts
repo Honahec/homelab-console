@@ -6,11 +6,11 @@ export interface Project {
   pending: boolean;
 }
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, targetId = projectId): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: {
-      ...(projectId ? { "X-Homelab-Project": projectId } : {}),
+      ...(targetId ? { "X-Homelab-Project": targetId } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

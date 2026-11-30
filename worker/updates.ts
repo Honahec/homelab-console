@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { unzipSync } from "fflate";
+import { deploymentNotes } from "../shared/deployment-notes.ts";
 import manifest from "../package.json" with { type: "json" };
 import { z } from "zod";
 import { fileAt, github } from "./github.ts";
@@ -34,7 +35,8 @@ export function updateSummary(changelog: string, current: string) {
     .slice(1)
     .map((section) => {
       const [tag, ...lines] = section.trim().split(/\r?\n/);
-      return { tag, notes: lines.join("\n").trim() };
+      const metadata = deploymentNotes(lines.join("\n"));
+      return { tag, notes: metadata.notes, deploymentFiles: metadata.changed === true };
     })
     .filter((section) => stable.test(section.tag));
   const latest = sections[0]?.tag;
@@ -45,7 +47,7 @@ export function updateSummary(changelog: string, current: string) {
   const breaking =
     releases.some(({ notes }) => /^\s*[-*] \*\*Breaking:\*\*/im.test(notes)) ||
     Number(latest.slice(1).split(".")[0]) > Number(current.slice(1).split(".")[0]);
-  return { current, latest, releases, breaking };
+  return { current, latest, releases, breaking, deploymentFiles: releases.some(release => release.deploymentFiles) };
 }
 
 export async function releaseInfo() {

@@ -17,6 +17,7 @@ type Status = {
   current: string;
   latest: string;
   breaking: boolean;
+  deploymentFiles: boolean;
   managed: boolean;
   releases: { tag: string; notes: string }[];
 };
@@ -40,7 +41,8 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
   });
   const update = useMutation({
     mutationFn: async (tag: string) => {
-      if (projectName && includeStarter) await starter.mutateAsync(tag);
+      if (projectName && status.data?.deploymentFiles && includeStarter)
+        await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
         acknowledgeBreaking: acknowledged === tag,
@@ -72,14 +74,14 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
         </DialogHeader>
         {status.isPending && <p role="status">正在检查更新…</p>}
         <Issue error={status.error || update.error || starter.error} />
-        {starter.data && (
+        {info?.deploymentFiles && starter.data && (
           <p role="status">
             {starter.data.pull ? (
               <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">
-                查看 {projectName} 的 Starter 更新 PR ↗
+                查看 {projectName} 的部署文件更新 PR ↗
               </a>
             ) : (
-              "私库没有待同步的 Starter 变更。"
+              "该仓库的部署文件已是目标版本。"
             )}
           </p>
         )}
@@ -111,6 +113,7 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
         ))}
         {available && info && (
           <>
+            {info.deploymentFiles && <p>本次更新包含私库部署文件的变更。</p>}
             {info.breaking && (
               <Alert>
                 <AlertDescription>
@@ -129,16 +132,18 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
               <p>登录后可发起更新。</p>
             ) : info.managed ? (
               <>
-                <label className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={includeStarter}
-                    disabled={update.isPending}
-                    onChange={(e) => setIncludeStarter(e.target.checked)}
-                  />
-                  有 Starter 变更时，在 {projectName} 创建更新 PR
-                </label>
+                {info.deploymentFiles && (
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={includeStarter}
+                      disabled={update.isPending}
+                      onChange={(e) => setIncludeStarter(e.target.checked)}
+                    />
+                    在 {projectName} 创建拉取请求，供我审阅
+                  </label>
+                )}
                 {info.breaking && (
                   <label className="flex items-center gap-2">
                     <input
@@ -169,15 +174,6 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
               </a>
             )}
           </>
-        )}
-        {projectName && (!available || !info?.managed) && (
-          <Button
-            variant="outline"
-            disabled={starter.isPending || update.isPending}
-            onClick={() => starter.mutate("v" + version)}
-          >
-            {starter.isPending ? "正在检查私库变更…" : "同步当前版本的 Starter 到 " + projectName}
-          </Button>
         )}
         <Button
           variant="outline"

@@ -65,7 +65,7 @@ jobs:
         run: |
           previous=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)
           notes="$RUNNER_TEMP/release.md"
-          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$notes"
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" --verify-files > "$notes"
           if [ -n "$previous" ]; then
             echo >> "$notes"
             echo "[Full comparison]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME)" >> "$notes"

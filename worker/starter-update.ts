@@ -14,6 +14,7 @@ import {
   upstream,
 } from "./updates.ts";
 
+import { privateFilePath } from "../shared/deployment-notes.ts";
 import { mergeCustomFiles } from "./starter-merge.ts";
 
 export const starterMarker = ".homelab-starter-version";
@@ -27,16 +28,8 @@ async function starterAt(client: Target["client"], ref: string) {
   const files: Tree = new Map();
   const legacyLayout = !tree.has("starter/homelab-schema.cue");
   for (const entry of tree.values()) {
-    if (!entry.path.startsWith("starter/")) continue;
-    const path = entry.path.slice("starter/".length).replace(/^workflows(?=\/|$)/, ".github/workflows");
-    // Host files, project documentation and local ignore rules belong to the user.
-    if (["README.md", "LICENSE", ".gitignore"].includes(path)) continue;
-    if (
-      path.startsWith("config/") &&
-      path !== "config/00-package.cue" &&
-      !(legacyLayout && ["config/schema.cue", "config/outputs.cue"].includes(path))
-    )
-      continue;
+    const path = privateFilePath(entry.path, legacyLayout);
+    if (!path) continue;
     files.set(path, entry);
   }
   if (

@@ -31,6 +31,8 @@ The final check uses CUE v0.17.0 on your PATH.
 
 ## Publish a version
 
+The version hook compares managed private deployment files to the previous release and records the result in the changelog field `<!-- private-deployment-files: true -->` or `false`. Describe the user-facing impact in both languages. The release workflow verifies this field against Git.
+
 1. From a clean main checkout, run `pnpm version patch`, `minor`, or `major`.
    The version hook opens the Git editor with a draft for the new version.
    Write the English summary followed by its Chinese translation and save.

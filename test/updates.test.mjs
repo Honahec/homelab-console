@@ -21,6 +21,14 @@ test("checks every intervening stable version and skips older or prerelease buil
   assert.equal(updateSummary(changelog, "v2.0.0").releases.length, 0);
   assert.equal(updateSummary("## v2.0.0-rc.1\nTest\n## v1.0.0\nTest", "v0.9.0").latest, "v1.0.0");
 });
+test("private deployment notice covers skipped releases and never appears for console-only releases", () => {
+  const entries = "## v1.3.0\n\n<!-- private-deployment-files: false -->\n\nUI\n" +
+    "## v1.2.0\n\n<!-- private-deployment-files: true -->\n\nWorkflow change\n";
+  assert.equal(updateSummary(entries, "v1.1.0").deploymentFiles, true);
+  assert.equal(updateSummary(entries, "v1.2.0").deploymentFiles, false);
+  assert.equal(updateSummary(entries, "v1.3.0").deploymentFiles, false);
+  assert.equal(updateSummary(entries, "v1.1.0").releases[1].notes, "Workflow change");
+});
 const blob = (path, sha, mode = "100644") => ({ path, sha, mode, type: "blob" });
 const map = (...entries) => new Map(entries.map((e) => [e.path, e]));
 test("standalone updates preserve local files and workflows, and stop on conflicts", () => {
