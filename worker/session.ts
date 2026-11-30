@@ -4,6 +4,8 @@ import { EncryptJWT, jwtDecrypt } from "jose";
 import { z } from "zod";
 
 export type Bindings = {
+  CONSOLE_REPOSITORY?: string;
+  CONSOLE_BRANCH?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;

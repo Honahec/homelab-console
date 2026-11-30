@@ -5,18 +5,9 @@ to create a private project or connect an existing one. Configuration PRs,
 server inventory, environment secrets, workflow runs and deployment logs live
 in the selected private repository.
 
-[Fork on GitHub](https://github.com/Honahec/homelab-console/fork) and connect
-your fork's `latest` branch to Cloudflare to deploy a stable release. Use topic
-branches in the same fork to contribute changes upstream.
-
-[Setup guide](docs/setup.md) · [Updating an installation](docs/setup.md#update-an-installed-console) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
-
-<details>
-<summary>Deploy a standalone copy without a GitHub fork</summary>
-
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
 
-</details>
+[Setup guide](docs/setup.md) · [Updating an installation](docs/setup.md#update-an-installed-console) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
 
 ## Contributing
 

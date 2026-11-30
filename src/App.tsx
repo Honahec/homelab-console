@@ -36,6 +36,7 @@ import type { Host } from "@/lib/cue";
 import { Issue } from "./Controls";
 import { Changes, Deployments } from "./Activity";
 
+import { ConsoleUpdate } from "./ConsoleUpdate";
 import { Projects } from "./Projects";
 
 const Workspace = lazy(() =>
@@ -105,6 +106,7 @@ export default function App() {
                 使用 GitHub 登录
               </Button>
             )}
+            <ConsoleUpdate />
             <Issue error={session.error} />
             {session.data && !session.data.configured && (
               <Alert>
@@ -220,12 +222,15 @@ export default function App() {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
-            {config.data && (
-              <Badge variant="outline" className="font-mono">
-                <GitBranch data-icon="inline-start" />
-                main · {config.data.snapshot.revision.slice(0, 7)}
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              <ConsoleUpdate signedIn />
+              {config.data && (
+                <Badge variant="outline" className="font-mono">
+                  <GitBranch data-icon="inline-start" />
+                  main · {config.data.snapshot.revision.slice(0, 7)}
+                </Badge>
+              )}
+            </div>
           </header>
           <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
             <Issue error={logout.error || deployment.error} />

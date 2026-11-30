@@ -1,4 +1,4 @@
-import { version } from "../package.json";
+import { ConsoleUpdate } from "./ConsoleUpdate";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -135,9 +135,7 @@ export function Projects({
           <Button variant="ghost" onClick={onLogout} disabled={task.isPending}>
             退出登录
           </Button>
-          <a className="text-center text-sm text-muted-foreground underline">
-            v{version}
-          </a>
+          <ConsoleUpdate signedIn />
         </CardContent>
       </Card>
     </main>

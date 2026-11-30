@@ -20,7 +20,7 @@ Before opening a pull request, run the same checks as CI:
 ```sh
 pnpm lint
 pnpm build
-node --experimental-strip-types --test test/projects.test.mjs
+node --experimental-strip-types --test test/*.test.mjs
 go -C starter test ./...
 (cd starter && cue vet ./config)
 ```
@@ -50,3 +50,19 @@ For a local deployment of the latest published version, fetch the tags and
 check out the tag shown in [Releases](https://github.com/Honahec/homelab-console/releases/latest).
 Install dependencies with `pnpm install --frozen-lockfile`, sign in with
 Wrangler, and run `pnpm run deploy`.
+
+
+## Document breaking changes
+
+For an incompatible change to the supported configuration, sign-in, deployment
+or operator interface, bump the major version. In each affected changelog
+bullet, start the English entry with `**Breaking:**` and its translation with
+`**破坏性变更：**`. Describe who is affected, what to change, and whether to
+do it before or after deploying. Link a migration guide for longer procedures.
+For example:
+
+    - **Breaking:** Rename OLD_KEY to NEW_KEY in Worker secrets before upgrading.
+    - **破坏性变更：** 升级前，将 Worker 密钥 OLD_KEY 重命名为 NEW_KEY。
+
+Use `!` or a `BREAKING CHANGE:` footer in the corresponding conventional commit.
+The version dialog shows all intervening entries for a skipped release.

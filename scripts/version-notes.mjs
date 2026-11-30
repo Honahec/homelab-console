@@ -7,7 +7,8 @@ const manifest = JSON.parse(readFileSync("package.json"));
 const tag = "v" + manifest.version;
 const changelog = readFileSync("CHANGELOG.md", "utf8");
 const heading = "## " + tag;
-const template = heading + "\n\n### English\n\n- \n\n### 中文\n\n- \n";
+const hint = "<!-- For incompatible changes, describe the impact and migration in both languages. Prefix the bullets with **Breaking:** and **破坏性变更：**. -->";
+const template = heading + "\n\n" + hint + "\n\n### English\n\n- \n\n### 中文\n\n- \n";
 const draftDir = mkdtempSync(join(tmpdir(), "homelab-release-"));
 const draft = join(draftDir, "CHANGELOG.md");
 let tty;
@@ -30,7 +31,7 @@ try {
     if (result.status !== 0) throw new Error("Release notes editor exited without saving");
   }
 
-  const entry = readFileSync(draft, "utf8").trim();
+  const entry = readFileSync(draft, "utf8").replace(hint, "").trim();
   const parts = entry.split(/^### /m);
   if (parts.length !== 3 || parts[0].trim() !== heading ||
       !/^English\r?\n[\s\S]*[\p{L}\p{N}]/u.test(parts[1]) ||

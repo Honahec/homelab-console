@@ -17,55 +17,44 @@ user's own privileges and the App's installation permissions.
 
 ## Deploy to Cloudflare
 
-1. [Fork Homelab Console](https://github.com/Honahec/homelab-console/fork) into
-   your GitHub account. Clear **Copy the main branch only** to include
-   `latest`. If you already have a main-only fork, enable Actions and run
-   **Update installed console** on its default branch once to create `latest`.
-2. In Cloudflare Workers & Pages, create a Worker from an **existing Git
-   repository** and select your fork. Set the production branch to `latest`,
-   the root directory to the repository root, the build command to `pnpm run build`
-   and the deploy command to `pnpm run deploy`. Use the Worker name in
-   `wrangler.jsonc` (`homelab-console`). For an existing Worker, connect the
-   fork under **Settings → Builds** and select `latest` under **Branch control**.
-3. Under the Worker's **Variables and Secrets**, set `GITHUB_CLIENT_ID`,
-   `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` as secrets. Generate a session
-   key with `openssl rand -hex 32`. Deploy the Worker, then use its workers.dev
-   URL or add your own hostname under **Domains & Routes**. Match the GitHub
-   App callback to the hostname you use to sign in.
+Use **Deploy to Cloudflare** in the README and select GitHub to install an
+independent copy. Supply the three Worker secrets in the installer and accept
+the detected build and deploy commands. Generate `SESSION_SECRET` with
+`openssl rand -hex 32`. Match the GitHub App callback to the deployed hostname.
 
-### Install a standalone copy
-
-The template installer creates a separate repository in your Git account.
-Choose this option for a standalone installation. Supply the three Worker
-secrets in the setup form and accept the detected build and deploy commands.
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
+To deploy from a GitHub fork, fork the repository with **Copy the main branch
+only** cleared. In Workers & Pages, connect the existing repository and set
+the production branch to `latest`, the build command to `pnpm run build` and
+the deploy command to `pnpm run deploy`. Configure the same three Worker
+secrets. A main-only fork can create `latest` at the upstream release tag.
 
 ## Update an installed console
 
-**GitHub forks.** Enable Actions in your fork and the scheduled **Update
-installed console** workflow. It runs daily from the default branch and
-fast-forwards your fork's `latest` branch to the upstream stable commit.
-Cloudflare deploys pushes to that branch. Select **Run workflow** on the
-default branch to check immediately. Keep local development on topic branches
-based on upstream `main`. Use GitHub's **Sync fork** on `main` when you want
-new development changes, then open your contribution PR against upstream `main`.
+Open the version button on the sign-in screen, project selector, or dashboard.
+The console checks for a stable release on each visit. Review the changes
+since your running version. For a major upgrade or a marked breaking change,
+complete any migration steps and acknowledge them before confirming.
 
-If `latest` has local commits, the sync stops for you to reconcile them.
-If GitHub rejects a sync because the release changes workflow files, sync
-`latest` as the fork owner, or configure the optional `FORK_SYNC_TOKEN`
-Actions secret with a fine-grained token limited to your fork and write access
-to **Contents** and **Workflows**. Keep Worker secrets and custom domains in
-Cloudflare so your production branch can follow upstream releases directly.
+Install the GitHub App on the **console source repository** as well as your
+private homelab. To apply an update, sign in as a user with push access and
+grant the App Contents write access on the console repository. Forks following
+`latest` can also need Workflows write access if the release updates workflows.
+The console detects the source repository and Workers Builds branch at build
+time. If detection is unavailable, set the Worker variables `CONSOLE_REPOSITORY`
+(`owner/repository`) and `CONSOLE_BRANCH` to the GitHub repository and branch
+connected under **Settings → Builds**. Keep this configuration in Wrangler
+when managing Worker variables from source.
 
-**Standalone GitHub installations.** The template updater introduced in
-v1.0.1 applies release differences to the default branch connected to
-Cloudflare. It preserves repository workflows and stops on conflicting local
-edits. If the installer omitted the workflow, copy the
-[update workflow](https://github.com/Honahec/homelab-console/blob/main/.github/workflows/update-console.yml)
-into the same path on your default branch. An existing standalone installation
-can switch to the fork flow by connecting its existing Worker to the new fork's
-`latest` branch in Cloudflare.
+Confirming updates the connected branch. A fork following `latest` advances
+to the tagged commit. For standalone copies, the console applies the release's
+file changes in a single commit, preserving installation workflows. Resolve
+overlapping local edits or branch protection requirements in GitHub. Follow
+the build in Cloudflare, then refresh to verify the running version. If a
+build fails, inspect and retry it from Workers Builds. The official instance
+is deployed by its release workflow. For GitLab or deployments without a
+connected GitHub source, deploy the published tag using your deployment tool.
+If you previously enabled the v1.0.1 scheduled updater in your own copy,
+remove its `.github/workflows/update-console.yml` to switch to confirmation-only updates.
 
 ## Connect a project
 

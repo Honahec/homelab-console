@@ -30,6 +30,8 @@ import type { Environment } from "./session.ts";
 import { projectRoutes, requireProject } from "./projects.ts";
 import { HTTPException } from "hono/http-exception";
 
+import { checkUpdates, applyUpdate } from "./updates.ts";
+
 const app = new Hono<Environment>();
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
 const numberSchema = z.coerce.number().int().positive();
@@ -46,6 +48,8 @@ app.use("/api/*", async (c, next) => {
   }
   await next();
 });
+
+app.get("/api/console/update", checkUpdates);
 
 app.get("/api/session", async (c) => {
   const session = await readSession(c);
@@ -128,6 +132,7 @@ app.use(
   }),
 );
 
+app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
 app.use("/api/*", requireProject);
 

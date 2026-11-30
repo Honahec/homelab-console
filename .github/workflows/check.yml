@@ -38,7 +38,7 @@ jobs:
         run: node scripts/release-notes.mjs "v$(jq -r .version package.json)" > /dev/null
       - run: pnpm lint
       - run: pnpm build
-      - run: node --experimental-strip-types --test test/projects.test.mjs
+      - run: node --experimental-strip-types --test test/*.test.mjs
       - run: go -C starter test ./...
       - run: cue vet ./config
         working-directory: starter

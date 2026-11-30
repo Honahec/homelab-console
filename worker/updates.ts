@@ -1,0 +1,251 @@
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { unzipSync } from "fflate";
+import manifest from "../package.json" with { type: "json" };
+import { z } from "zod";
+import { fileAt, github } from "./github.ts";
+import type { Bindings, Environment } from "./session.ts";
+
+declare const __CONSOLE_REPOSITORY__: string;
+declare const __CONSOLE_BRANCH__: string;
+const upstream = { owner: "Honahec", repo: "homelab-console" };
+const official = upstream.owner + "/" + upstream.repo;
+const installed = "v" + manifest.version;
+const stable = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const compare = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
+function destination(env: Bindings) {
+  const name =
+    env.CONSOLE_REPOSITORY ??
+    (typeof __CONSOLE_REPOSITORY__ === "string" ? __CONSOLE_REPOSITORY__ : "");
+  const branch =
+    env.CONSOLE_BRANCH ?? (typeof __CONSOLE_BRANCH__ === "string" ? __CONSOLE_BRANCH__ : "");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(name) || name.toLowerCase() === official.toLowerCase() || !branch)
+    return null;
+  const [owner, repo] = name.split("/");
+  return { owner, repo, branch };
+}
+
+export function updateSummary(changelog: string, current: string) {
+  const sections = changelog
+    .split(/^## /m)
+    .slice(1)
+    .map((section) => {
+      const [tag, ...lines] = section.trim().split(/\r?\n/);
+      return { tag, notes: lines.join("\n").trim() };
+    })
+    .filter((section) => stable.test(section.tag));
+  const latest = sections[0]?.tag;
+  if (!latest) throw new Error("Stable changelog unavailable");
+  const releases = sections.filter(
+    ({ tag }) => compare(tag, current) > 0 && compare(tag, latest) <= 0,
+  );
+  const breaking =
+    releases.some(({ notes }) => /^\s*[-*] \*\*Breaking:\*\*/im.test(notes)) ||
+    Number(latest.slice(1).split(".")[0]) > Number(current.slice(1).split(".")[0]);
+  return { current, latest, releases, breaking };
+}
+
+async function releaseInfo() {
+  // The publisher only advances latest after publishing a stable tagged release.
+  const response = await fetch(
+    "https://raw.githubusercontent.com/" + official + "/latest/CHANGELOG.md",
+    {
+      cf: { cacheEverything: true, cacheTtl: 60 },
+    },
+  );
+  if (!response.ok)
+    throw new HTTPException(502, { message: "暂时无法读取正式版更新日志，请重新检查。" });
+  return updateSummary(await response.text(), installed);
+}
+
+export async function checkUpdates(c: Context<Environment>) {
+  return c.json({ ...(await releaseInfo()), managed: Boolean(destination(c.env)) });
+}
+
+type Entry = { path: string; sha: string; mode: string; type: string };
+type Client = ReturnType<typeof github>;
+type Repo = { owner: string; repo: string };
+
+async function treeAt(client: Client, repo: Repo, tree_sha: string) {
+  const { data } = await client.request("GET /repos/{owner}/{repo}/git/trees/{tree_sha}", {
+    ...repo,
+    tree_sha,
+    recursive: "1",
+  });
+  if (data.truncated)
+    throw new HTTPException(409, { message: "目录过大，无法核对所有文件。请手动合并此版本。" });
+  return new Map(data.tree.map((entry) => [entry.path, entry]));
+}
+
+function conflict(path: string): never {
+  throw new HTTPException(409, { message: "请先手动合并有本地变更的路径：" + path });
+}
+
+export function changedFiles(
+  base: Map<string, Entry>,
+  next: Map<string, Entry>,
+  local: Map<string, Entry>,
+) {
+  const edits: { path: string; entry?: Entry }[] = [];
+  const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
+  for (const path of new Set([...base.keys(), ...next.keys()])) {
+    if (path === ".github" || path.startsWith(".github/")) continue;
+    const before = base.get(path),
+      after = next.get(path),
+      here = local.get(path);
+    if (same(before, after) || same(here, after)) continue;
+    if ((before?.type === "tree" || !before) && (after?.type === "tree" || !after)) continue;
+    if (
+      !same(here, before) ||
+      [before, after].some((e) => e && !["100644", "100755"].includes(e.mode))
+    )
+      conflict(path);
+    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) {
+      const parent = local.get(path.slice(0, i));
+      if (parent && parent.type !== "tree") conflict(parent.path);
+    }
+    edits.push({ path, entry: after });
+  }
+  return edits;
+}
+
+async function copyRelease(
+  client: Client,
+  target: Repo,
+  head: string,
+  tag: string,
+  release: string,
+) {
+  const commit = async (repo: Repo, ref: string) =>
+    (await client.request("GET /repos/{owner}/{repo}/commits/{ref}", { ...repo, ref })).data;
+  const [oldCommit, newCommit, localCommit] = await Promise.all([
+    commit(upstream, installed),
+    commit(upstream, release),
+    commit(target, head),
+  ]);
+  const [base, next, local] = await Promise.all([
+    treeAt(client, upstream, oldCommit.commit.tree.sha),
+    treeAt(client, upstream, newCommit.commit.tree.sha),
+    treeAt(client, target, localCommit.commit.tree.sha),
+  ]);
+  const edits = changedFiles(base, next, local);
+  // A single archive also keeps large text-only releases within Workers' subrequest budget.
+  const response = await fetch("https://codeload.github.com/" + official + "/zip/" + release);
+  if (!response.ok) throw new Error("Release archive unavailable");
+  const wanted = new Set(edits.filter((e) => e.entry).map((e) => e.path));
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()), {
+    filter: (file) => wanted.has(file.name.slice(file.name.indexOf("/") + 1)),
+  });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  type Write = {
+    path: string;
+    mode: "100644" | "100755";
+    type: "blob";
+    sha?: string | null;
+    content?: string;
+  };
+  const tree: Write[] = [];
+  for (const { path, entry } of edits) {
+    const item = {
+      path,
+      type: "blob" as const,
+      mode: entry?.mode === "100755" ? ("100755" as const) : ("100644" as const),
+    };
+    if (!entry) {
+      tree.push({ ...item, sha: null });
+      continue;
+    }
+    const bytes = files[upstream.repo + "-" + release + "/" + path];
+    if (!bytes) throw new Error("Release archive does not contain " + path);
+    // Verify archive bytes against Git, including files affected by export filters.
+    const prefix = new TextEncoder().encode("blob " + bytes.length + "\0");
+    const blob = new Uint8Array(prefix.length + bytes.length);
+    blob.set(prefix);
+    blob.set(bytes, prefix.length);
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", blob)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    if (digest !== entry.sha) conflict(path);
+    try {
+      tree.push({ ...item, content: decoder.decode(bytes) });
+    } catch {
+      let encoded = "";
+      for (let i = 0; i < bytes.length; i += 8192)
+        encoded += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const { data } = await client.request("POST /repos/{owner}/{repo}/git/blobs", {
+        ...target,
+        content: btoa(encoded),
+        encoding: "base64",
+      });
+      tree.push({ ...item, sha: data.sha });
+    }
+  }
+  const { data } = await client.request("POST /repos/{owner}/{repo}/git/trees", {
+    ...target,
+    base_tree: localCommit.commit.tree.sha,
+    tree,
+  });
+  return (
+    await client.request("POST /repos/{owner}/{repo}/git/commits", {
+      ...target,
+      tree: data.sha,
+      parents: [head],
+      message: "chore: update Homelab Console to " + tag,
+    })
+  ).data.sha;
+}
+
+export async function applyUpdate(c: Context<Environment>) {
+  const target = destination(c.env);
+  if (!target) throw new HTTPException(409, { message: "请在部署来源仓库管理此实例的版本。" });
+  const input = z
+    .object({ tag: z.string().regex(stable), acknowledgeBreaking: z.boolean() })
+    .parse(await c.req.json());
+  const info = await releaseInfo();
+  if (
+    !info.releases.length ||
+    input.tag !== info.latest ||
+    (info.breaking && !input.acknowledgeBreaking)
+  )
+    throw new HTTPException(409, { message: "请重新检查目标版本并确认迁移说明。" });
+  const client = github(c.get("session").token);
+  const { owner, repo, branch } = target;
+  const dest = { owner, repo };
+  const { data: metadata } = await client.request("GET /repos/{owner}/{repo}", dest);
+  if (
+    metadata.full_name.toLowerCase() !== (owner + "/" + repo).toLowerCase() ||
+    !metadata.permissions?.push
+  )
+    throw new HTTPException(403, {
+      message: "需要中台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
+    });
+  const ref = "heads/" + branch;
+  const { data: branchRef } = await client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
+    ...dest,
+    ref,
+  });
+  const head = branchRef.object.sha;
+  const localPackage = JSON.parse(await fileAt({ ...dest, client }, "package.json", head));
+  const result = (sha: string) =>
+    c.json({ commit: "https://github.com/" + metadata.full_name + "/commit/" + sha });
+  if (localPackage.version === input.tag.slice(1)) return result(head);
+  if (localPackage.version !== manifest.version || localPackage.name !== manifest.name)
+    throw new HTTPException(409, {
+      message: "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
+    });
+  const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+    ...upstream,
+    ref: input.tag,
+  });
+  const fork =
+    metadata.source?.full_name.toLowerCase() === official.toLowerCase() && branch === "latest";
+  const sha = fork ? release.sha : await copyRelease(client, dest, head, input.tag, release.sha);
+  await client.request("PATCH /repos/{owner}/{repo}/git/refs/{ref}", {
+    ...dest,
+    ref,
+    sha,
+    force: false,
+  });
+  return result(sha);
+}
