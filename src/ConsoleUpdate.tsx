@@ -134,16 +134,24 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
             ) : info.managed ? (
               <>
                 {info.deploymentFiles && (
-                  <label className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={includeStarter}
-                      disabled={update.isPending}
-                      onChange={(e) => setIncludeStarter(e.target.checked)}
-                    />
-                    在 {projectName} 创建 Pull Request
-                  </label>
+                  <div className="grid gap-1">
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        aria-describedby="private-pr-action"
+                        className="mt-1"
+                        checked={includeStarter}
+                        disabled={update.isPending}
+                        onChange={(e) => setIncludeStarter(e.target.checked)}
+                      />
+                      在 {projectName} 创建 Pull Request
+                    </label>
+                    <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
+                      {includeStarter
+                        ? "点击下方确认更新，中台会先创建或复用 PR，并在这里显示查看链接，然后开始更新中台。"
+                        : "如需稍后创建 PR，升级后点击侧栏「切换项目」→「同步私库部署文件」。"}
+                    </p>
+                  </div>
                 )}
                 {info.breaking && (
                   <label className="flex items-center gap-2">
