@@ -19,7 +19,12 @@ try {
   const sections = changelog.split(/(?=^## )/m);
   const index = sections.findIndex(section => section.split("\n", 1)[0].trim() === heading);
   const existing = index === -1 ? undefined : sections[index];
-  writeFileSync(draft, existing ?? template);
+  const pending = sections.findIndex(section => /^## Unreleased\r?$/m.test(section));
+  const usePending = !existing && pending !== -1;
+  const initial = usePending
+    ? sections[pending].replace(/^## Unreleased/, heading + "\n\n" + field)
+    : existing ?? template;
+  writeFileSync(draft, initial);
 
   // pnpm can pipe lifecycle stdio even when the maintainer is in a terminal.
   if (process.platform !== "win32") {
@@ -39,7 +44,8 @@ try {
       !/^English\r?\n[\s\S]*[\p{L}\p{N}]/u.test(parts[1]) ||
       !/^中文\r?\n[\s\S]*\p{Script=Han}/u.test(parts[2]) || /^## /m.test(parts[1] + parts[2]))
     throw new Error("Write the English summary and its Chinese translation before tagging");
-  if (index === -1) sections.splice(1, 0, entry + "\n\n");
+  if (usePending) sections[pending] = entry + "\n\n";
+  else if (index === -1) sections.splice(1, 0, entry + "\n\n");
   else sections[index] = entry + "\n\n";
   writeFileSync("CHANGELOG.md", sections.join("").trimEnd() + "\n");
   execFileSync("git", ["add", "--", "CHANGELOG.md"]);

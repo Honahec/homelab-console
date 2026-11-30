@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### English
+
+- **Breaking:** The private repository now keeps deployment rules separate from host configuration. Older consoles cannot open the migrated layout. Keep any migration Pull Request open while upgrading the console.
+- Confirm the console update here. Once Cloudflare finishes deploying, refresh the console and open your existing project to verify that its hosts and services load.
+- If you do not have a migration Pull Request yet, choose “同步私库部署文件” on the project selector. Review the private repository’s Pull Request and merge it once its checks pass.
+
+### 中文
+
+- **破坏性变更：** 私库将部署规则与主机配置分开存放。旧版中台无法打开迁移后的项目。如果已经创建迁移 Pull Request，请先保留，等新版中台验证通过后再合并。
+- 在本窗口确认更新。等 Cloudflare 部署完成后刷新中台，打开原项目，确认主机和服务可以正常查看。
+- 如果还没有迁移 Pull Request，回到项目选择页，点击「同步私库部署文件」。审阅私库中的 Pull Request，等检查通过后合并。
+
 ## v1.1.2
 
 <!-- private-deployment-files: false -->
