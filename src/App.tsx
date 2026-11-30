@@ -1,0 +1,273 @@
+import { lazy, Suspense, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { GitBranch, GitPullRequest, Layers3, FolderGit2, LogIn, LogOut, Server, Workflow } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Badge } from "@/components/ui/badge";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { Spinner } from "@/components/ui/spinner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { api, projectId, type Project } from "@/lib/api";
+import type { Snapshot } from "@/lib/api";
+import { cue } from "@/lib/cue";
+import type { Host } from "@/lib/cue";
+import { Issue } from "./Controls";
+import { Changes, Deployments } from "./Activity";
+
+import { Projects } from "./Projects";
+
+const Workspace = lazy(() =>
+  import("./Workspace").then(({ Workspace }) => ({ default: Workspace })),
+);
+
+const navigation = [
+  { key: "servers", label: "服务器", icon: Server },
+  { key: "changes", label: "变更审阅", icon: GitPullRequest },
+  { key: "deployments", label: "部署记录", icon: Workflow },
+] as const;
+
+type Page = (typeof navigation)[number]["key"];
+
+export default function App() {
+  const [page, selectPage] = useState<Page>("servers");
+  const [pull, setPull] = useState<number>();
+  const pageLabel = navigation.find((item) => item.key === page)?.label;
+  const showingChange = page === "changes" && pull !== undefined;
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: () =>
+      api<{ login: string | null; configured: boolean; project: Project | null }>("session"),
+  });
+  const selected = session.data?.project;
+  const connected = !!selected && !selected.pending && selected.id === projectId;
+  const config = useQuery({
+    queryKey: ["config"],
+    enabled: Boolean(session.data?.login && connected),
+    queryFn: async () => {
+      const snapshot = await api<Snapshot>("config");
+      return {
+        snapshot,
+        hosts: await cue<Record<string, Host>>({ action: "inspect", files: snapshot.files }),
+      };
+    },
+  });
+  const queryClient = useQueryClient();
+  const logout = useMutation({
+    mutationFn: () => api("auth/logout", {}),
+    onSuccess: () => {
+      location.replace("/");
+    },
+  });
+  const deployment = useMutation({
+    mutationFn: (host: string) =>
+      api("deployments", { host, revision: config.data?.snapshot.revision }),
+    onSuccess: () => {
+      selectPage("deployments");
+      void queryClient.invalidateQueries({ queryKey: ["deployments"] });
+    },
+  });
+
+  if (!session.data?.login) {
+    return (
+      <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center p-5">
+        <Card>
+          <CardHeader>
+            <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
+            <CardTitle className="text-2xl">Homelab 部署中台</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {session.isPending && <Spinner aria-label="正在检查登录状态" />}
+            {session.data?.configured && (
+              <Button render={<a href="/api/auth/login" />} nativeButton={false}>
+                <LogIn data-icon="inline-start" />
+                使用 GitHub 登录
+              </Button>
+            )}
+            <Issue error={session.error} />
+            {session.data && !session.data.configured && (
+              <Alert>
+                <AlertDescription>部署者需先配置 GitHub App OAuth 和会话密钥。</AlertDescription>
+              </Alert>
+            )}
+            {new URLSearchParams(location.search).has("auth") && (
+              <Alert variant="destructive">
+                <AlertDescription>登录未完成，请重新尝试。</AlertDescription>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  if (!connected) return (
+    <Projects login={session.data.login} project={selected ?? null} onLogout={() => logout.mutate()} logoutError={logout.error} />
+  );
+
+  return (
+    <TooltipProvider>
+      <SidebarProvider>
+        <Sidebar collapsible="icon">
+          <SidebarHeader className="border-b">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  size="lg"
+                  onClick={() => selectPage("servers")}
+                  tooltip="Homelab"
+                >
+                  <Layers3 className="text-primary" />
+                  <span className="font-semibold">Homelab</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {navigation.map(({ key, label, icon: Icon }) => (
+                    <SidebarMenuItem key={key}>
+                      <SidebarMenuButton
+                        isActive={page === key}
+                        tooltip={label}
+                        onClick={() => {
+                          if (key === "changes") setPull(undefined);
+                          selectPage(key);
+                        }}
+                      >
+                        <Icon />
+                        <span>{label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={() => location.assign("/")} tooltip="切换项目">
+                  <FolderGit2 /><span>切换项目</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => logout.mutate()}
+                  disabled={logout.isPending}
+                  tooltip="退出"
+                >
+                  <LogOut />
+                  <span>退出</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset className="min-w-0">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <SidebarTrigger />
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    {selected.name}
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:block" />
+                  <BreadcrumbItem>
+                    {showingChange ? (
+                      <BreadcrumbLink
+                        render={<button type="button" onClick={() => setPull(undefined)} />}
+                        className="cursor-pointer"
+                      >
+                        {pageLabel}
+                      </BreadcrumbLink>
+                    ) : (
+                      <BreadcrumbPage>{pageLabel}</BreadcrumbPage>
+                    )}
+                  </BreadcrumbItem>
+                  {showingChange && (
+                    <>
+                      <BreadcrumbSeparator />
+                      <BreadcrumbItem>
+                        <BreadcrumbPage>#{pull}</BreadcrumbPage>
+                      </BreadcrumbItem>
+                    </>
+                  )}
+                </BreadcrumbList>
+              </Breadcrumb>
+            </div>
+            {config.data && (
+              <Badge variant="outline" className="font-mono">
+                <GitBranch data-icon="inline-start" />
+                main · {config.data.snapshot.revision.slice(0, 7)}
+              </Badge>
+            )}
+          </header>
+          <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
+            <Issue error={logout.error || deployment.error} />
+            {page === "servers" && (
+              <>
+                {config.isPending && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <Spinner />
+                    正在读取 GitHub 配置…
+                  </div>
+                )}
+                <Issue error={config.error} />
+                {config.data && (
+                  <Suspense fallback={<Spinner aria-label="正在加载编辑器" />}>
+                    <Workspace
+                      {...config.data}
+                      onDeploy={(host) => deployment.mutate(host)}
+                      onChange={(number) => {
+                        setPull(number);
+                        selectPage("changes");
+                        void queryClient.invalidateQueries({ queryKey: ["changes"] });
+                      }}
+                    />
+                  </Suspense>
+                )}
+              </>
+            )}
+            {page === "changes" && (
+              <Changes number={pull} onSelect={setPull} revision={config.data?.snapshot.revision} />
+            )}
+            {page === "deployments" && (
+              <Deployments
+                revision={config.data?.snapshot.revision}
+                onChange={(number) => {
+                  setPull(number);
+                  selectPage("changes");
+                }}
+              />
+            )}
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
+  );
+}

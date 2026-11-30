@@ -1,0 +1,89 @@
+name: Manage server
+run-name: ${{ inputs.operation }} · ${{ inputs.host }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Host ID from CUE
+        required: true
+        type: string
+      revision:
+        description: Expected main commit
+        required: true
+        type: string
+      operation:
+        description: Host operation
+        required: true
+        type: choice
+        options: [bootstrap, adopt, retire, environment]
+      payload:
+        description: Optional age-encrypted environment update
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: homelab-host-${{ inputs.host }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check inventory and revision
+        id: target
+        env:
+          HOST_ID: ${{ inputs.host }}
+          OPERATION: ${{ inputs.operation }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -eu
+          test "$REVISION" = "$GITHUB_SHA"
+          git fetch --depth=1 origin main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- config cue.mod ops .github/scripts
+          if ! printf '%s' "$HOST_ID" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'; then exit 1; fi
+          test "${#HOST_ID}" -le 32
+          GOBIN="$RUNNER_TEMP/bin" go install cuelang.org/go/cmd/cue@v0.17.0
+          inventory=$("$RUNNER_TEMP/bin/cue" export ./config -e inventory)
+          target=$(printf '%s' "$inventory" | jq -er --arg id "$HOST_ID" --arg op "$OPERATION" '
+            .[$id]
+            | select(if $op == "adopt" then .credentials == "legacy" else .credentials == "managed" end)
+            | select(
+              ($op == "bootstrap" and .lifecycle == "pending" and (.bootstrap == "debian" or .bootstrap == "ubuntu"))
+              or ($op == "adopt" and .lifecycle == "active")
+              or ($op == "retire" and .lifecycle == "retiring")
+              or ($op == "environment" and .lifecycle == "active")
+            )
+            | {profile: .bootstrap, privilege: .privilege}
+          ')
+          prefix=$(printf 'HOMELAB_%s' "$HOST_ID" | tr '[:lower:]-' '[:upper:]_')
+          {
+            echo "prefix=$prefix"
+            echo "profile=$(printf '%s' "$target" | jq -r .profile)"
+            echo "privilege=$(printf '%s' "$target" | jq -r .privilege)"
+            echo "legacy=$(printf '%s' "$HOST_ID" | tr '[:lower:]-' '[:upper:]_')"
+          } >> "$GITHUB_OUTPUT"
+      - name: Run host operation
+        env:
+          HOST_ID: ${{ inputs.host }}
+          OPERATION: ${{ inputs.operation }}
+          HOST_PROFILE: ${{ steps.target.outputs.profile }}
+          HOST_PRIVILEGE: ${{ steps.target.outputs.privilege }}
+          TARGET_USER: ${{ vars[format('{0}_SSH_USER', steps.target.outputs.prefix)] }}
+          SSH_HOST: ${{ vars[format('{0}_SSH_HOST', steps.target.outputs.prefix)] }}
+          SSH_PORT: ${{ vars[format('{0}_SSH_PORT', steps.target.outputs.prefix)] }}
+          HOST_FINGERPRINT: ${{ vars[format('{0}_SSH_FINGERPRINT', steps.target.outputs.prefix)] }}
+          BOOTSTRAP_USER: ${{ vars[format('{0}_BOOTSTRAP_USER', steps.target.outputs.prefix)] }}
+          BOOTSTRAP_KEY: ${{ inputs.operation == 'adopt' && secrets[format('{0}_SSH_KEY', steps.target.outputs.legacy)] || secrets[format('{0}_BOOTSTRAP_KEY', steps.target.outputs.prefix)] }}
+          DEPLOY_KEY: ${{ secrets[format('{0}_SSH_KEY', steps.target.outputs.prefix)] }}
+          ENCRYPTED_ENV: ${{ inputs.payload }}
+        run: bash .github/scripts/host-lifecycle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-result-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/host-result.json
+          if-no-files-found: error

@@ -1,0 +1,48 @@
+name: Validate Homelab stacks
+description: Build and validate the release configuration for every configured host
+inputs:
+  base:
+    description: Commit for image target tag checks
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install CUE and build CLI
+      shell: bash
+      run: |
+        GOBIN="$RUNNER_TEMP/bin" go install cuelang.org/go/cmd/cue@v0.17.0
+        go build -o "$RUNNER_TEMP/bin/homelab" ./cmd/homelab
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+    - name: Generate deployment configuration
+      shell: bash
+      run: |
+        "$RUNNER_TEMP/bin/homelab" generate --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/generated"
+    - name: Validate deployment configuration
+      shell: bash
+      env:
+        BASE_REVISION: ${{ inputs.base }}
+      run: |
+        set -eu
+        sh .github/scripts/check-image-tags.sh "$RUNNER_TEMP/generated" "$BASE_REVISION"
+        for script in ops/*.sh; do sh -n "$script"; done
+        go test ./...
+        cue fmt --check config/*.cue
+        git diff --check
+        for dir in "$RUNNER_TEMP/generated/"*; do
+          [ -d "$dir" ] || continue
+          host=${dir##*/}
+          docker compose --env-file "$dir/.env.example" -f "$dir/compose.yaml" config --format json > "$RUNNER_TEMP/$host.json"
+          jq -e 'all(.services[]; .pull_policy == "never")' "$RUNNER_TEMP/$host.json" >/dev/null
+          jq -r '.services[].image' "$RUNNER_TEMP/$host.json" | sort -u > "$RUNNER_TEMP/$host.compose-images"
+          awk -F '|' 'NF && $1 !~ /^#/ { print $2 }' "$dir/images.txt" | sort -u > "$RUNNER_TEMP/$host.manifest-images"
+          comm -23 "$RUNNER_TEMP/$host.compose-images" "$RUNNER_TEMP/$host.manifest-images" > "$RUNNER_TEMP/$host.missing-images"
+          test ! -s "$RUNNER_TEMP/$host.missing-images"
+          while IFS= read -r app; do
+            [ -n "$app" ] || continue
+            test -f "$dir/$app.env.example"
+            for key in DB_NAME DB_USER DB_PASSWORD DATABASE_URL; do
+              grep -q "^${key}=" "$dir/$app.env.example"
+            done
+          done < "$dir/databases.txt"
+        done

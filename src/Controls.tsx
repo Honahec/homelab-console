@@ -1,0 +1,99 @@
+import { useId } from "react";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+export function Issue({ error }: { error: unknown }) {
+  return error ? (
+    <Alert variant="destructive">
+      <AlertDescription className="wrap-anywhere">
+        {error instanceof Error ? error.message : String(error)}
+      </AlertDescription>
+    </Alert>
+  ) : null;
+}
+
+export function EnumField({
+  label,
+  value,
+  values,
+  change,
+}: {
+  label: string;
+  value: string;
+  values: string[];
+  change: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select
+        value={value}
+        onValueChange={(next) => {
+          if (next !== null) change(next);
+        }}
+      >
+        <SelectTrigger id={id} aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {values.map((item) => (
+              <SelectItem key={item} value={item}>
+                {item || "默认"}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+export function ReferenceField({
+  label,
+  value,
+  values,
+  change,
+}: {
+  label: string;
+  value: string;
+  values: string[];
+  change: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Combobox items={values} value={value || null} onValueChange={(next) => change(next ?? "")}>
+        <ComboboxInput id={id} placeholder="搜索" showClear />
+        <ComboboxContent>
+          <ComboboxEmpty>没有可用选项</ComboboxEmpty>
+          <ComboboxList>
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
+  );
+}

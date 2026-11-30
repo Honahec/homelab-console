@@ -1,0 +1,603 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import {
+  branchPrefix,
+  defaultBranch,
+  fileAt,
+  fileText,
+  github,
+  hostPattern,
+  mainRevision,
+  openChange,
+  protectedFiles,
+  repository,
+  revisionPattern,
+} from "./github.ts";
+import {
+  clearSession,
+  consumeOAuthState,
+  createSession,
+  oauthReady,
+  readSession,
+  readProject,
+  setOAuthState,
+} from "./session.ts";
+import { readArtifact, readJobLog } from "./artifacts.ts";
+import { serverRoutes } from "./servers.ts";
+import type { Environment } from "./session.ts";
+
+import { projectRoutes, requireProject } from "./projects.ts";
+import { HTTPException } from "hono/http-exception";
+
+const app = new Hono<Environment>();
+const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
+const numberSchema = z.coerce.number().int().positive();
+const revisionSchema = z.string().regex(revisionPattern);
+
+app.use("/api/*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  if (
+    c.req.method !== "GET" &&
+    c.req.method !== "HEAD" &&
+    c.req.header("Origin") !== new URL(c.req.url).origin
+  ) {
+    return c.json({ error: "Request origin does not match the console" }, 403);
+  }
+  await next();
+});
+
+app.get("/api/session", async (c) => {
+  const session = await readSession(c);
+  return c.json({
+    login: session?.login ?? null,
+    configured: oauthReady(c.env),
+    project: session ? await readProject(c, session.login) ?? null : null,
+  });
+});
+
+app.get("/api/auth/login", async (c) => {
+  if (!oauthReady(c.env)) return c.json({ error: "GitHub OAuth is not configured" }, 503);
+  const state = crypto.randomUUID();
+  const verifier = crypto.randomUUID() + crypto.randomUUID();
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+  );
+  const challenge = btoa(String.fromCharCode(...digest))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  await setOAuthState(c, state, verifier);
+  const url = new URL("https://github.com/login/oauth/authorize");
+  url.search = new URLSearchParams({
+    client_id: c.env.GITHUB_CLIENT_ID!,
+    redirect_uri: new URL("/api/auth/callback", c.req.url).href,
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  }).toString();
+  return c.redirect(url.href);
+});
+
+app.get("/api/auth/callback", async (c) => {
+  const oauth = await consumeOAuthState(c);
+  const code = c.req.query("code");
+  if (!oauth || !code || oauth.state !== c.req.query("state") || !oauthReady(c.env)) {
+    return c.redirect("/?auth=expired");
+  }
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({
+      client_id: c.env.GITHUB_CLIENT_ID!,
+      client_secret: c.env.GITHUB_CLIENT_SECRET!,
+      redirect_uri: new URL("/api/auth/callback", c.req.url).href,
+      code_verifier: oauth.verifier,
+      code,
+    }),
+  });
+  const token = tokenSchema.safeParse(await response.json());
+  if (!response.ok || !token.success) return c.redirect("/?auth=denied");
+  const client = github(token.data.access_token);
+  const { data: user } = await client.request("GET /user");
+  await createSession(
+    c,
+    { token: token.data.access_token, login: user.login },
+    token.data.expires_in,
+  );
+  return c.redirect("/");
+});
+
+app.post("/api/auth/logout", (c) => {
+  clearSession(c);
+  return c.json({ ok: true });
+});
+
+app.use("/api/*", async (c, next) => {
+  const session = await readSession(c);
+  if (!session) return c.json({ error: "Sign in with GitHub to continue" }, 401);
+  c.set("session", session);
+  await next();
+});
+
+app.use(
+  "/api/*",
+  bodyLimit({
+    maxSize: 512 * 1024,
+    onError: (c) => c.json({ error: "The proposed change is too large" }, 413),
+  }),
+);
+
+app.route("/api/projects", projectRoutes);
+app.use("/api/*", requireProject);
+
+app.get("/api/config", async (c) => {
+  const { owner, repo, client } = repository(c);
+  const revision = await mainRevision(client, owner, repo);
+  const { data } = await client.request("GET /repos/{owner}/{repo}/contents/{path}", {
+    owner,
+    repo,
+    path: "config",
+    ref: revision,
+  });
+  if (!Array.isArray(data)) throw new Error("GitHub config directory is unavailable");
+  const paths = [
+    "cue.mod/module.cue",
+    ...data
+      .filter((file) => file.type === "file" && file.name.endsWith(".cue"))
+      .map((file) => file.path),
+  ];
+  const files = await Promise.all(
+    paths.map(async (path) => {
+      const { data: file } = await client.request("GET /repos/{owner}/{repo}/contents/{path}", {
+        owner,
+        repo,
+        path,
+        ref: revision,
+      });
+      if (Array.isArray(file) || file.type !== "file" || file.encoding !== "base64") {
+        throw new Error("GitHub returned an unsupported configuration file");
+      }
+      return [path, fileText(file.content)] as const;
+    }),
+  );
+  return c.json({ revision, files: Object.fromEntries(files) });
+});
+
+app.get("/api/changes", async (c) => {
+  const { owner, repo, client } = repository(c);
+  const { data } = await client.request("GET /repos/{owner}/{repo}/pulls", {
+    owner,
+    repo,
+    base: defaultBranch,
+    state: "all",
+    per_page: 60,
+  });
+  const pulls = data.filter(
+    (pull) =>
+      pull.head.repo?.full_name.toLowerCase() === (owner + "/" + repo).toLowerCase() &&
+      pull.head.ref.startsWith(branchPrefix),
+  );
+  return c.json({
+    changes: pulls.map(({ number, title, state, draft, merged_at, updated_at }) => ({
+      number,
+      title,
+      state,
+      draft: draft ?? false,
+      merged: Boolean(merged_at),
+      updatedAt: updated_at,
+    })),
+  });
+});
+
+app.post("/api/changes", async (c) => {
+  const input = z
+    .object({
+      revision: revisionSchema,
+      host: z.string().regex(hostPattern),
+      title: z.string().trim().min(1).max(120),
+      source: z.string().min(1).max(240_000),
+    })
+    .parse(await c.req.json());
+  const file = input.host + ".cue";
+  if (protectedFiles.has(file)) return c.json({ error: "Choose a host file" }, 400);
+  const { owner, repo, client } = repository(c);
+  if ((await mainRevision(client, owner, repo)) !== input.revision) {
+    return c.json({ error: "main changed. Reload the configuration before submitting." }, 409);
+  }
+  return c.json({ number: await openChange({ owner, repo, client }, input) }, 201);
+});
+
+app.get("/api/changes/:number", async (c) => {
+  const pullNumber = numberSchema.parse(c.req.param("number"));
+  const { owner, repo, client } = repository(c);
+  const { data: pull } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    owner,
+    repo,
+    pull_number: pullNumber,
+  });
+  const [checks, files, reviews] = await Promise.all([
+    client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
+      owner,
+      repo,
+      workflow_id: "validate.yml",
+      head_sha: pull.head.sha,
+      event: "pull_request",
+      per_page: 10,
+    }),
+    client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      per_page: 100,
+    }),
+    client.paginate("GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews", {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      per_page: 100,
+    }),
+  ]);
+  return c.json({
+    number: pull.number,
+    title: pull.title,
+    state: pull.state,
+    draft: pull.draft ?? false,
+    merged: pull.merged,
+    head: pull.head.sha,
+    canApprove:
+      pull.state === "open" &&
+      !pull.draft &&
+      pull.user?.login.toLowerCase() !== c.get("session").login.toLowerCase(),
+    check: checks.data.workflow_runs[0]?.conclusion ?? checks.data.workflow_runs[0]?.status ?? null,
+    files: files.data.map(({ filename, patch }) => ({ filename, patch: patch ?? "" })),
+    reviews: reviews
+      .filter((review) => review.submitted_at)
+      .reverse()
+      .map((review) => ({
+        id: review.id,
+        reviewer: review.user?.login ?? "ghost",
+        state: review.state,
+        body: review.body ?? "",
+        revision: review.commit_id,
+        submittedAt: review.submitted_at,
+      })),
+  });
+});
+
+app.post("/api/changes/:number/rollback", async (c) => {
+  const pullNumber = numberSchema.parse(c.req.param("number"));
+  const target = repository(c);
+  const { client, owner, repo } = target;
+  const { revision } = z.object({ revision: revisionSchema }).parse(await c.req.json());
+  const { data: pull } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    owner,
+    repo,
+    pull_number: pullNumber,
+  });
+  if (
+    !pull.merged ||
+    !pull.merge_commit_sha ||
+    !pull.head.ref.startsWith(branchPrefix) ||
+    pull.base.ref !== defaultBranch ||
+    pull.head.repo?.full_name.toLowerCase() !== (owner + "/" + repo).toLowerCase() ||
+    (await mainRevision(client, owner, repo)) !== revision
+  ) {
+    return c.json(
+      { error: "Only merged console changes at the current revision can be rolled back" },
+      409,
+    );
+  }
+  const { data: commit } = await client.request(
+    "GET /repos/{owner}/{repo}/git/commits/{commit_sha}",
+    {
+      owner,
+      repo,
+      commit_sha: pull.merge_commit_sha,
+    },
+  );
+  const { data: files } = await client.request(
+    "GET /repos/{owner}/{repo}/pulls/{pull_number}/files",
+    {
+      owner,
+      repo,
+      pull_number: pullNumber,
+    },
+  );
+  const file = files[0];
+  const host = file?.filename.match(/^config\/([^/]+)\.cue$/)?.[1];
+  if (
+    files.length !== 1 ||
+    !host ||
+    !hostPattern.test(host) ||
+    file.status !== "modified" ||
+    protectedFiles.has(host + ".cue") ||
+    !commit.parents[0]
+  ) {
+    return c.json({ error: "Roll back host configuration edits from this screen" }, 409);
+  }
+  const [before, applied, current] = await Promise.all([
+    fileAt(target, file.filename, commit.parents[0].sha),
+    fileAt(target, file.filename, pull.merge_commit_sha),
+    fileAt(target, file.filename, revision),
+  ]);
+  if (applied !== current)
+    return c.json(
+      { error: "This host changed after the original merge. Review a manual CUE change." },
+      409,
+    );
+  const number = await openChange(target, {
+    revision,
+    host,
+    title: "revert: console change #" + pullNumber,
+    source: before,
+  });
+  return c.json({ number }, 201);
+});
+
+app.post("/api/changes/:number/:operation", async (c) => {
+  const pullNumber = numberSchema.parse(c.req.param("number"));
+  const operation = z.enum(["approve", "merge", "cancel"]).parse(c.req.param("operation"));
+  const { head } = z.object({ head: revisionSchema }).parse(await c.req.json());
+  const { owner, repo, client } = repository(c);
+  const { data: pull } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    owner,
+    repo,
+    pull_number: pullNumber,
+  });
+  if (
+    pull.head.sha !== head ||
+    pull.base.ref !== defaultBranch ||
+    !pull.head.ref.startsWith(branchPrefix) ||
+    pull.head.repo?.full_name.toLowerCase() !== (owner + "/" + repo).toLowerCase()
+  ) {
+    return c.json({ error: "The change was updated. Reload it before continuing." }, 409);
+  }
+  if (operation === "cancel") {
+    if (pull.merged) return c.json({ error: "这项变更已经合并。" }, 409);
+    if (pull.state === "closed") return c.json({ ok: true });
+
+    const { data: updated } = await client.request("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      state: "closed",
+    });
+    if (updated.merged) return c.json({ error: "这项变更已经合并。" }, 409);
+    if (updated.state !== "closed") return c.json({ error: "GitHub 未确认关闭此变更。" }, 502);
+    return c.json({ ok: true });
+  }
+  if (operation === "approve") {
+    await client.request("POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews", {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      commit_id: head,
+      event: "APPROVE",
+    });
+    return c.json({ ok: true });
+  }
+  const { data } = await client.request(
+    "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
+    {
+      owner,
+      repo,
+      workflow_id: "validate.yml",
+      head_sha: head,
+      event: "pull_request",
+      per_page: 10,
+    },
+  );
+  if (data.workflow_runs[0]?.conclusion !== "success") {
+    return c.json({ error: "Wait for the Validate workflow to pass" }, 409);
+  }
+  const { data: result } = await client.request(
+    "PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge",
+    {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      sha: head,
+    },
+  );
+  return c.json({ ok: result.merged, revision: result.sha });
+});
+
+type DeploymentPull = {
+  number: number;
+  title: string;
+  merged_at: string | null;
+  merge_commit_sha: string | null;
+  base: { repo: { full_name: string } };
+  head: { ref: string; repo: { full_name: string } | null };
+};
+
+function deploymentSource(
+  run: { event: string; head_commit: { message: string } | null; display_title: string },
+  pull?: DeploymentPull,
+) {
+  const manual = run.event === "workflow_dispatch";
+  if (pull) {
+    return {
+      title: pull.title,
+      manual,
+      pull: pull.number,
+      consoleChange:
+        pull.head.ref.startsWith(branchPrefix) &&
+        pull.head.repo?.full_name.toLowerCase() === pull.base.repo.full_name.toLowerCase(),
+    };
+  }
+  const [subject, ...body] = run.head_commit?.message.trim().split(/\r?\n/) ?? [];
+  const merge = subject?.match(/^Merge pull request #(\d+) from /);
+  const title =
+    (merge ? body.find((line) => line.trim())?.trim() : subject) || run.display_title || "部署";
+  return { title, manual, pull: merge ? Number(merge[1]) : undefined };
+}
+
+app.get("/api/deployments", async (c) => {
+  const { owner, repo, client } = repository(c);
+  const [runs, pulls] = await Promise.all([
+    client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
+      owner,
+      repo,
+      workflow_id: "deploy.yml",
+      branch: defaultBranch,
+      per_page: 30,
+    }),
+    client
+      .request("GET /repos/{owner}/{repo}/pulls", {
+        owner,
+        repo,
+        base: defaultBranch,
+        state: "closed",
+        sort: "updated",
+        direction: "desc",
+        per_page: 100,
+      })
+      .then(({ data }) => data, () => []),
+  ]);
+  const byRevision = new Map(
+    pulls
+      .filter((pull) => pull.merged_at && pull.merge_commit_sha)
+      .map((pull) => [pull.merge_commit_sha, pull]),
+  );
+  return c.json({
+    runs: runs.data.workflow_runs.map((run) => ({
+      id: run.id,
+      revision: run.head_sha,
+      status: run.status,
+      conclusion: run.conclusion,
+      createdAt: run.created_at,
+      attempt: run.run_attempt,
+      source: deploymentSource(run, byRevision.get(run.head_sha)),
+    })),
+  });
+});
+
+app.post("/api/deployments", async (c) => {
+  const { host, revision } = z
+    .object({ host: z.string().regex(hostPattern), revision: revisionSchema })
+    .parse(await c.req.json());
+  const { owner, repo, client } = repository(c);
+  if ((await mainRevision(client, owner, repo)) !== revision) {
+    return c.json({ error: "main changed. Reload before deploying." }, 409);
+  }
+  const { data } = await client.request(
+    "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
+    {
+      owner,
+      repo,
+      workflow_id: "deploy.yml",
+      ref: defaultBranch,
+      inputs: { host, revision },
+      headers: { "X-GitHub-Api-Version": "2026-03-10" },
+    },
+  );
+  return c.json({ id: data.workflow_run_id }, 202);
+});
+
+const deployResult = z.object({
+  host: z.string().regex(hostPattern),
+  revision: revisionSchema,
+  state: z.enum(["failed", "missing_env", "verified"]),
+  observedAt: z.string(),
+  environmentFiles: z.array(z.string().regex(/^[A-Za-z0-9._-]+\.env$/)).default([]),
+  previousRevision: revisionSchema.optional(),
+  managed: z.boolean().optional(),
+});
+
+app.get("/api/deployments/:id", async (c) => {
+  const run_id = numberSchema.parse(c.req.param("id"));
+  const target = repository(c);
+  const { owner, repo, client } = target;
+  const { data: run } = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
+    owner,
+    repo,
+    run_id,
+  });
+  if (run.path !== ".github/workflows/deploy.yml")
+    return c.json({ error: "Choose a deployment run" }, 400);
+  const [jobs, artifacts, pulls] = await Promise.all([
+    client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id }),
+    client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
+      owner,
+      repo,
+      run_id,
+    }),
+    client
+      .request("GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls", {
+        owner,
+        repo,
+        commit_sha: run.head_sha,
+      })
+      .then(({ data }) => data, () => []),
+  ]);
+  const results = await Promise.all(
+    artifacts.data.artifacts
+      .filter(
+        (entry) =>
+          entry.name.startsWith("deployment-") &&
+          entry.name.endsWith("-" + run.run_attempt) &&
+          !entry.expired,
+      )
+      .map(async (entry) =>
+        deployResult.parse(
+          await readArtifact(target, entry.id, "deployment-result.json", c.get("session").token),
+        ),
+      ),
+  );
+  const pull = pulls.find(
+    (pull) => pull.merged_at && pull.base.ref === defaultBranch && pull.merge_commit_sha === run.head_sha,
+  );
+  return c.json({
+    status: run.status,
+    revision: run.head_sha,
+    source: deploymentSource(run, pull),
+    results,
+    jobs: jobs.data.jobs.map(({ id, name, status, conclusion }) => ({
+      id,
+      name,
+      status,
+      conclusion,
+    })),
+  });
+});
+
+app.get("/api/deployments/:id/log/:job", async (c) => {
+  const run_id = numberSchema.parse(c.req.param("id"));
+  const job_id = numberSchema.parse(c.req.param("job"));
+  const target = repository(c);
+  const { owner, repo, client } = target;
+  const [{ data: run }, { data: job }] = await Promise.all([
+    client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", { owner, repo, run_id }),
+    client.request("GET /repos/{owner}/{repo}/actions/jobs/{job_id}", { owner, repo, job_id }),
+  ]);
+  if (run.path !== ".github/workflows/deploy.yml" || job.run_id !== run_id) {
+    return c.json({ error: "Choose a job in this deployment" }, 400);
+  }
+  return c.json({ log: await readJobLog(target, job_id, c.get("session").token) });
+});
+
+app.route("/api/hosts", serverRoutes);
+
+app.onError((error, c) => {
+  if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+  if (error instanceof z.ZodError)
+    return c.json({ error: "Review the required fields and their formats" }, 400);
+  if (error instanceof SyntaxError) return c.json({ error: "Expected a JSON request" }, 400);
+  const status = "status" in error ? error.status : undefined;
+  if (status === 401) {
+    clearSession(c);
+    return c.json({ error: "The GitHub session expired. Sign in again." }, 401);
+  }
+  if (status === 403 || status === 404)
+    return c.json({ error: "GitHub did not grant access to this operation" }, 403);
+  if (status === 409 || status === 422)
+    return c.json(
+      { error: "GitHub rejected this change. Refresh and review the repository state." },
+      409,
+    );
+  return c.json({ error: "Could not complete the operation with GitHub" }, 502);
+});
+
+export default app;

@@ -1,0 +1,66 @@
+// Capture the repository displayed by this document, including in older open tabs.
+export const projectId = new URLSearchParams(location.search).get("project");
+export interface Project {
+  id: string;
+  name: string;
+  pending: boolean;
+}
+
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      ...(projectId ? { "X-Homelab-Project": projectId } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "请求失败");
+  return result as T;
+}
+
+export interface Snapshot {
+  revision: string;
+  files: Record<string, string>;
+}
+
+export interface Change {
+  number: number;
+  title: string;
+  state: string;
+  draft: boolean;
+  merged: boolean;
+}
+
+export interface ChangeDetail extends Change {
+  head: string;
+  canApprove: boolean;
+  check: string | null;
+  files: { filename: string; patch: string }[];
+  reviews: {
+    id: number;
+    reviewer: string;
+    state: string;
+    body: string;
+    revision: string | null;
+    submittedAt: string;
+  }[];
+}
+
+export interface DeploymentSource {
+  title: string;
+  manual: boolean;
+  pull?: number;
+  consoleChange?: boolean;
+}
+
+export interface Run {
+  id: number;
+  revision: string;
+  status: string;
+  conclusion: string | null;
+  createdAt: string;
+  attempt: number;
+  source: DeploymentSource;
+}

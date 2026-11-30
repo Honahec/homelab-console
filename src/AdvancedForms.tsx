@@ -1,0 +1,650 @@
+import { useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { logSizePattern, options } from "@/lib/cue";
+import type { Endpoint, Host, Mount, Service, Site } from "@/lib/cue";
+import { EnumField, Issue, ReferenceField } from "./Controls";
+
+export type Edit = (
+  label: string,
+  path: string[],
+  values?: Record<string, unknown>,
+  remove?: string[],
+) => Promise<void>;
+
+export function RuntimeSettings({
+  host,
+  serviceId,
+  service,
+  edit,
+}: {
+  host: Host;
+  serviceId: string;
+  service: Service;
+  edit: Edit;
+}) {
+  const [removeOpen, setRemoveOpen] = useState(false);
+
+  return (
+    <>
+      <RuntimeForm service={service} serviceId={serviceId} host={host} edit={edit} />
+      <MountForm service={service} serviceId={serviceId} host={host} edit={edit} />
+      <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
+        <AlertDialogTrigger render={<Button variant="destructive" size="sm" className="mt-4" />}>
+          移除服务
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>移除 {serviceId}？</AlertDialogTitle>
+            <AlertDialogDescription>
+              合并后从 Compose 配置移除该服务。CUE 会检查站点和服务依赖。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setRemoveOpen(false);
+                void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
+              }}
+            >
+              预览移除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function RuntimeForm({
+  service,
+  serviceId,
+  host,
+  edit,
+}: {
+  service: Service;
+  serviceId: string;
+  host: Host;
+  edit: Edit;
+}) {
+  const compose = service.compose;
+  const [mode, setMode] = useState(compose.network_mode ?? "");
+  const [networks, setNetworks] = useState(compose.networks ?? []);
+  const [dependency, setDependency] = useState("");
+  const [depends, setDepends] = useState(compose.depends_on ?? {});
+  const [healthType, setHealthType] = useState(compose.healthcheck?.test[0] ?? "");
+  const [command, setCommand] = useState(compose.healthcheck?.test.slice(1).join("\n") ?? "");
+  const [interval, setInterval] = useState(compose.healthcheck?.interval ?? "30s");
+  const [timeout, setTimeout] = useState(compose.healthcheck?.timeout ?? "5s");
+  const [startPeriod, setStartPeriod] = useState(compose.healthcheck?.start_period ?? "");
+  const [retries, setRetries] = useState(String(compose.healthcheck?.retries ?? 3));
+  const [memory, setMemory] = useState(compose.mem_limit ?? "");
+  const [processes, setProcesses] = useState(String(compose.pids_limit ?? ""));
+  const logOptions = compose.logging.options;
+  const [logSize, setLogSize] = useState(logOptions["max-size"]);
+  const [logFiles, setLogFiles] = useState(logOptions["max-file"]);
+  const [caps, setCaps] = useState(compose.cap_add ?? []);
+  const [readOnly, setReadOnly] = useState(Boolean(compose.read_only));
+  const readOnlyId = useId();
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const values: Record<string, unknown> = {};
+        const optional = {
+          network_mode: mode || undefined,
+          networks: !mode && networks.length ? networks : undefined,
+          depends_on: Object.keys(depends).length ? depends : undefined,
+          healthcheck: healthType
+            ? {
+                test: [
+                  healthType,
+                  ...(healthType === "CMD-SHELL" ? [command] : command.split("\n").filter(Boolean)),
+                ],
+                interval,
+                timeout,
+                retries: Number(retries),
+                ...(startPeriod ? { start_period: startPeriod } : {}),
+              }
+            : undefined,
+          mem_limit: memory || undefined,
+          pids_limit: processes ? Number(processes) : undefined,
+          cap_add: caps.length ? caps : undefined,
+          read_only: readOnly ? true : compose.read_only === undefined ? undefined : false,
+        };
+        const remove: string[] = [];
+        for (const [field, value] of Object.entries(optional)) {
+          if (JSON.stringify(value) === JSON.stringify(compose[field as keyof typeof compose]))
+            continue;
+          if (value === undefined) remove.push(field);
+          else values[field] = value;
+        }
+        if (logSize !== logOptions["max-size"] || logFiles !== logOptions["max-file"]) {
+          values.logging = { options: { "max-size": logSize, "max-file": logFiles } };
+        }
+        void edit("update container options", ["services", serviceId, "compose"], values, remove);
+      }}
+    >
+      <FieldGroup>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <EnumField
+            label="网络模式"
+            value={mode}
+            values={["", ...options.networkMode]}
+            change={setMode}
+          />
+          <TextField label="内存限制" value={memory} change={setMemory} placeholder="例如 256m" />
+          <TextField
+            label="进程数限制"
+            value={processes}
+            change={setProcesses}
+            type="number"
+            min={1}
+          />
+        </div>
+        <div className="flex flex-col gap-3 rounded-lg border p-3">
+          <h3 className="text-sm font-medium">日志轮转</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TextField
+              label="单个日志大小"
+              value={logSize}
+              change={setLogSize}
+              pattern={logSizePattern}
+              placeholder="例如 10m"
+              required
+            />
+            <TextField
+              label="保留日志数"
+              value={logFiles}
+              change={setLogFiles}
+              type="number"
+              min={1}
+              required
+            />
+          </div>
+        </div>
+        {!mode && (
+          <Field>
+            <FieldLabel>容器网络</FieldLabel>
+            <ToggleGroup
+              multiple
+              variant="outline"
+              value={networks}
+              onValueChange={setNetworks}
+              aria-label="容器网络"
+            >
+              {Object.keys(host.networks).map((network) => (
+                <ToggleGroupItem key={network} value={network}>
+                  {network}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </Field>
+        )}
+        <Field>
+          <FieldLabel>运行权限</FieldLabel>
+          <ToggleGroup
+            multiple
+            variant="outline"
+            value={caps}
+            onValueChange={setCaps}
+            aria-label="容器 capabilities"
+          >
+            {options.capability.map((cap) => (
+              <ToggleGroupItem key={cap} value={cap}>
+                {cap}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Field>
+        <Field orientation="horizontal">
+          <Switch id={readOnlyId} checked={readOnly} onCheckedChange={setReadOnly} />
+          <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
+        </Field>
+        <div className="flex flex-col gap-3 rounded-lg border p-3">
+          <h3 className="text-sm font-medium">服务依赖</h3>
+          {Object.entries(depends).map(([name, settings]) => (
+            <div className="flex flex-wrap items-end gap-2" key={name}>
+              <EnumField
+                label={name}
+                values={options.dependency}
+                value={settings.condition}
+                change={(condition) => setDepends({ ...depends, [name]: { condition } })}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  setDepends(
+                    Object.fromEntries(Object.entries(depends).filter(([item]) => item !== name)),
+                  )
+                }
+              >
+                移除依赖
+              </Button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-end gap-2">
+            <ReferenceField
+              label="依赖服务"
+              value={dependency}
+              values={Object.keys(host.services).filter(
+                (name) => name !== serviceId && !(name in depends),
+              )}
+              change={setDependency}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!dependency}
+              onClick={() => {
+                setDepends({ ...depends, [dependency]: { condition: options.dependency[0] } });
+                setDependency("");
+              }}
+            >
+              添加依赖
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 rounded-lg border p-3">
+          <EnumField
+            label="健康检查方式"
+            value={healthType}
+            values={["", ...options.health]}
+            change={setHealthType}
+          />
+          {healthType && (
+            <>
+              <TextField
+                label={healthType === "CMD" ? "命令和参数" : "Shell 命令"}
+                value={command}
+                change={setCommand}
+                multiline={healthType === "CMD"}
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <TextField label="探测间隔" value={interval} change={setInterval} required />
+                <TextField label="超时时间" value={timeout} change={setTimeout} required />
+                <TextField label="启动宽限" value={startPeriod} change={setStartPeriod} />
+                <TextField
+                  label="重试次数"
+                  value={retries}
+                  change={setRetries}
+                  type="number"
+                  min={1}
+                  required
+                />
+              </div>
+            </>
+          )}
+        </div>
+        <div>
+          <Button type="submit">预览容器变更</Button>
+        </div>
+      </FieldGroup>
+    </form>
+  );
+}
+
+function MountForm({
+  service,
+  serviceId,
+  host,
+  edit,
+}: {
+  service: Service;
+  serviceId: string;
+  host: Host;
+  edit: Edit;
+}) {
+  const [mounts, setMounts] = useState(service.mounts ?? []);
+  const replace = (index: number, mount: Mount) =>
+    setMounts(mounts.map((item, i) => (i === index ? mount : item)));
+  return (
+    <form
+      className="mt-5 border-t pt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void edit(
+          "update mounts",
+          ["services", serviceId],
+          mounts.length ? { mounts } : undefined,
+          mounts.length ? undefined : ["mounts"],
+        );
+      }}
+    >
+      <FieldGroup>
+        <h3 className="text-sm font-medium">挂载</h3>
+        {mounts.map((mount, index) => (
+          <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+            <EnumField
+              label="挂载类型"
+              value={mount.kind}
+              values={options.mount}
+              change={(kind) => {
+                const { target, access } = mount;
+                replace(
+                  index,
+                  kind === "bind"
+                    ? { kind, path: "", target, access }
+                    : { kind: "volume", name: "", target, access },
+                );
+              }}
+            />
+            <EnumField
+              label="访问模式"
+              value={mount.access}
+              values={options.access}
+              change={(access) => replace(index, { ...mount, access })}
+            />
+            {mount.kind === "bind" ? (
+              <TextField
+                label="主机路径"
+                value={mount.path}
+                change={(path) => replace(index, { ...mount, path })}
+                required
+              />
+            ) : (
+              <ReferenceField
+                label="命名卷"
+                value={mount.name}
+                values={Object.keys(host.topLevel?.volumes ?? {})}
+                change={(name) => replace(index, { ...mount, name })}
+              />
+            )}
+            <TextField
+              label="容器路径"
+              value={mount.target}
+              change={(target) => replace(index, { ...mount, target })}
+              required
+            />
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setMounts(mounts.filter((_, i) => i !== index))}
+              >
+                移除此挂载
+              </Button>
+            </div>
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setMounts([...mounts, { kind: "bind", path: "", target: "", access: "rw" }])
+            }
+          >
+            添加挂载
+          </Button>
+          <Button type="submit">预览挂载变更</Button>
+        </div>
+      </FieldGroup>
+    </form>
+  );
+}
+
+export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
+  const [selection, select] = useState<string | null>(null);
+  const sites = Object.keys(host.caddy.sites);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>站点</CardTitle>
+        <CardAction>
+          <Button variant="outline" size="sm" onClick={() => select("")}>
+            <Plus data-icon="inline-start" />
+            添加站点
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {sites.length ? (
+          <ReferenceField
+            label="已有站点"
+            value={selection ?? ""}
+            values={sites}
+            change={(value) => select(value || null)}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">暂无站点。</p>
+        )}
+        {selection !== null && (
+          <SiteForm key={selection} original={selection} host={host} edit={edit} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SiteForm({ original, host, edit }: { original: string; host: Host; edit: Edit }) {
+  const [domain, setDomain] = useState(original);
+  const [error, setError] = useState("");
+  const [site, setSite] = useState<Site>(
+    host.caddy.sites[original] ?? { kind: "proxy", upstream: { service: "", port: 80 } },
+  );
+  const upstreams = Object.keys(host.services).filter((name) =>
+    host.services[name].compose.networks?.includes("edge"),
+  );
+  const empty = { service: "", port: 80 };
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const name = domain.trim();
+        setError("");
+        if (name !== original && Object.hasOwn(host.caddy.sites, name)) {
+          setError("这个域名已有站点，请从已有站点中选择它。");
+          return;
+        }
+        void edit(
+          (original ? "update site " : "add site ") + name,
+          ["caddy", "sites"],
+          { [name]: site },
+          original && original !== name ? [original] : undefined,
+        );
+      }}
+    >
+      <FieldGroup>
+        <TextField label="域名" value={domain} change={setDomain} required />
+        <EnumField
+          label="站点类型"
+          value={site.kind}
+          values={options.site}
+          change={(kind) => {
+            if (kind === "respond") setSite({ kind, response: "" });
+            if (kind === "proxy") setSite({ kind, upstream: empty });
+            if (kind === "routes")
+              setSite({ kind, routes: [{ path: "/", upstream: empty }], fallbackStatus: 404 });
+          }}
+        />
+        {site.kind === "respond" && (
+          <TextField
+            label="响应内容"
+            value={site.response}
+            change={(response) => setSite({ ...site, response })}
+            required
+          />
+        )}
+        {site.kind === "proxy" && (
+          <Upstream
+            value={site.upstream}
+            services={upstreams}
+            change={(upstream) => setSite({ ...site, upstream })}
+          />
+        )}
+        {site.kind === "routes" && (
+          <>
+            {site.routes.map((route, index) => (
+              <div key={index} className="flex flex-col gap-3 rounded-lg border p-3">
+                <TextField
+                  label="匹配路径"
+                  value={route.path}
+                  change={(path) =>
+                    setSite({
+                      ...site,
+                      routes: site.routes.map((item, i) =>
+                        i === index ? { ...item, path } : item,
+                      ),
+                    })
+                  }
+                  required
+                />
+                <Upstream
+                  value={route.upstream}
+                  services={upstreams}
+                  change={(upstream) =>
+                    setSite({
+                      ...site,
+                      routes: site.routes.map((item, i) =>
+                        i === index ? { ...item, upstream } : item,
+                      ),
+                    })
+                  }
+                />
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={site.routes.length < 2}
+                    onClick={() =>
+                      setSite({ ...site, routes: site.routes.filter((_, i) => i !== index) })
+                    }
+                  >
+                    移除路由
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <TextField
+              label="未匹配时的响应码"
+              type="number"
+              min={400}
+              max={599}
+              value={String(site.fallbackStatus)}
+              change={(value) => setSite({ ...site, fallbackStatus: Number(value) })}
+              required
+            />
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setSite({ ...site, routes: [...site.routes, { path: "/", upstream: empty }] })
+                }
+              >
+                添加路由
+              </Button>
+            </div>
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit">{original ? "预览站点变更" : "预览新增站点"}</Button>
+          {original && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() =>
+                void edit("remove site " + original, ["caddy", "sites"], undefined, [original])
+              }
+            >
+              预览移除站点
+            </Button>
+          )}
+        </div>
+        <Issue error={error} />
+      </FieldGroup>
+    </form>
+  );
+}
+
+function Upstream({
+  value,
+  services,
+  change,
+}: {
+  value: Endpoint;
+  services: string[];
+  change: (endpoint: Endpoint) => void;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <ReferenceField
+        label="上游服务"
+        value={value.service}
+        values={services}
+        change={(service) => change({ ...value, service })}
+      />
+      <TextField
+        label="上游端口"
+        type="number"
+        min={1}
+        max={65535}
+        value={String(value.port)}
+        change={(port) => change({ ...value, port: Number(port) })}
+        required
+      />
+    </div>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  change,
+  multiline,
+  ...props
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  multiline?: boolean;
+  type?: "number";
+  min?: number;
+  max?: number;
+  placeholder?: string;
+  pattern?: string;
+  required?: boolean;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {multiline ? (
+        <Textarea
+          id={id}
+          value={value}
+          required={props.required}
+          onChange={(event) => change(event.target.value)}
+          placeholder="每行一个参数，首行为命令"
+        />
+      ) : (
+        <Input id={id} value={value} onChange={(event) => change(event.target.value)} {...props} />
+      )}
+    </Field>
+  );
+}

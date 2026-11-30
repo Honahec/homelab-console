@@ -1,0 +1,26 @@
+name: Console checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cue/go.mod
+          cache-dependency-path: cue/go.sum
+      - run: go install cuelang.org/go/cmd/cue@v0.17.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - run: node --experimental-strip-types --test test/projects.test.mjs
+      - run: go -C starter test ./...
+      - run: cue vet ./config
+        working-directory: starter

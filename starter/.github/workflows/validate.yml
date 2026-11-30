@@ -1,0 +1,94 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image_review: ${{ steps.images.outputs.review }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/validate-stack
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Compare and verify changed images
+        id: images
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GHCR_TOKEN: >-
+            ${{ github.event.pull_request.head.repo.full_name == github.repository
+              && secrets.GHCR_TOKEN || github.token }}
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
+        run: |
+          if git diff --quiet "$BASE_REVISION" HEAD -- config cue.mod; then exit 0; fi
+          workspace=$(mktemp -d)
+          mkdir "$workspace/base" "$workspace/docker"
+          git archive "$BASE_REVISION" config cue.mod | tar -xf - -C "$workspace/base"
+          cue -C "$workspace/base" export ./config -e hosts --out json > "$workspace/before.json"
+          cue export ./config -e hosts --out json > "$workspace/after.json"
+
+          export DOCKER_CONFIG="$workspace/docker"
+          if ! printf '%s' "$GHCR_TOKEN" | timeout 30s docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin; then
+            echo "::warning::GHCR authentication failed. Image checks will use anonymous access."
+          fi
+          unset GHCR_TOKEN
+          result=0
+          python3 .github/actions/image-review/compare.py \
+            "$workspace/before.json" "$workspace/after.json" "$workspace/review.txt" || result=$?
+          if [ -s "$workspace/review.txt" ]; then
+            printf 'review=%s\n' "$(jq -Rs . "$workspace/review.txt")" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$result"
+
+  image-review:
+    name: Publish image review
+    needs: compose
+    if: >-
+      ${{
+        !cancelled() &&
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        needs.compose.outputs.image_review != ''
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: image-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Publish image comparison as a review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEW: ${{ needs.compose.outputs.image_review }}
+        run: |
+          set -o pipefail
+          pull="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          current_head=$(gh api "$pull" --jq 'select(.state == "open") | .head.sha')
+          if [ "$current_head" != "$PR_HEAD" ]; then exit 0; fi
+
+          review_id=$(gh api --paginate "$pull/reviews?per_page=100" | jq -sr --arg head "$PR_HEAD" '
+            add | map(select(.user.login == "github-actions[bot]" and .commit_id == $head
+              and ((.body // "") | startswith("镜像对比 · ")))) | last | .id // empty
+          ')
+          if [ -n "$review_id" ]; then
+            jq -n --argjson body "$REVIEW" '{body: $body}' |
+              gh api --method PUT "$pull/reviews/$review_id" --input - --jq .id
+          else
+            jq -n --argjson body "$REVIEW" --arg head "$PR_HEAD" '{body: $body, commit_id: $head, event: "COMMENT"}' |
+              gh api --method POST "$pull/reviews" --input - --jq .id
+          fi

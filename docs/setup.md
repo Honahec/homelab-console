@@ -1,0 +1,47 @@
+# Set up the console
+
+Create a GitHub App with a callback at `https://<console-host>/api/auth/callback`.
+Enable expiring user access tokens. Install the App in the account that owns
+the private project and grant it access to that project. To serve multiple
+GitHub accounts, allow the App to be installed by those accounts.
+
+Grant repository write permissions for Contents, Pull requests, Actions and
+Environments. The repository creation flow also needs Administration (or
+Repository creation) write permission and Workflows write permission to seed
+the three Actions workflows. For migration of legacy host credentials, grant
+repository Variables and Secrets write permissions. GitHub applies both the
+user's own privileges and the App's installation permissions.
+[Creating a repository](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
+
+Configure Worker secrets named `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
+`SESSION_SECRET`. Use at least 32 random bytes for the session key. For local
+development, use an App with the local callback and put those values in
+`.dev.vars`. For a hosted instance, use Wrangler secrets and run `pnpm deploy`
+with your Cloudflare account credentials. Configure your own custom domain in
+Wrangler if needed.
+
+## Connect a project
+
+- **Bind an existing project** by entering its GitHub `owner/repository`.
+  The console checks private visibility, a default branch of `main`, the CUE
+  module, schema and outputs, and the validate, deploy and host-lifecycle
+  workflows. The project should implement the host metadata and workflow
+  inputs from the starter. Binding only reads the repository.
+- **Create a private project** by entering a repository name. The console
+  creates it under your personal GitHub account, seeds the starter in one
+  commit on main and provisions a production environment. Use a GitHub plan
+  that supports environments in private repositories. If the App installation
+  uses selected repositories, grant access to the new repository in its
+  installation settings and choose **继续初始化** in the console.
+- **Switch projects** from the sidebar. Selection is stored for 30 days in
+  an encrypted, HTTP-only browser cookie tied to the signed-in user. Each
+  repository operation checks the selected repository ID and private visibility
+  using the user's current GitHub authorization.
+
+## Operate a homelab
+
+Add the first host in the editor and merge the pending inventory PR in the
+private project. Bootstrap the host with its trusted SSH fingerprint and a
+disposable administrative SSH key. When ready, merge its service configuration.
+The private deploy workflow selects active hosts and records their verification
+results. Keep application values under `/srv/homelab/env/` on the server.
