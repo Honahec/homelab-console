@@ -5,13 +5,13 @@
 ### English
 
 - **Breaking:** Older consoles cannot open a private repository after its deployment files are migrated. Keep the migration Pull Request open until the upgraded console can open your project.
-- If this dialog has no option to create a Pull Request, confirm the console update first. After Cloudflare deploys it, refresh and open your project. The dashboard checks the private deployment files. If an update is needed, choose “创建迁移 PR” to create a Pull Request in the bound repository.
+- If this dialog has no option to create a Pull Request, confirm the console update first. After Cloudflare deploys it, refresh and open your project. The dashboard reads the private deployment version. Projects without a version record require migration. If an update is needed, choose “创建迁移 PR” to create a Pull Request in the bound repository.
 - Select “查看迁移 PR” to review the changes on GitHub. Once the project’s hosts and services load in the new console and the PR checks pass, merge it.
 
 ### 中文
 
 - **破坏性变更：** 私库部署文件迁移后，旧版中台无法打开项目。请等新版中台能打开原项目后再合并迁移 Pull Request。
-- 如果本窗口没有创建 Pull Request 的选项，先确认更新中台。等 Cloudflare 部署完成，刷新并打开原项目。控制台会自动检查私库部署文件。需要迁移时，点击「创建迁移 PR」，中台就会在绑定的私库创建 Pull Request。
+- 如果本窗口没有创建 Pull Request 的选项，先确认更新中台。等 Cloudflare 部署完成，刷新并打开原项目。控制台会读取私库部署版本，缺少版本记录的项目需要迁移。需要迁移时，点击「创建迁移 PR」，中台就会在绑定的私库创建 Pull Request。
 - 已有迁移 PR 时，点击「查看迁移 PR」，在 GitHub 审阅变更。确认新版中台能显示原有主机和服务、PR 检查通过后，再合并。
 
 ## v1.1.2

@@ -65,7 +65,7 @@ remove its `.github/workflows/update-console.yml` to switch to confirmation-only
 
 If an update includes private deployment files, the update dialog names the
 private project and offers to open a PR. Once the new console is running,
-review and merge that PR in GitHub. Opening a project checks the private deployment version against the running console. When an update is needed, choose **创建迁移 PR** on the dashboard, or **查看迁移 PR** to review an existing request. The notice disappears once the deployment files are current. Grant the GitHub App Contents and Pull requests write access,
+review and merge that PR in GitHub. On opening a project, the dashboard reads `.homelab-starter-version` from the private repository’s main branch. A missing or older version requires a migration PR. Releases that only change the console keep the same deployment version. When an update is needed, choose **创建迁移 PR** on the dashboard, or **查看迁移 PR** to review an existing request. The notice disappears once the deployment files are current. Grant the GitHub App Contents and Pull requests write access,
 plus Workflows write access for workflow changes.
 
 Edit inventory, services, ports and sites in `config/<host>.cue`. The Starter
