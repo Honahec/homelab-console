@@ -34,7 +34,7 @@ Configure the `CLOUDFLARE_API_TOKEN` Actions secret and
 
 1. On an up-to-date main branch, add a heading such as `## v1.0.1` at the top
    of the [changelog](../CHANGELOG.md). Summarize user-facing changes and upgrade steps
-   under `### English`, then translate each item in order under `### 简体中文`.
+   under `### English`, then translate each item in order under `### 中文`.
    Commit both sections together.
 2. Run `pnpm version patch` for a patch release, or use `minor` or `major` for
    the corresponding version bump. Push the commit and annotated tag together
