@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.0
+
+### English
+
+- Open the console to check for stable updates. Review all intervening releases and confirm to update the GitHub branch connected to Cloudflare Workers Builds. This works for standalone installations and release-tracking forks without enabling GitHub Actions.
+- The README opens the one-click Cloudflare installer. Contributors can still deploy their forks. Breaking changes and major upgrades prompt operators to review migration instructions.
+
+### 中文
+
+- 打开中台即可检查正式版更新。可以查看跨过的所有版本说明，确认后更新 Cloudflare Workers Builds 连接的 GitHub 分支。一键安装的独立仓库和跟踪正式版的 fork 都可以使用，无需启用 GitHub Actions。
+- README 提供 Cloudflare 一键部署入口，贡献者也可以部署自己的 fork。遇到破坏性变更或跨主版本升级时，中台会提示先阅读迁移说明。
+
 ## v1.0.1
 
 ### English
