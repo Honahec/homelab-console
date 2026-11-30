@@ -103,7 +103,8 @@ export function changedFiles(
     if ((before?.type === "tree" || !before) && (after?.type === "tree" || !after)) continue;
     if (
       !same(here, before) ||
-      [before, after].some((e) => e && !["100644", "100755"].includes(e.mode))
+      [before, after].some((e) => e && !["100644", "100755"].includes(e.mode) &&
+        !(path === "CLAUDE.md" && e.mode === "120000"))
     )
       conflict(path);
     for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) {
@@ -117,7 +118,7 @@ export function changedFiles(
 
 type Write = {
   path: string;
-  mode: "100644" | "100755";
+  mode: "100644" | "100755" | "120000";
   type: "blob";
   sha?: string | null;
   content?: string;
@@ -141,10 +142,10 @@ export async function releaseTree(
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const tree: Write[] = [...extra];
   for (const { path, entry } of edits) {
-    const item = {
+    const item: Write = {
       path,
       type: "blob" as const,
-      mode: entry?.mode === "100755" ? ("100755" as const) : ("100644" as const),
+      mode: entry?.mode === "120000" ? "120000" : entry?.mode === "100755" ? "100755" : "100644",
     };
     if (!entry) {
       tree.push({ ...item, sha: null });
@@ -152,6 +153,8 @@ export async function releaseTree(
     }
     const bytes = files[upstream.repo + "-" + release + "/" + entry.path];
     if (!bytes) throw new Error("Release archive does not contain " + path);
+    if (entry.mode === "120000" && (path !== "CLAUDE.md" || decoder.decode(bytes) !== "AGENTS.md"))
+      conflict(path);
     // Verify archive bytes against Git, including files affected by export filters.
     const header = new TextEncoder().encode("blob " + bytes.length + "\0");
     const blob = new Uint8Array(header.length + bytes.length);

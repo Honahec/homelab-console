@@ -62,6 +62,8 @@ test("standalone upgrade requires a session, same origin, reviewed release and r
   const tag = "v99.0.0";
   const release = "f".repeat(40);
   const contents = JSON.stringify({ name: manifest.name, version: "99.0.0" });
+  const guide = "AGENTS.md";
+  const guideOid = createHash("sha1").update("blob 9\0" + guide).digest("hex");
   const oid = createHash("sha1")
     .update("blob " + Buffer.byteLength(contents) + "\0" + contents)
     .digest("hex");
@@ -73,7 +75,8 @@ test("standalone upgrade requires a session, same origin, reviewed release and r
       return new Response("## " + tag + "\n- migration\n");
     if (hostname === "codeload.github.com")
       return new Response(
-        zipSync({ ["homelab-console-" + release + "/package.json"]: Buffer.from(contents) }),
+        zipSync({ ["homelab-console-" + release + "/package.json"]: Buffer.from(contents),
+          ["homelab-console-" + release + "/CLAUDE.md"]: Buffer.from(guide) }),
       );
     const key = (opts.method ?? "GET") + " " + decodeURIComponent(pathname);
     if (key === "GET /repos/operator/console")
@@ -94,7 +97,9 @@ test("standalone upgrade requires a session, same origin, reviewed release and r
       });
     }
     if (key.includes("/git/trees/"))
-      return Response.json({ tree: [blob("package.json", key.includes(release) ? oid : "old")] });
+      return Response.json({ tree: key.includes(release)
+        ? [blob("package.json", oid), blob("CLAUDE.md", guideOid, "120000")]
+        : [blob("package.json", "old")] });
     mutations.push({ key, body: JSON.parse(opts.body) });
     return Response.json({ sha: "new" });
   });
@@ -129,6 +134,7 @@ test("standalone upgrade requires a session, same origin, reviewed release and r
     ],
   );
   assert.equal(mutations[0].body.tree[0].content, contents);
+  assert.deepEqual(mutations[0].body.tree[1], { path: "CLAUDE.md", type: "blob", mode: "120000", content: guide });
   assert.deepEqual(mutations[1].body.parents, ["local"]);
   assert.equal(mutations[2].body.force, false);
 });
