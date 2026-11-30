@@ -6,7 +6,7 @@ This public repository contains the console and the Starter for private homelab 
 
 - The React interface lives in `src/`, the Cloudflare Worker and GitHub integration in `worker/`, and shared deployment metadata in `shared/`. The CUE editor builds from `cue/`.
 - In `starter/`, host configuration belongs in `config/<host>.cue`. The root CUE rules, CLI, workflows and deployment scripts are managed files. When changing them, check both newly created projects and migrations from existing releases. Updates to a bound private repository go through a reviewable Pull Request.
-- Keep setup instructions in `docs/setup.md` and contributor instructions in `docs/development.md`. Update the matching `.zh.md` when either guide or the README changes. English is the default and the language selector calls Simplified Chinese “中文”.
+- Keep first-time setup and routine updates in `docs/setup.md`, special deployments and troubleshooting in `docs/operations.md`, and contributor instructions in `docs/development.md`. Update the matching `.zh.md` when a guide or the README changes. English is the default and the language selector calls Simplified Chinese “中文”.
 - Commit independently reviewable changes separately. For UI changes, show browser renders of each affected page and the interaction states that changed. Use a sample repository for previews.
 
 ## Validation and releases

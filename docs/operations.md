@@ -1,0 +1,92 @@
+# Console deployment and operations
+
+**English** | [中文](operations.zh.md)
+
+For first-time installation and routine updates, use the [setup guide](setup.md).
+
+## Troubleshoot GitHub access
+
+If the console reports “GitHub did not grant access to this operation”, check which repository the operation writes to. A console upgrade writes to the source connected to Cloudflare. A migration PR writes to the bound private repository.
+
+1. Open **Permissions & events → Repository permissions** on the GitHub App registration and check the permissions table in the setup guide. For a migration PR that changes workflows, confirm **Contents**, **Pull requests** and **Workflows** are all **Read and write**. [GitHub Apps settings](https://github.com/settings/apps)
+2. Under **Installed GitHub Apps → Configure** for the account or organization that owns the target, check the repository selection. When an App adds permissions, the installation owner must approve the request before GitHub grants them. [Installed GitHub Apps](https://github.com/settings/installations) · [GitHub permission guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)
+3. Verify that the signed-in user can perform the operation on the target repository, then retry. For a new personal repository, **Repository creation** write access allows creation, but the console also provisions an environment during initialization, which requires **Administration** write access. [Create a repository](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) · [Create an environment](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment)
+
+## Other deployment methods
+
+To deploy from a GitHub fork, fork the repository with **Copy the main branch
+only** cleared. In Workers & Pages, connect the existing repository and set
+the production branch to `latest`, the build command to `pnpm run build` and
+the deploy command to `pnpm run deploy`. Configure the same three Worker
+secrets. A main-only fork can create `latest` at the upstream release tag.
+
+The console detects the source repository and Workers Builds branch at build
+time. If detection is unavailable, set the Worker variables `CONSOLE_REPOSITORY`
+(`owner/repository`) and `CONSOLE_BRANCH` to the GitHub repository and branch
+connected under **Settings → Builds**. Keep this configuration in Wrangler
+when managing Worker variables from source.
+
+Confirming updates the connected branch. A fork following `latest` advances
+to the tagged commit. For standalone copies, the console applies the release's
+file changes in a single commit, preserving installation workflows. Resolve
+overlapping local edits or branch protection requirements in GitHub. Follow
+the build in Cloudflare, then refresh to verify the running version. If a
+build fails, inspect and retry it from Workers Builds. For an installation in the upstream
+repository, connect Workers Builds to its dedicated `production` branch,
+initialized at a stable release tag. The operator confirms updates in the
+same dialog. Each confirmation fast-forwards `production` to the reviewed
+tag. Publishing a release advances `latest` for new installations. For GitLab or deployments without a
+connected GitHub source, deploy the published tag using your deployment tool.
+If you previously enabled the v1.0.1 scheduled updater in your own copy,
+remove its `.github/workflows/update-console.yml` to switch to confirmation-only updates.
+
+## Private repository layout and migration
+
+Edit inventory, services, ports and sites in `config/<host>.cue`. The Starter
+maintains the root CUE schema and output rules, CLI, workflows and deployment
+scripts. `config/00-package.cue` declares the package for an empty inventory.
+README, license and ignore rules are seeded once. The Starter PR records its
+release in `.homelab-starter-version`. Existing projects can keep using the
+old layout until the migration PR is merged. Non-overlapping edits to managed
+text files are carried forward. If edits overlap, reconcile the named file
+with the release in a private PR and retry, or upgrade the console separately.
+
+### Prepare a migration from an older console
+
+An older console can keep using the existing private layout while you prepare
+the migration. On a machine with Node 24, pnpm and GitHub CLI, clone the
+console repository and run the migration tool from its root. Use the published
+stable tag you plan to deploy in place of `vX.Y.Z`.
+
+```sh
+gh auth login
+pnpm install --frozen-lockfile
+pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
+```
+
+The command opens or reuses a PR in the specified private project. Review the
+changes and wait for its checks. Keep the PR open while upgrading the console,
+verify the new console opens the existing project, then merge the private PR.
+If the console deployment fails, leave the PR open and retry the deployment.
+If your GitHub CLI token needs permission to change workflows, run
+`gh auth refresh -h github.com -s workflow`.
+
+## Private projects and hosts
+
+When adopting legacy hosts that use repository-level credentials, also grant **Variables** and **Secrets** write access to read the old variables and remove migrated repository variables and secrets.
+
+- **Bind an existing project** by entering its GitHub `owner/repository`.
+  The console checks private visibility, a default branch of `main`, the CUE
+  module, schema and outputs, and the validate, deploy and host-lifecycle
+  workflows. The project should implement the host metadata and workflow
+  inputs from the starter. Binding only reads the repository.
+- **Switch projects** from the sidebar. Selection is stored for 30 days in
+  an encrypted, HTTP-only browser cookie tied to the signed-in user. Each
+  repository operation checks the selected repository ID and private visibility
+  using the user's current GitHub authorization.
+
+Add the first host in the editor and merge the pending inventory PR in the
+private project. Bootstrap the host with its trusted SSH fingerprint and a
+disposable administrative SSH key. When ready, merge its service configuration.
+The private deploy workflow selects active hosts and records their verification
+results. Keep application values under `/srv/homelab/env/` on the server.
