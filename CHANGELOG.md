@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.1
+
+### English
+
+- Maintainers can review and confirm updates in their own console. Publishing a stable tag makes the release available to installations. The upstream installation tracks a dedicated production branch, which advances on confirmation.
+
+### 中文
+
+- 维护者也可以在自己的中台查看并确认升级。发布稳定版标签后，各实例即可发现更新。官方实例使用独立的生产分支，确认升级后才推进到对应版本。
+
 ## v1.1.0
 
 ### English
