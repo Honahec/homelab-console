@@ -72,7 +72,11 @@ export async function syncStarter(c: Context<Environment>) {
       throw new HTTPException(409, { message: "请重新检查版本并确认迁移说明。" });
   }
 
-  const target = repository(c);
+  const result = await prepareStarterPull(repository(c), tag);
+  return c.json({ pull: result.pull }, result.created ? 201 : 200);
+}
+
+export async function prepareStarterPull(target: Target, tag: string): Promise<{ pull: string | null; created?: boolean }> {
   const { client, owner, repo } = target;
   const dest = { owner, repo };
   const { data: head } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
@@ -87,7 +91,7 @@ export async function syncStarter(c: Context<Environment>) {
     throw new HTTPException(409, { message: "私库中的 Starter 版本记录无效：" + starterMarker });
   if (baseline && compare(baseline, tag) > 0)
     throw new HTTPException(409, { message: "私库已使用更高版本的 Starter。" });
-  if (baseline === tag) return c.json({ pull: null });
+  if (baseline === tag) return { pull: null };
 
   const branch = "starter-sync/" + tag;
   const existing = async () => {
@@ -100,7 +104,7 @@ export async function syncStarter(c: Context<Environment>) {
     return data.find((pr) => pr.head.repo?.id === pr.base.repo.id)?.html_url;
   };
   const open = await existing();
-  if (open) return c.json({ pull: open });
+  if (open) return { pull: open };
 
   const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
     ...upstream,
@@ -136,7 +140,7 @@ export async function syncStarter(c: Context<Environment>) {
     );
   });
   if (!edits.length && !merged.size && !(baseline && templateChanged))
-    return c.json({ pull: null });
+    return { pull: null };
   const extra = [...merged]
     .filter(([, entry]) => entry.changed)
     .map(([path, { content, mode }]) => ({
@@ -170,7 +174,7 @@ export async function syncStarter(c: Context<Environment>) {
   } catch (error) {
     if (!(error instanceof Error && "status" in error && error.status === 422)) throw error;
     const concurrent = await existing();
-    if (concurrent) return c.json({ pull: concurrent });
+    if (concurrent) return { pull: concurrent };
     // A previous request may have created the branch but lost its response.
     const { data: saved } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
       ...dest,
@@ -188,15 +192,15 @@ export async function syncStarter(c: Context<Environment>) {
       head: branch,
       title: headline,
       body:
-        "Review the Starter changes before merging into main.\n\n[Release notes](https://github.com/Honahec/homelab-console/releases/tag/" +
+        "Deploy the target console version before merging this Starter update into main. Older consoles read the previous private repository layout.\n\n[Release notes](https://github.com/Honahec/homelab-console/releases/tag/" +
         tag +
         ")",
     });
-    return c.json({ pull: pr.html_url }, 201);
+    return { pull: pr.html_url, created: true };
   } catch (error) {
     if (error instanceof Error && "status" in error && error.status === 422) {
       const concurrent = await existing();
-      if (concurrent) return c.json({ pull: concurrent });
+      if (concurrent) return { pull: concurrent };
     }
     throw error;
   }

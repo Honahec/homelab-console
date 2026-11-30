@@ -79,6 +79,26 @@ old layout until the migration PR is merged. Non-overlapping edits to managed
 text files are carried forward. If edits overlap, reconcile the named file
 with the release in a private PR and retry, or upgrade the console separately.
 
+#### Prepare a migration from an older console
+
+An older console can keep using the existing private layout while you prepare
+the migration. On a machine with Node 24, pnpm and GitHub CLI, clone the
+console repository and run the migration tool from its root. Use the published
+stable tag you plan to deploy in place of `vX.Y.Z`.
+
+```sh
+gh auth login
+pnpm install --frozen-lockfile
+pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
+```
+
+The command opens or reuses a PR in the specified private project. Review the
+changes and wait for its checks. Keep the PR open while upgrading the console,
+verify the new console opens the existing project, then merge the private PR.
+If the console deployment fails, leave the PR open and retry the deployment.
+If your GitHub CLI token needs permission to change workflows, run
+`gh auth refresh -h github.com -s workflow`.
+
 ## Connect a project
 
 - **Bind an existing project** by entering its GitHub `owner/repository`.

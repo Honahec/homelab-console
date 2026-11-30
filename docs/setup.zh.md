@@ -34,6 +34,18 @@
 
 主机、服务、端口和站点配置写在 `config/<主机>.cue`。仓库根目录的 CUE 校验与输出规则、CLI、工作流和部署脚本由 Starter 维护。`config/00-package.cue` 为尚未添加主机的仓库声明 CUE 包。README、许可证和忽略规则只在初始化时写入。Starter PR 会在 `.homelab-starter-version` 中记录版本。旧项目可以在合并迁移 PR 前继续使用原布局。对于手动修改过的模板文件，中台会保留与上游改动互不重叠的部分。遇到冲突时，可以先在私库 PR 中对照发布版处理提示的文件再重试，也可以取消勾选，仅更新中台。
 
+#### 在旧版中台运行时准备迁移
+
+旧中台可以继续使用现有私库布局，同时提前审阅目标版本的迁移。准备 Node 24、pnpm 和 GitHub CLI，克隆中台仓库，在仓库根目录运行以下命令。将 `vX.Y.Z` 替换为准备部署的已发布稳定版标签。
+
+```sh
+gh auth login
+pnpm install --frozen-lockfile
+pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
+```
+
+命令会在指定私库中创建或复用迁移 PR。先审阅变更并等待检查通过，保持 PR 打开，然后升级中台。确认新版中台能打开现有项目后，再合并私库 PR。如果中台部署失败，保留 PR 并重试部署。如果 GitHub CLI 令牌缺少工作流写权限，可运行 `gh auth refresh -h github.com -s workflow`。
+
 ## 连接项目
 
 - **绑定已有项目**。输入 GitHub 仓库的 `owner/repository`。中台会检查仓库是否私有、默认分支是否为 `main`，并检查 CUE 模块、配置 schema、输出定义，以及 validate、deploy 和 host-lifecycle 三个工作流。项目的主机元数据和工作流输入应与 Starter 兼容。绑定过程只读取仓库。
