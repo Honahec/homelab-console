@@ -9,6 +9,12 @@ The React editor and Cloudflare Worker live here alongside the starter files
 for new projects. The starter has an empty inventory. Changes to it affect
 newly initialized repositories.
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console)
+
+Use the button to deploy to your own Cloudflare account. Supply the GitHub App
+client ID, client secret and a random session key in the setup form.
+[Setup guide](docs/setup.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
+
 ## Contributing
 
 Public issues and pull requests are welcome for the console and starter.

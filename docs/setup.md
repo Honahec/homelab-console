@@ -23,9 +23,17 @@ callback URL to match the hostname you use to sign in.
 
 To publish from GitHub, configure the `CLOUDFLARE_API_TOKEN` Actions secret
 and `CLOUDFLARE_ACCOUNT_ID` repository variable in the console repository.
-The workflow deploys a validated build on pushes to main or manual dispatch
-from main. Pull requests run the checks. For a local release, sign in with
-Wrangler and run `pnpm deploy` from the console repository.
+The workflow checks pushes to main and pull requests. Production releases use
+stable version tags such as `v1.0.0`. From an up-to-date main branch, run
+`npm version patch` (or `minor` / `major`) and `git push --atomic origin main --follow-tags`.
+Actions verifies the tag matches `package.json`, checks the build, deploys the
+version when Cloudflare credentials are configured, and publishes the changes
+since the previous release in the Actions summary and GitHub Releases.
+
+The README button creates a copy in your Git account and builds it in Cloudflare.
+Use the detected build and deploy commands. Workers Builds can run on every
+push, and the deploy command skips an already deployed package version. For a
+local release, sign in with Wrangler and run `pnpm deploy`.
 
 ## Connect a project
 
