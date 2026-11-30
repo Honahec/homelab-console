@@ -1,8 +1,6 @@
 # Changelog
 
-## v2.0.0
-
-<!-- private-deployment-files: true -->
+## Unreleased
 
 ### English
 
