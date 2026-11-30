@@ -82,7 +82,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets[format('{0}_SSH_KEY', steps.target.outputs.prefix)] }}
           ENCRYPTED_ENV: ${{ inputs.payload }}
         run: bash .github/scripts/host-lifecycle.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: host-result-${{ github.run_attempt }}
           path: ${{ runner.temp }}/host-result.json
