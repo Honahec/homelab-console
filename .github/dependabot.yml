@@ -28,7 +28,7 @@ updates:
   - package-ecosystem: "github-actions"
     directories:
       - "/"
-      - "/starter/.github/workflows"
+      - "/starter/workflows"
     schedule:
       interval: weekly
       day: monday

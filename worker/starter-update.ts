@@ -28,7 +28,7 @@ async function starterAt(client: Target["client"], ref: string) {
   const legacyLayout = !tree.has("starter/homelab-schema.cue");
   for (const entry of tree.values()) {
     if (!entry.path.startsWith("starter/")) continue;
-    const path = entry.path.slice("starter/".length);
+    const path = entry.path.slice("starter/".length).replace(/^workflows(?=\/|$)/, ".github/workflows");
     // Host files, project documentation and local ignore rules belong to the user.
     if (["README.md", "LICENSE", ".gitignore"].includes(path)) continue;
     if (
@@ -37,7 +37,7 @@ async function starterAt(client: Target["client"], ref: string) {
       !(legacyLayout && ["config/schema.cue", "config/outputs.cue"].includes(path))
     )
       continue;
-    files.set(path, { ...entry, path });
+    files.set(path, entry);
   }
   if (
     !files.has(legacyLayout ? "config/schema.cue" : "homelab-schema.cue") ||
@@ -155,7 +155,6 @@ export async function prepareStarterPull(target: Target, tag: string): Promise<{
     head.commit.tree.sha,
     release.sha,
     edits,
-    "starter/",
     [...extra, { path: starterMarker, type: "blob", mode: "100644", content: tag + "\n" }],
   );
   const headline = "chore: sync Homelab Starter to " + tag;

@@ -127,17 +127,14 @@ export async function releaseTree(
   baseTree: string,
   release: string,
   edits: ReturnType<typeof changedFiles>,
-  prefix = "",
   extra: Write[] = [],
 ) {
   // A single archive also keeps large text-only releases within Workers' subrequest budget.
   const response = await fetch("https://codeload.github.com/" + official + "/zip/" + release);
   if (!response.ok) throw new Error("Release archive unavailable");
-  const wanted = new Set(edits.filter((e) => e.entry).map((e) => e.path));
+  const wanted = new Set(edits.map(edit => edit.entry?.path));
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()), {
-    filter: (file) =>
-      file.name.slice(file.name.indexOf("/") + 1).startsWith(prefix) &&
-      wanted.has(file.name.slice(file.name.indexOf("/") + 1 + prefix.length)),
+    filter: (file) => wanted.has(file.name.slice(file.name.indexOf("/") + 1)),
   });
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const tree: Write[] = [...extra];
@@ -151,7 +148,7 @@ export async function releaseTree(
       tree.push({ ...item, sha: null });
       continue;
     }
-    const bytes = files[upstream.repo + "-" + release + "/" + prefix + path];
+    const bytes = files[upstream.repo + "-" + release + "/" + entry.path];
     if (!bytes) throw new Error("Release archive does not contain " + path);
     // Verify archive bytes against Git, including files affected by export filters.
     const header = new TextEncoder().encode("blob " + bytes.length + "\0");

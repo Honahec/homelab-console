@@ -152,7 +152,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   const upstreamTree = (next) => ({
     tree: [
       item("starter/config/schema.cue"),
-      item("starter/" + path, next ? oid : "b".repeat(40)),
+      item("starter/" + (next ? "workflows/deploy.yml" : path), next ? oid : "b".repeat(40)),
       item("starter/config/example.cue", next ? oid : "c".repeat(40)),
       item("starter/README.md", next ? oid : "c".repeat(40)),
     ],
@@ -164,7 +164,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
     if (hostname === "codeload.github.com")
       return new Response(
         zipSync({
-          ["homelab-console-" + release + "/starter/" + path]: Buffer.from(src),
+          ["homelab-console-" + release + "/starter/workflows/deploy.yml"]: Buffer.from(src),
         }),
       );
     const key = (options.method ?? "GET") + " " + decodeURIComponent(pathname);

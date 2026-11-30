@@ -36,7 +36,7 @@ const paths = [
 const additions = await Promise.all(
   paths.map(async (path) => ({
     path,
-    contents: (await readFile(new URL("../starter/" + path, import.meta.url))).toString("base64"),
+    contents: (await readFile(new URL("../starter/" + path.replace(/^\.github\/workflows\//, "workflows/"), import.meta.url))).toString("base64"),
   })),
 );
 await writeFile(

@@ -39,6 +39,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: node --experimental-strip-types --test test/*.test.mjs
+      - name: Lint private project's generated workflows
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          project=$(mktemp -d)
+          git -C "$project" init --quiet
+          node scripts/check-starter-workflows.mjs "$project"
       - run: go -C starter test ./...
       - run: cue vet ./config
         working-directory: starter
