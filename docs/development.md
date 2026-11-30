@@ -1,5 +1,7 @@
 # Develop and release Homelab Console
 
+**English** | [中文](development.zh.md)
+
 ## Run the console locally
 
 Install Node 24 and the pnpm version in `package.json`. The editor uses the Go

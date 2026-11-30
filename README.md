@@ -1,5 +1,7 @@
 # Homelab Console
 
+**English** | [中文](README.zh.md)
+
 A self-hosted deployment console for CUE-managed homelabs. Sign in with GitHub
 to create a private project or connect an existing one. Configuration PRs,
 server inventory, environment secrets, workflow runs and deployment logs live

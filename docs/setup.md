@@ -1,5 +1,7 @@
 # Set up the console
 
+**English** | [中文](setup.zh.md)
+
 ## Configure GitHub sign-in
 
 Create a GitHub App with a callback at `https://<console-host>/api/auth/callback`.
