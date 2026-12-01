@@ -1,30 +1,30 @@
-# 安装和使用中台
+# 安装和使用 Homelab 控制台
 
 [English](setup.md) | **中文**
 
 ## 配置 GitHub 登录
 
-创建 GitHub App，启用用户访问令牌过期机制，回调地址填写 `https://<中台域名>/api/auth/callback`。记下 App 的 Client ID，并生成一个 Client Secret，稍后在 Cloudflare 安装时使用。[GitHub Apps 设置](https://github.com/settings/apps)
+创建 GitHub App，启用用户访问令牌过期机制，回调地址填写 `https://<控制台域名>/api/auth/callback`。记下 App 的 Client ID，并生成一个 Client Secret，稍后在 Cloudflare 安装时使用。[GitHub Apps 设置](https://github.com/settings/apps)
 
 在 **Permissions & events → Repository permissions** 中，按需要使用的功能将下列权限设为 **Read and write**。这些权限适用于该 App 安装时选中的仓库。
 
 | 功能 | 仓库权限 |
 | --- | --- |
-| 在控制台确认中台升级 | 中台源码仓库需要 **Contents**。如果推进部署分支会改变工作流文件，还需要 **Workflows**。 |
+| 确认控制台升级 | 控制台源码仓库需要 **Contents**。如果推进部署分支会改变工作流文件，还需要 **Workflows**。 |
 | 编辑私库配置、创建迁移 PR | **Contents** 和 **Pull requests**。更新 `.github/workflows/` 中的文件还需要 **Workflows**。 |
 | 执行部署、管理主机 | **Actions** 用于触发工作流、查看运行记录和日志。**Environments** 用于管理私库 `production` 环境中的主机变量和密钥。 |
-| 通过中台创建新私库 | 另加 **Administration**。初始化会创建 `production` 环境，并在需要时将默认分支改名为 `main`。 |
+| 通过控制台创建新私库 | 另加 **Administration**。初始化会创建 `production` 环境，并在需要时将默认分支改名为 `main`。 |
 
-打开 **Install App**，选择 **Only select repositories**，勾选 Cloudflare 构建连接的**中台源码仓库**（你自己的安装副本或 fork）和要管理的**私有 homelab 仓库**。尚未创建的仓库可以在创建后补选。如果仓库分属不同账号或组织，请允许其他账号安装此 App，并在各自账号下安装。登录用户也需要拥有执行相应操作的权限。[已安装的 GitHub Apps](https://github.com/settings/installations)
+打开 **Install App**，选择 **Only select repositories**，勾选 Cloudflare 构建连接的**控制台源码仓库**（你自己的安装副本或 fork）和要管理的**私有 homelab 仓库**。尚未创建的仓库可以在创建后补选。如果仓库分属不同账号或组织，请允许其他账号安装此 App，并在各自账号下安装。登录用户也需要拥有执行相应操作的权限。[已安装的 GitHub Apps](https://github.com/settings/installations)
 
 ## 部署并连接项目
 
 1. 点击 README 的 **Deploy to Cloudflare**，选择 GitHub，使用安装程序识别的构建命令。填写 Worker 密钥 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 和 `SESSION_SECRET`。最后一项可用 `openssl rand -hex 32` 生成。[从 README 开始部署](../README.zh.md)
-2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的中台源码仓库，然后打开中台并使用 GitHub 登录。
+2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的控制台源码仓库，然后打开控制台并使用 GitHub 登录。
 3. 选择「绑定已有项目」，填写默认分支为 `main` 的私库 `owner/repository`。也可以选择「新建私有项目」，在个人账号下创建私库。新建项目需要 GitHub 套餐支持私库部署环境。如果初始化因仓库授权暂停，在 App 安装设置中补选新仓库，再点击「继续初始化」。
 
-## 更新已安装的中台
+## 更新已安装的控制台
 
-点击控制台中的版本号，阅读发布说明并确认更新。等 Cloudflare 部署完成后刷新，确认新版能打开原项目。如果发布涉及私库部署文件，可以在更新时一并创建 PR。也可以先升级中台，再打开项目，根据提示点击「创建迁移 PR」或「查看迁移 PR」。审阅变更并等检查通过后再合并。
+点击控制台中的版本号，阅读发布说明并确认更新。等 Cloudflare 部署完成后刷新，确认新版能打开原项目。如果发布涉及私库部署文件，可以在更新时一并创建 PR。也可以先升级控制台，再打开项目，根据提示点击「创建迁移 PR」或「查看迁移 PR」。审阅变更并等检查通过后再合并。
 
 从 fork 部署、排查权限错误或迁移旧版安装，请参阅[运维指南](operations.zh.md)。

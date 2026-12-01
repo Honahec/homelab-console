@@ -1,8 +1,8 @@
-# 开发和发布 Homelab Console
+# 开发和发布 Homelab 控制台
 
 [English](development.md) | **中文**
 
-## 在本地运行中台
+## 在本地运行控制台
 
 安装 Node.js 24 和 `package.json` 指定版本的 pnpm。编辑器使用的 Go 版本见 `cue/go.mod`。构建需要 CUE v0.17.0，构建脚本会在需要时安装它。
 
@@ -40,4 +40,4 @@ go -C starter test ./...
     - **Breaking:** Rename OLD_KEY to NEW_KEY in Worker secrets before upgrading.
     - **破坏性变更：** 升级前，将 Worker 密钥 OLD_KEY 重命名为 NEW_KEY。
 
-对应的 Conventional Commit 应使用 `!` 标记，或在提交说明末尾添加 `BREAKING CHANGE:`。跨版本升级时，中台的更新弹窗会显示当前版本与目标版本之间的所有更新条目。
+对应的 Conventional Commit 应使用 `!` 标记，或在提交说明末尾添加 `BREAKING CHANGE:`。跨版本升级时，控制台的更新弹窗会显示当前版本与目标版本之间的所有更新条目。

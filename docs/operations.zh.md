@@ -1,4 +1,4 @@
-# 中台部署与运维
+# Homelab 控制台部署与运维
 
 [English](operations.md) | **中文**
 
@@ -6,31 +6,31 @@
 
 ## 排查 GitHub 授权
 
-如果中台显示 “GitHub did not grant access to this operation”，请检查这次操作的目标仓库。升级中台写入 Cloudflare 连接的源码仓库，创建迁移 PR 则写入绑定的私库。
+如果控制台显示 “GitHub did not grant access to this operation”，请检查这次操作的目标仓库。升级控制台写入 Cloudflare 连接的源码仓库，创建迁移 PR 则写入绑定的私库。
 
 1. 在 GitHub App 注册页打开 **Permissions & events → Repository permissions**，按安装指南中的表格检查权限。迁移 PR 涉及工作流文件时，确认 **Contents**、**Pull requests** 和 **Workflows** 均为 **Read and write**。[GitHub Apps 设置](https://github.com/settings/apps)
 2. 在目标仓库所属账号或组织的 **Installed GitHub Apps → Configure** 中检查仓库选择。已有安装新增权限后，需要安装所有者批准请求，才能使用新权限。[已安装的 GitHub Apps](https://github.com/settings/installations) · [GitHub 权限说明](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)
-3. 确认登录用户对目标仓库有相应权限，再重试。通过中台创建个人仓库时，**Repository creation** 写权限可用于创建仓库，但初始化还会创建环境，需要 **Administration** 写权限。[创建仓库](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) · [创建环境](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment)
+3. 确认登录用户对目标仓库有相应权限，再重试。通过控制台创建个人仓库时，**Repository creation** 写权限可用于创建仓库，但初始化还会创建环境，需要 **Administration** 写权限。[创建仓库](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) · [创建环境](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment)
 
 ## 其他部署方式
 
 如果从自己的 GitHub fork 部署，创建 fork 时取消勾选 **Copy the main branch only**。在 Cloudflare 的 **Workers & Pages** 中连接已有仓库，将生产分支设为 `latest`，构建命令设为 `pnpm run build`，部署命令设为 `pnpm run deploy`，并配置相同的三个 Worker 密钥。如果 fork 中只有 `main`，可以从上游稳定版标签创建 `latest` 分支。
 
-中台会在构建时识别源码仓库和 Workers Builds 使用的分支。如果无法识别，请将 Worker 变量 `CONSOLE_REPOSITORY`（格式为 `owner/repository`）和 `CONSOLE_BRANCH` 分别设为 Cloudflare **Settings → Builds** 中连接的 GitHub 仓库和分支。如果通过源码管理 Worker 变量，请将这两项写入 Wrangler 配置。
+控制台会在构建时识别源码仓库和 Workers Builds 使用的分支。如果无法识别，请将 Worker 变量 `CONSOLE_REPOSITORY`（格式为 `owner/repository`）和 `CONSOLE_BRANCH` 分别设为 Cloudflare **Settings → Builds** 中连接的 GitHub 仓库和分支。如果通过源码管理 Worker 变量，请将这两项写入 Wrangler 配置。
 
-确认更新后，中台会更新连接到 Cloudflare 的分支。跟随 `latest` 的 fork 会快进到发布标签指向的提交。对于独立副本，中台会将版本之间的文件变更作为一次提交应用到部署分支，并保留该仓库自己的工作流。如果上游变更与你的修改冲突，或分支保护规则限制了推送，请在 GitHub 中处理。随后可以在 Cloudflare 查看构建进度，完成后刷新中台，核对运行版本。如果构建失败，可以在 Workers Builds 中查看原因并重试。
+确认更新后，控制台会更新连接到 Cloudflare 的分支。跟随 `latest` 的 fork 会快进到发布标签指向的提交。对于独立副本，控制台会将版本之间的文件变更作为一次提交应用到部署分支，并保留该仓库自己的工作流。如果上游变更与你的修改冲突，或分支保护规则限制了推送，请在 GitHub 中处理。随后可以在 Cloudflare 查看构建进度，完成后刷新控制台，核对运行版本。如果构建失败，可以在 Workers Builds 中查看原因并重试。
 
-如果直接从上游仓库部署，请从稳定版标签创建专用的 `production` 分支，并将 Workers Builds 连接到该分支。维护者也在中台内确认更新，每次确认都会将 `production` 快进到选定的标签。发布新版时，`latest` 会指向新的稳定版，供新用户安装。
+如果直接从上游仓库部署，请从稳定版标签创建专用的 `production` 分支，并将 Workers Builds 连接到该分支。维护者也在控制台内确认更新，每次确认都会将 `production` 快进到选定的标签。发布新版时，`latest` 会指向新的稳定版，供新用户安装。
 
 如果使用 GitLab，或部署未连接 GitHub 源码仓库，请使用自己的部署工具部署已发布的标签。如果你曾在自己的副本中启用 v1.0.1 的定时更新工作流，请删除 `.github/workflows/update-console.yml`，以便只在确认后更新。
 
 ## 私库布局与迁移
 
-主机、服务、端口和站点配置写在 `config/<主机>.cue`。仓库根目录的 CUE 校验与输出规则、CLI、工作流和部署脚本由 Starter 维护。`config/00-package.cue` 为尚未添加主机的仓库声明 CUE 包。README、许可证和忽略规则只在初始化时写入。Starter PR 会在 `.homelab-starter-version` 中记录版本。旧项目可以在合并迁移 PR 前继续使用原布局。对于手动修改过的模板文件，中台会保留与上游改动互不重叠的部分。遇到冲突时，可以先在私库 PR 中对照发布版处理提示的文件再重试，也可以取消勾选，仅更新中台。
+主机、服务、端口和站点配置写在 `config/<主机>.cue`。仓库根目录的 CUE 校验与输出规则、CLI、工作流和部署脚本由 Starter 维护。`config/00-package.cue` 为尚未添加主机的仓库声明 CUE 包。README、许可证和忽略规则只在初始化时写入。Starter PR 会在 `.homelab-starter-version` 中记录版本。旧项目可以在合并迁移 PR 前继续使用原布局。对于手动修改过的模板文件，控制台会保留与上游改动互不重叠的部分。遇到冲突时，可以先在私库 PR 中对照发布版处理提示的文件再重试，也可以取消勾选，仅更新控制台。
 
-### 在旧版中台运行时准备迁移
+### 在旧版控制台运行时准备迁移
 
-旧中台可以继续使用现有私库布局，同时提前审阅目标版本的迁移。准备 Node 24、pnpm 和 GitHub CLI，克隆中台仓库，在仓库根目录运行以下命令。将 `vX.Y.Z` 替换为准备部署的已发布稳定版标签。
+旧版控制台可以继续使用现有私库布局，同时提前审阅目标版本的迁移。准备 Node 24、pnpm 和 GitHub CLI，克隆控制台仓库，在仓库根目录运行以下命令。将 `vX.Y.Z` 替换为准备部署的已发布稳定版标签。
 
 ```sh
 gh auth login
@@ -38,14 +38,14 @@ pnpm install --frozen-lockfile
 pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
 ```
 
-命令会在指定私库中创建或复用迁移 PR。先审阅变更并等待检查通过，保持 PR 打开，然后升级中台。确认新版中台能打开现有项目后，再合并私库 PR。如果中台部署失败，保留 PR 并重试部署。如果 GitHub CLI 令牌缺少工作流写权限，可运行 `gh auth refresh -h github.com -s workflow`。
+命令会在指定私库中创建或复用迁移 PR。先审阅变更并等待检查通过，保持 PR 打开，然后升级控制台。确认新版控制台能打开现有项目后，再合并私库 PR。如果控制台部署失败，保留 PR 并重试部署。如果 GitHub CLI 令牌缺少工作流写权限，可运行 `gh auth refresh -h github.com -s workflow`。
 
 ## 私库与主机运维
 
 迁移旧主机的仓库级凭据时，另将 **Variables** 和 **Secrets** 设为 **Read and write**，用于读取旧变量并清理已迁移的仓库级变量和密钥。
 
-- **绑定已有项目**。输入 GitHub 仓库的 `owner/repository`。中台会检查仓库是否私有、默认分支是否为 `main`，并检查 CUE 模块、配置 schema、输出定义，以及 validate、deploy 和 host-lifecycle 三个工作流。项目的主机元数据和工作流输入应与 Starter 兼容。绑定过程只读取仓库。
-- **切换项目**。在侧栏选择「切换项目」。当前选择会存入与登录用户绑定的加密 HttpOnly Cookie，有效期为 30 天。每次操作仓库时，中台都会根据用户当前的 GitHub 授权核对仓库 ID，并检查仓库是否仍为私有。
+- **绑定已有项目**。输入 GitHub 仓库的 `owner/repository`。控制台会检查仓库是否私有、默认分支是否为 `main`，并检查 CUE 模块、配置 schema、输出定义，以及 validate、deploy 和 host-lifecycle 三个工作流。项目的主机元数据和工作流输入应与 Starter 兼容。绑定过程只读取仓库。
+- **切换项目**。在侧栏选择「切换项目」。当前选择会存入与登录用户绑定的加密 HttpOnly Cookie，有效期为 30 天。每次操作仓库时，控制台都会根据用户当前的 GitHub 授权核对仓库 ID，并检查仓库是否仍为私有。
 
 在编辑器中添加第一台主机，然后在私有项目中合并登记该主机的清单 PR。使用已核实的 SSH 主机指纹和一次性管理员 SSH 密钥初始化主机。准备就绪后，合并该主机的服务配置。私有仓库的部署工作流会选取处于 active 状态的主机，并记录验证结果。应用的实际环境变量值保存在服务器的 `/srv/homelab/env/` 下。
 
