@@ -553,3 +553,71 @@ test("legacy cleanup counts only the remaining repository entries for each host"
   secretsDenied = true;
   assert.equal((await check()).status, 403);
 });
+
+test("host submissions reserve one branch, recognize legacy PRs and recover an interrupted PR creation", async (t) => {
+  const revision = "a".repeat(40);
+  const uuid = "12345678-1234-1234-1234-123456789abc";
+  const refs = new Map();
+  const pulls = [];
+  const addPull = (ref, number, state = "open", id = 9) => {
+    const pull = { number, state, head: { ref, repo: { id } }, base: { repo: { id: 9 } } };
+    pulls.unshift(pull);
+    return pull;
+  };
+  const legacy = addPull("console/edge-" + uuid, 6);
+  addPull("console/edge-west-" + uuid, 5);
+  addPull("console/edge-" + uuid, 4, "open", 100);
+  let interrupt = true;
+  mockGitHub(t, (key, body, url) => {
+    key = decodeURIComponent(key);
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key.endsWith("/git/trees/main")) return tree;
+    if (key.endsWith("/git/ref/heads/main")) return { object: { sha: revision } };
+    if (key === "GET /repos/tester/lab/pulls") {
+      const head = url.searchParams.get("head")?.replace("tester:", "");
+      const state = url.searchParams.get("state");
+      return pulls.filter(pr => (!head || pr.head.ref === head) && (state === "all" || pr.state === state));
+    }
+    if (key.includes("/git/commits/")) return { tree: { sha: "base" } };
+    if (key === "POST /repos/tester/lab/git/trees") return { sha: body.tree[0].content };
+    if (key === "POST /repos/tester/lab/git/refs") {
+      const name = body.ref.replace("refs/heads/", "");
+      if (refs.has(name)) return { status: 422 };
+      refs.set(name, revision);
+      return {};
+    }
+    if (key === "POST /graphql") {
+      const { branch, expectedHeadOid, fileChanges } = body.variables.input;
+      if (refs.get(branch.branchName) !== expectedHeadOid) return { errors: [{ message: "stale head" }] };
+      refs.set(branch.branchName, Buffer.from(fileChanges.additions[0].contents, "base64").toString());
+      return { data: { createCommitOnBranch: { commit: { oid: "saved" } } } };
+    }
+    if (key.startsWith("GET /repos/tester/lab/commits/")) {
+      const sha = refs.get(key.slice("GET /repos/tester/lab/commits/".length));
+      return { sha, commit: { tree: { sha } }, parents: [{ sha: revision }] };
+    }
+    if (key === "POST /repos/tester/lab/pulls") {
+      if (interrupt) return { status: 503 };
+      if (pulls.some(p => p.state === "open" && p.head.ref === body.head)) return { status: 422 };
+      return addPull(body.head, 10 + pulls.length);
+    }
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const submit = source => request("changes", { host: "edge", revision, title: "Update edge", source }, "9");
+  assert.deepEqual((await (await submit("first")).json()).values, { host: "edge", number: "6" });
+  assert.equal(refs.size, 0);
+  legacy.state = "closed";
+  assert.equal((await submit("first")).status, 502);
+  interrupt = false;
+  assert.equal((await submit("different")).status, 409);
+  assert.equal((await submit("first")).status, 201);
+  assert.equal(refs.size, 1);
+  assert.equal((await submit("second")).status, 409);
+  pulls[0].state = "closed";
+  refs.delete(pulls[0].head.ref); // GitHub can delete the source branch after a merge.
+  const concurrent = await Promise.all([submit("second"), submit("third")]);
+  assert.deepEqual(concurrent.map(response => response.status).sort(), [201, 409]);
+  assert.equal(refs.size, 1);
+  assert.equal(pulls.filter(pr => pr.state === "open" && pr.head.ref.startsWith("console/hosts/edge/")).length, 1);
+});

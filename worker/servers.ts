@@ -607,7 +607,6 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
   ]);
   if (attempted !== current)
     return c.json({ error: "The host changed since the retirement attempt", code: "staleRetirement" }, 409);
-  await removeSettings(target, prefix(host), true);
   const number = await openChange(target, {
     revision,
     host,
@@ -617,7 +616,7 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
       "GitHub credentials were removed. Remote Compose shutdown and key revocation remain unverified. Retirement run #" +
       run_id +
       ".",
-  });
+  }, () => removeSettings(target, prefix(host), true));
   return c.json({ number });
 });
 
@@ -688,12 +687,11 @@ serverRoutes.post("/:host/finish", async (c) => {
     await removeSettings(target, key, false);
     return c.json({ number: null });
   }
-  await removeSettings(target, key, true);
   const number = await openChange(target, {
     revision: body.revision,
     host,
     title: "config(" + host + "): remove retired host",
     source: null,
-  });
+  }, () => removeSettings(target, key, true));
   return c.json({ number });
 });

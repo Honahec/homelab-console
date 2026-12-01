@@ -494,6 +494,8 @@
     "signInRequired": "请先使用 GitHub 登录。",
     "changeTooLarge": "变更内容过大。",
     "chooseHostFile": "请选择主机配置文件。",
+    "noHostChanges": "主机配置没有变化。",
+    "pendingHostChange": "主机 {{host}} 已有待处理的变更 #{{number}}。请先合并或关闭该变更，再提交本次修改。",
     "staleSubmission": "main 已更新。请重新加载配置后再提交。",
     "rollbackUnavailable": "只能回滚当前版本已合并的控制台变更。",
     "rollbackHostOnly": "此处仅支持回滚主机配置变更。",

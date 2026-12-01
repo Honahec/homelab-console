@@ -58,7 +58,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { DraftScope, clearFormDrafts, useFormDraft, useHasFormDraft } from "./lib/form-draft";
 import { navigate, useLocationParams } from "./lib/navigation";
-import { api, projectId } from "@/lib/api";
+import { api, ApiError, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
 import { AddServiceVariables, InitialEnvironmentFields } from "./InitialEnvironment";
@@ -294,6 +294,9 @@ function HostEditor({
       onChange(number);
     },
   });
+
+  const pendingPull = submit.error instanceof ApiError && submit.error.key === "errors.pendingHostChange"
+    ? Number(submit.error.values?.number) : undefined;
 
   const stagedVariables = Object.keys(host.services[serviceId]?.initialEnv ?? {}).filter(
     (key) => !Object.hasOwn(committedHost.services[serviceId]?.initialEnv ?? {}, key),
@@ -698,6 +701,11 @@ function HostEditor({
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
+              {pendingPull && (
+                <Button size="sm" variant="outline" className="self-start" onClick={() => onChange(pendingPull)}>
+                  {t("activity.viewChangeConsolepull", { consolePull: pendingPull })}
+                </Button>
+              )}
               <pre
                 role="region"
                 aria-label={t("workspace.configurationDiff")}

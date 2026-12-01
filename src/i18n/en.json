@@ -495,6 +495,8 @@
     "signInRequired": "Sign in with GitHub to continue",
     "changeTooLarge": "The proposed change is too large",
     "chooseHostFile": "Choose a host file",
+    "noHostChanges": "The host configuration has no changes.",
+    "pendingHostChange": "Review change #{{number}} for {{host}} before submitting another change.",
     "staleSubmission": "main changed. Reload the configuration before submitting.",
     "rollbackUnavailable": "Only merged console changes at the current revision can be rolled back",
     "rollbackHostOnly": "Roll back host configuration edits from this screen",

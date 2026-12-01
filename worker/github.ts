@@ -1,3 +1,4 @@
+import { ConsoleError } from "./console-error.ts";
 import { endpointPermission, githubDenial } from "./github-diagnostics.ts";
 import { Octokit } from "@octokit/core";
 import { paginateRest } from "@octokit/plugin-paginate-rest";
@@ -54,38 +55,102 @@ export function base64(text: string) {
 export async function openChange(
   { owner, repo, client }: ReturnType<typeof repository>,
   input: { revision: string; host: string; title: string; source: string | null; body?: string },
+  beforePull?: () => Promise<void>,
 ) {
-  const branch = branchPrefix + input.host + "-" + crypto.randomUUID();
-  await client.request("POST /repos/{owner}/{repo}/git/refs", {
-    owner,
-    repo,
-    ref: "refs/heads/" + branch,
-    sha: input.revision,
+  const dest = { owner, repo };
+  const prefix = branchPrefix + "hosts/" + input.host + "/";
+  const legacy = new RegExp("^console/" + input.host + "-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$");
+  const pending = (number: number) => new ConsoleError(409, "Review the existing host change first.",
+    "pendingHostChange", { host: input.host, number: String(number) });
+
+  // The next branch is determined by the last closed PR for this host. Concurrent
+  // submissions reserve the same ref even when they saw different revisions of main.
+  for await (const page of client.paginate.iterator("GET /repos/{owner}/{repo}/pulls", {
+    ...dest, state: "open", base: defaultBranch, per_page: 100,
+  })) {
+    for (const pr of page.data) {
+      if (pr.head.repo?.id === pr.base.repo.id && (pr.head.ref.startsWith(prefix) || legacy.test(pr.head.ref)))
+        throw pending(pr.number);
+    }
+  }
+  // PR history also exists in repositories that delete branches after merging.
+  let branch = prefix + "0";
+  const { data: first } = await client.request("GET /repos/{owner}/{repo}/pulls", {
+    ...dest, head: owner + ":" + branch, base: defaultBranch, state: "closed", per_page: 1,
   });
+  if (first.length) {
+    for await (const page of client.paginate.iterator("GET /repos/{owner}/{repo}/pulls", {
+      ...dest, base: defaultBranch, state: "closed", sort: "created", direction: "desc", per_page: 100,
+    })) {
+      const last = page.data.find(pr => pr.head.repo?.id === pr.base.repo.id && pr.head.ref.startsWith(prefix));
+      if (last) {
+        branch = prefix + last.number;
+        break;
+      }
+    }
+  }
   const path = "config/" + input.host + ".cue";
-  await client.graphql(
-    "mutation Commit($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
-    {
-      input: {
-        branch: { repositoryNameWithOwner: owner + "/" + repo, branchName: branch },
-        expectedHeadOid: input.revision,
-        message: { headline: input.title },
-        fileChanges:
-          input.source === null
-            ? { deletions: [{ path }] }
-            : { additions: [{ path, contents: base64(input.source) }] },
-      },
-    },
-  );
-  const { data } = await client.request("POST /repos/{owner}/{repo}/pulls", {
-    owner,
-    repo,
-    base: defaultBranch,
-    head: branch,
-    title: input.title,
-    body: input.body ?? "Created from the Homelab deployment console.",
+  const body = input.body ?? "Created from the Homelab deployment console.";
+  const { data: base } = await client.request("GET /repos/{owner}/{repo}/git/commits/{commit_sha}", {
+    ...dest, commit_sha: input.revision,
   });
-  return data.number;
+  const { data: tree } = await client.request("POST /repos/{owner}/{repo}/git/trees", {
+    ...dest, base_tree: base.tree.sha,
+    tree: [{ path, type: "blob", mode: "100644", ...(input.source === null ? { sha: null } : { content: input.source }) }],
+  });
+  if (tree.sha === base.tree.sha) throw new ConsoleError(409, "No configuration changes.", "noHostChanges");
+  async function openPull() {
+    const { data } = await client.request("GET /repos/{owner}/{repo}/pulls", {
+      ...dest, base: defaultBranch, head: owner + ":" + branch, state: "open",
+    });
+    return data[0]?.number;
+  }
+  async function savedCommit() {
+    const { data } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+      ...dest, ref: branch,
+    });
+    if (data.sha === input.revision) return false;
+    if (data.commit.tree.sha === tree.sha && data.parents[0]?.sha === input.revision) return true;
+    const concurrent = await openPull();
+    if (concurrent) throw pending(concurrent);
+    throw new ConsoleError(409, "Check the existing proposal branch before retrying.", "existingBranch", { branch });
+  }
+  let committed = false;
+  try {
+    await client.request("POST /repos/{owner}/{repo}/git/refs", {
+      ...dest, ref: "refs/heads/" + branch, sha: input.revision,
+    });
+  } catch (error) {
+    if (!(error instanceof Error && "status" in error && error.status === 422)) throw error;
+    committed = await savedCommit();
+  }
+  if (!committed) {
+    try {
+      await client.graphql(
+        "mutation Commit($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+        { input: {
+          branch: { repositoryNameWithOwner: owner + "/" + repo, branchName: branch },
+          expectedHeadOid: input.revision,
+          message: { headline: input.title },
+          fileChanges: input.source === null ? { deletions: [{ path }] } : { additions: [{ path, contents: base64(input.source) }] },
+        } },
+      );
+    } catch (error) {
+      if (!(await savedCommit())) throw error;
+    }
+  }
+  await beforePull?.();
+  try {
+    const { data } = await client.request("POST /repos/{owner}/{repo}/pulls", {
+      ...dest, base: defaultBranch, head: branch, title: input.title, body,
+    });
+    return data.number;
+  } catch (error) {
+    if (!(error instanceof Error && "status" in error && error.status === 422)) throw error;
+    const concurrent = await openPull();
+    if (concurrent) return concurrent;
+    throw error;
+  }
 }
 
 export async function fileAt(
