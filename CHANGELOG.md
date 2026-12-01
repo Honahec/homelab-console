@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.2
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Stage changes across services, sites and host settings in one host draft. Refresh the same browser tab to resume, then review the combined diff and open one pull request.
+- Service settings now use six compact tabs with on-demand field help. The console confirms host shutdown and restores the selected service, change review or deployment when you refresh. Submitted deployment and environment-write tasks remain traceable when navigating away.
+- The Starter skips superseded deployments before remote operations and lets GitHub Actions finish successfully. To apply this to an existing project, request its migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 同一台主机的多个服务、站点和主机设置可以分次暂存。在同一浏览器标签页刷新可恢复草稿，核对累计差异后可统一创建一个变更 PR。
+- 服务设置分为六个紧凑页签，字段说明按需查看。停止主机服务前会要求确认。刷新可回到选中的服务、变更审阅或部署详情，切换页面后也能继续跟踪已提交的部署和环境变量写入任务。
+- Starter 会在操作服务器前跳过已被新版取代的部署，GitHub Actions 将该次运行记为成功。现有项目可在升级控制台时或升级后通过控制台创建迁移 PR，审阅并合并后生效。
+
 ## v2.1.1
 
 <!-- private-deployment-files: false -->
