@@ -3,7 +3,7 @@ import { useContext, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, FileCode2, Plus, Server, Terminal } from "lucide-react";
+import { Box, Plus, Server, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +63,7 @@ import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
-import { EnumField, Issue, NetworkField } from "./Controls";
+import { EnumField, Issue, ListFieldHeader, NetworkField, SectionActions } from "./Controls";
 import {
   RemoveService,
   ResourceSettings,
@@ -776,7 +776,7 @@ function ServiceEditor({
   const revert = (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       onClick={restoreSection}
       disabled={busy || (compareFile && !restored.isSuccess) || (!hasStaged && !hasInput)}
       title={section === "environment" ? "恢复配置文件中的变量声明" : undefined}
@@ -952,13 +952,7 @@ function ServiceEditor({
                     <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
                   )}
                 </Field>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit">
-                    <FileCode2 data-icon="inline-start" />
-                    暂存变更
-                  </Button>
-                  {revert}
-                </div>
+                <SectionActions revert={revert} />
               </FieldGroup>
             </form>
           </TabsContent>
@@ -1002,9 +996,33 @@ function ServiceEditor({
                   ))}
 
                 <FieldGroup>
+                  <ListFieldHeader
+                    title="端口映射"
+                    state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setPorts([
+                          ...(ports ?? []),
+                          {
+                            target: 0,
+                            published: 0,
+                            protocol: options.protocols[0],
+                            exposure: options.exposure[0],
+                          },
+                        ])
+                      }
+                    >
+                      <Plus data-icon="inline-start" />
+                      添加端口
+                    </Button>
+                  </ListFieldHeader>
                   {(ports ?? []).map((port, index) => (
                     <FieldSet key={index}>
-                      <FieldLegend variant="label">端口映射 {index + 1}</FieldLegend>
+                      <FieldLegend className="sr-only">端口映射 {index + 1}</FieldLegend>
                       <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
                         <Field>
                           <FieldLabel htmlFor={"external-" + index}>主机端口</FieldLabel>
@@ -1079,33 +1097,8 @@ function ServiceEditor({
                       </div>
                     </FieldSet>
                   ))}
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() =>
-                        setPorts([
-                          ...(ports ?? []),
-                          {
-                            target: 0,
-                            published: 0,
-                            protocol: options.protocols[0],
-                            exposure: options.exposure[0],
-                          },
-                        ])
-                      }
-                    >
-                      添加端口
-                    </Button>
-                    <Button type="submit" disabled={!networkDirty}>
-                      暂存变更
-                    </Button>
-                    {revert}
-                    <EditMark
-                      state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
-                    />
-                  </div>
                   <Issue error={portError} />
+                  <SectionActions revert={revert} disabled={!networkDirty} />
                 </FieldGroup>
               </form>
             </TabsContent>

@@ -1,6 +1,7 @@
 import { EditMark, type editState } from "./EditMark";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
+import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -19,6 +20,37 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+export function SectionActions({ revert, disabled }: { revert: ReactNode; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+      <Button type="submit" disabled={disabled}>
+        暂存变更
+      </Button>
+      {revert}
+    </div>
+  );
+}
+
+export function ListFieldHeader({
+  title,
+  state,
+  children,
+}: {
+  title: string;
+  state: ReturnType<typeof editState>;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-1">
+        <h3 className="text-sm font-medium">{title}</h3>
+        <EditMark state={state} />
+      </div>
+      {children}
+    </div>
+  );
+}
 
 export function Issue({ error }: { error: unknown }) {
   return error ? (
