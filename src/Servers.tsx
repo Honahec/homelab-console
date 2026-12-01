@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, KeyRound, ServerOff } from "lucide-react";
+import { ArrowUpRight, Plus, KeyRound, ServerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Status } from "./Status";
 import { Spinner } from "@/components/ui/spinner";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -269,25 +276,51 @@ export function HostOperations({
   const newestRetired = operations.data?.runs.find((run) => run.title === "retire · " + hostId);
   const newestAdopted = operations.data?.runs.find((run) => run.title === "adopt · " + hostId);
 
+  const lifecycle = host.metadata.lifecycle;
+  let connection = "部署使用此主机的专用 SSH 凭据。";
+  if (!managed) {
+    if (ready) connection = "专用 SSH 凭据已就绪，合并迁移变更后生效。";
+    else if (newestAdopted?.conclusion === "success")
+      connection = "新 SSH 密钥已通过验证，等待确认。";
+    else connection = "部署使用仓库级 SSH 凭据。";
+  } else if (lifecycle === "pending") {
+    if (ready) connection = "部署凭据已就绪，等待启用主机。";
+    else if (newestBootstrapped?.conclusion === "success")
+      connection = "初始化已完成，等待验证部署凭据。";
+    else connection = "等待初始化服务器并配置部署凭据。";
+  } else if (lifecycle === "retiring") {
+    connection =
+      newestRetired?.conclusion === "success"
+        ? "服务已停止，等待清理凭据并移除主机。"
+        : "主机正在退役。";
+  }
+  const operation = current?.title.split(" · ")[0];
+  const operationNames: Record<string, string> = {
+    adopt: "迁移 SSH 凭据",
+    bootstrap: "初始化服务器",
+    retire: "退役服务器",
+    environment: "更新环境变量",
+  };
+  const showTask = current && !busy && current.conclusion !== "success";
+  const runUrl = current?.url ?? progress?.url;
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>部署连接与运维</CardTitle>
-        {current && !waiting && (
-          <CardDescription>
-            {progress?.id === current.id ? (
-              <a
-                href={progress.url}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-4"
-              >
-                GitHub Actions #{current.id}
-              </a>
-            ) : (
-              "#" + current.id
-            )}
-          </CardDescription>
+        <CardDescription>{connection}</CardDescription>
+        {runUrl && !busy && (
+          <CardAction>
+            <a
+              href={runUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
+            >
+              {showTask ? "查看任务" : "最近运行"}
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+          </CardAction>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -297,10 +330,11 @@ export function HostOperations({
           }
         />
         {!form && submission}
-        {current && !waiting && (
+        {showTask && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm">
-              {current.title} <Status value={current.conclusion ?? current.status} />
+              {operationNames[operation ?? ""] ?? "主机任务"}{" "}
+              <Status value={current.conclusion ?? current.status} />
             </div>
             {progress?.id === current.id && progress.ageMissing && (
               <Alert>
@@ -336,7 +370,6 @@ export function HostOperations({
               ))}
           </div>
         )}
-        {!managed && <p className="text-sm text-muted-foreground">当前使用仓库级 SSH 凭据。</p>}
         {!managed &&
           (ready ? (
             <div>
