@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.2.1
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Cancel an active deployment on `main` from deployment history.
+- For recognized deployment failures, the failed step now shows a likely cause, a suggested check and the matching log line. Expand the step output to see highlighted errors and warnings in context.
+- Host status now reads all pages of GitHub production environment variables so it can find the host’s encryption key even when it appears on a later page.
+
+### 中文
+
+- 可在部署历史中取消 `main` 分支上尚未结束的部署。
+- 对于能够识别的部署故障，失败步骤会显示可能的原因、建议检查的项目和对应的日志行。展开步骤输出即可查看高亮的错误、警告及其上下文。
+- 查询主机状态时，控制台会读取 GitHub 生产环境变量的所有分页，即使主机加密公钥出现在后续页面也能找到。
+
 ## v2.2.0
 
 <!-- private-deployment-files: true -->
