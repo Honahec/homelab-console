@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -144,25 +144,29 @@ export function Workspace({
         ))}
       </RadioGroup>
       {snapshot.files[path] && (
-        <HostEditor
-          key={[snapshot.revision, hostId].join("/")}
-          redeploy={
-            <Button
-              variant="outline"
-              size="sm"
-              className="self-start"
-              disabled={deploying}
-              onClick={() => onDeploy(hostId)}
-            >
-              重新部署此主机
-            </Button>
-          }
-          path={path}
-          hostId={hostId}
-          host={host}
-          snapshot={snapshot}
-          onChange={onChange}
-        />
+        <DraftScope.Provider
+          value={"host-draft:" + projectId + ":" + hostId + "/" + snapshot.revision}
+        >
+          <HostEditor
+            key={[snapshot.revision, hostId].join("/")}
+            redeploy={
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={deploying}
+                onClick={() => onDeploy(hostId)}
+              >
+                重新部署此主机
+              </Button>
+            }
+            path={path}
+            hostId={hostId}
+            host={host}
+            snapshot={snapshot}
+            onChange={onChange}
+          />
+        </DraftScope.Provider>
       )}
     </div>
   );
@@ -210,7 +214,7 @@ function HostEditor({
   const focusOperations = useRef(false);
   const original = snapshot.files[path];
   const key = "host-draft:" + projectId + ":" + hostId;
-  const scope = key + "/" + snapshot.revision;
+  const scope = useContext(DraftScope);
   const [draft, setDraft] = useState(() => readDraft(key));
   const stale = draft && draft.base !== original;
   const effective = draft && !stale ? draft.source : original;
@@ -227,10 +231,16 @@ function HostEditor({
     staleTime: Infinity,
   });
   const host = parsed.data ?? committedHost;
-  const [sourceEdit, setSourceEdit] = useState<{ base: string; text: string }>();
-  const source = sourceEdit?.base === effective ? sourceEdit.text : effective;
+  const [sourceEdit, setSourceEdit] = useFormDraft<{ base: string; text: string } | undefined>(
+    "source/input",
+    undefined,
+  );
+  const source = sourceEdit?.text ?? effective;
   const setSource = (text: string) => setSourceEdit({ base: effective, text });
-  const [restartInput, setRestart] = useState<string>();
+  const [restartInput, setRestart] = useFormDraft<string | undefined>(
+    "settings/restart",
+    undefined,
+  );
   const restart = restartInput ?? host.restart;
   const selectedService = params.get("service") ?? "";
   const selectService = (service: string) => navigate({ service });
@@ -264,7 +274,8 @@ function HostEditor({
         source: change.source,
       }),
     onSuccess: ({ number }) => {
-      discard();
+      sessionStorage.removeItem(key);
+      setDraft(undefined);
       onChange(number);
     },
   });
@@ -292,12 +303,11 @@ function HostEditor({
       setNotice("已暂存到 " + hostId + " 的草稿。");
     }
     if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
-    setGeneration((value) => value + 1);
     submit.reset();
   }
   async function previewEdit(...[, fieldPath, values, remove]: Parameters<Edit>) {
     if (staging.current) throw new Error("正在暂存，请稍后重试。");
-    if (sourceEdit?.base === effective && sourceEdit.text !== effective)
+    if (sourceEdit && sourceEdit.text !== effective)
       throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
     staging.current = true;
     setIsStaging(true);
@@ -320,8 +330,10 @@ function HostEditor({
   const edit: Edit = async (...args) => {
     try {
       await previewEdit(...args);
+      return true;
     } catch (caught) {
       setError(caught);
+      return false;
     }
   };
 
@@ -332,10 +344,11 @@ function HostEditor({
     setIsStaging(true);
     setError(undefined);
     try {
+      if (sourceEdit && sourceEdit.base !== effective)
+        throw new Error("源文件的基线已变化。请复制需要的修改，还原输入后重新编辑。");
       const updated = await cue<string>({ action: "format", source });
       await stage(updated);
       setSourceEdit(undefined);
-      setRestart(undefined);
     } catch (caught) {
       setError(caught);
     } finally {
@@ -436,7 +449,7 @@ function HostEditor({
                 </CardContent>
               </Card>
               {serviceId && (
-                <DraftScope.Provider value={scope + "/" + serviceId}>
+                <DraftScope.Provider value={scope + "/services/" + serviceId}>
                   <ServiceEditor
                     key={serviceId}
                     environment={
@@ -477,7 +490,9 @@ function HostEditor({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    void edit("update restart policy", [], { restart });
+                    void edit("update restart policy", [], { restart }).then((saved) => {
+                      if (saved) setRestart(undefined);
+                    });
                   }}
                 >
                   <FieldGroup>
@@ -641,10 +656,18 @@ function ServiceEditor({
     navigate({ section });
   };
   const [visitedEnvironment, setVisitedEnvironment] = useState(section === "environment");
-  const formProps = { serviceId, service, host, edit };
-  const [image, setImage] = useFormDraft("image", service.image);
+  const scope = useContext(DraftScope);
+  function scopedEdit(form: string): Edit {
+    return async (...args) => {
+      const saved = await edit(...args);
+      if (saved) clearFormDrafts(scope + "/" + form);
+      return saved;
+    };
+  }
+  const formProps = { serviceId, service, host };
+  const [image, setImage] = useFormDraft("image/address", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
-  const [ports, setPorts] = useFormDraft("ports", service.ports);
+  const [ports, setPorts] = useFormDraft("ports/mappings", service.ports);
   const [portError, setPortError] = useState("");
 
   function updateImage(field: keyof Service["image"], value: string) {
@@ -673,7 +696,11 @@ function ServiceEditor({
       return;
     }
     setImageErrors({});
-    void edit("update image for " + serviceId, ["services", serviceId, "image"], updated);
+    void scopedEdit("image")(
+      "update image for " + serviceId,
+      ["services", serviceId, "image"],
+      updated,
+    );
   }
 
   function reviewPorts(event: FormEvent<HTMLFormElement>) {
@@ -684,7 +711,12 @@ function ServiceEditor({
       return;
     }
     const [values, removed] = ports.length ? [{ ports }, undefined] : [undefined, ["ports"]];
-    void edit("update ports for " + serviceId, ["services", serviceId], values, removed);
+    void scopedEdit("ports")(
+      "update ports for " + serviceId,
+      ["services", serviceId],
+      values,
+      removed,
+    );
   }
 
   return (
@@ -765,7 +797,7 @@ function ServiceEditor({
           </TabsContent>
           {service && (
             <TabsContent keepMounted value="network">
-              <NetworkSettings {...formProps} />
+              <NetworkSettings {...formProps} edit={scopedEdit("network")} />
               <FieldSeparator className="my-5" />
               {Object.entries(host.caddy.sites)
                 .filter(([, site]) => site.kind === "proxy" && site.upstream.service === serviceId)
@@ -884,13 +916,13 @@ function ServiceEditor({
             {(visitedEnvironment || section === "environment") && environment}
           </TabsContent>
           <TabsContent keepMounted value="startup">
-            <StartupSettings {...formProps} />
+            <StartupSettings {...formProps} edit={scopedEdit("startup")} />
           </TabsContent>
           <TabsContent keepMounted value="resources">
-            <ResourceSettings {...formProps} />
+            <ResourceSettings {...formProps} edit={scopedEdit("resources")} />
           </TabsContent>
           <TabsContent keepMounted value="mounts">
-            <MountForm {...formProps} />
+            <MountForm {...formProps} edit={scopedEdit("mounts")} />
           </TabsContent>
         </Tabs>
       </CardContent>

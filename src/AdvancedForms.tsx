@@ -1,6 +1,6 @@
-import { useFormDraft } from "./lib/form-draft";
+import { clearFormDrafts, DraftScope, useFormDraft } from "./lib/form-draft";
 import { FieldHelp } from "./ServiceSettingsHelp";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,7 @@ export type Edit = (
   path: string[],
   values?: Record<string, unknown>,
   remove?: string[],
-) => Promise<void>;
+) => Promise<boolean>;
 
 type ServiceFormProps = { host: Host; serviceId: string; service: Service; edit: Edit };
 
@@ -91,8 +91,8 @@ export function NetworkSettings(props: ServiceFormProps) {
     host,
     service: { compose },
   } = props;
-  const [mode, setMode] = useFormDraft("mode", compose.network_mode ?? "");
-  const [networks, setNetworks] = useFormDraft("networks", compose.networks ?? []);
+  const [mode, setMode] = useFormDraft("network/mode", compose.network_mode ?? "");
+  const [networks, setNetworks] = useFormDraft("network/networks", compose.networks ?? []);
   return (
     <form
       onSubmit={(event) => {
@@ -128,23 +128,32 @@ export function StartupSettings(props: ServiceFormProps) {
     serviceId,
     service: { compose },
   } = props;
-  const [dependency, setDependency] = useFormDraft("dependency", "");
-  const [depends, setDepends] = useFormDraft("depends", compose.depends_on ?? {});
+  const [dependency, setDependency] = useFormDraft("startup/dependency", "");
+  const [depends, setDepends] = useFormDraft("startup/depends", compose.depends_on ?? {});
   const [healthType, setHealthType] = useFormDraft(
-    "healthType",
+    "startup/healthType",
     compose.healthcheck?.test[0] ?? "",
   );
   const [command, setCommand] = useFormDraft(
-    "command",
+    "startup/command",
     compose.healthcheck?.test.slice(1).join("\n") ?? "",
   );
-  const [interval, setInterval] = useFormDraft("interval", compose.healthcheck?.interval ?? "30s");
-  const [timeout, setTimeout] = useFormDraft("timeout", compose.healthcheck?.timeout ?? "5s");
+  const [interval, setInterval] = useFormDraft(
+    "startup/interval",
+    compose.healthcheck?.interval ?? "30s",
+  );
+  const [timeout, setTimeout] = useFormDraft(
+    "startup/timeout",
+    compose.healthcheck?.timeout ?? "5s",
+  );
   const [startPeriod, setStartPeriod] = useFormDraft(
-    "startPeriod",
+    "startup/startPeriod",
     compose.healthcheck?.start_period ?? "",
   );
-  const [retries, setRetries] = useFormDraft("retries", String(compose.healthcheck?.retries ?? 3));
+  const [retries, setRetries] = useFormDraft(
+    "startup/retries",
+    String(compose.healthcheck?.retries ?? 3),
+  );
   return (
     <form
       onSubmit={(event) => {
@@ -282,13 +291,16 @@ export function ResourceSettings(props: ServiceFormProps) {
   const {
     service: { compose },
   } = props;
-  const [memory, setMemory] = useFormDraft("memory", compose.mem_limit ?? "");
-  const [processes, setProcesses] = useFormDraft("processes", String(compose.pids_limit ?? ""));
+  const [memory, setMemory] = useFormDraft("resources/memory", compose.mem_limit ?? "");
+  const [processes, setProcesses] = useFormDraft(
+    "resources/processes",
+    String(compose.pids_limit ?? ""),
+  );
   const logOptions = compose.logging.options;
-  const [logSize, setLogSize] = useFormDraft("logSize", logOptions["max-size"]);
-  const [logFiles, setLogFiles] = useFormDraft("logFiles", logOptions["max-file"]);
-  const [caps, setCaps] = useFormDraft("caps", compose.cap_add ?? []);
-  const [readOnly, setReadOnly] = useFormDraft("readOnly", Boolean(compose.read_only));
+  const [logSize, setLogSize] = useFormDraft("resources/logSize", logOptions["max-size"]);
+  const [logFiles, setLogFiles] = useFormDraft("resources/logFiles", logOptions["max-file"]);
+  const [caps, setCaps] = useFormDraft("resources/caps", compose.cap_add ?? []);
+  const [readOnly, setReadOnly] = useFormDraft("resources/readOnly", Boolean(compose.read_only));
   const readOnlyId = useId();
   return (
     <form
@@ -390,7 +402,7 @@ export function MountForm({
   host: Host;
   edit: Edit;
 }) {
-  const [mounts, setMounts] = useFormDraft("mounts", service.mounts ?? []);
+  const [mounts, setMounts] = useFormDraft("mounts/mounts", service.mounts ?? []);
   const replace = (index: number, mount: Mount) =>
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
@@ -406,9 +418,7 @@ export function MountForm({
       }}
     >
       <FieldGroup>
-        {mounts.length === 0 && (
-          <FieldDescription>暂无挂载。</FieldDescription>
-        )}
+        {mounts.length === 0 && <FieldDescription>暂无挂载。</FieldDescription>}
         {mounts.map((mount, index) => (
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
             <EnumField
@@ -487,7 +497,7 @@ export function MountForm({
 }
 
 export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
-  const [selection, select] = useState<string | null>(null);
+  const [selection, select] = useFormDraft<string | null>("sites/selection", null);
   const sites = Object.keys(host.caddy.sites);
   return (
     <Card>
@@ -511,18 +521,31 @@ export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
         ) : (
           <p className="text-sm text-muted-foreground">暂无站点。</p>
         )}
-        {selection !== null && (
-          <SiteForm key={selection} original={selection} host={host} edit={edit} />
+        {selection !== null && (!selection || sites.includes(selection)) && (
+          <SiteForm key={selection} original={selection} host={host} edit={edit} select={select} />
         )}
       </CardContent>
     </Card>
   );
 }
 
-function SiteForm({ original, host, edit }: { original: string; host: Host; edit: Edit }) {
-  const [domain, setDomain] = useState(original);
+function SiteForm({
+  original,
+  host,
+  edit,
+  select,
+}: {
+  original: string;
+  host: Host;
+  edit: Edit;
+  select: (name: string | null) => void;
+}) {
+  const scope = useContext(DraftScope);
+  const form = "sites/form/" + original;
+  const [domain, setDomain] = useFormDraft(form + "/domain", original);
   const [error, setError] = useState("");
-  const [site, setSite] = useState<Site>(
+  const [site, setSite] = useFormDraft<Site>(
+    form + "/site",
     host.caddy.sites[original] ?? { kind: "proxy", upstream: { service: "", port: 80 } },
   );
   const upstreams = Object.keys(host.services).filter((name) =>
@@ -544,7 +567,12 @@ function SiteForm({ original, host, edit }: { original: string; host: Host; edit
           ["caddy", "sites"],
           { [name]: site },
           original && original !== name ? [original] : undefined,
-        );
+        ).then((saved) => {
+          if (saved) {
+            clearFormDrafts(scope + "/" + form);
+            select(name);
+          }
+        });
       }}
     >
       <FieldGroup>
@@ -648,7 +676,14 @@ function SiteForm({ original, host, edit }: { original: string; host: Host; edit
               type="button"
               variant="ghost"
               onClick={() =>
-                void edit("remove site " + original, ["caddy", "sites"], undefined, [original])
+                void edit("remove site " + original, ["caddy", "sites"], undefined, [
+                  original,
+                ]).then((saved) => {
+                  if (saved) {
+                    clearFormDrafts(scope + "/" + form);
+                    select(null);
+                  }
+                })
               }
             >
               暂存移除站点
