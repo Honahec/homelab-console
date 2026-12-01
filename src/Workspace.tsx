@@ -54,7 +54,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { DraftScope, clearFormDrafts, useFormDraft } from "./lib/form-draft";
+import { DraftScope, clearFormDrafts, useFormDraft, useHasFormDraft } from "./lib/form-draft";
 import { navigate, useLocationParams } from "./lib/navigation";
 import { api, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
@@ -283,7 +283,7 @@ function HostEditor({
     },
   });
 
-  async function stage(updated: string) {
+  async function stage(updated: string, restoring = false) {
     if (stale) throw new Error("主机配置已更新。请先核对旧草稿。");
     if (updated === effective) throw new Error("配置没有变更。");
     const inspected = await cue<Record<string, Host>>({
@@ -303,7 +303,7 @@ function HostEditor({
     } else {
       sessionStorage.setItem(key, JSON.stringify(change));
       setDraft(change);
-      setNotice("已暂存到 " + hostId + " 的草稿。");
+      setNotice(restoring ? "当前页签已恢复。" : "已暂存到 " + hostId + " 的草稿。");
     }
     if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
     submit.reset();
@@ -342,6 +342,25 @@ function HostEditor({
       return false;
     }
   };
+
+  async function restoreSource(updated: string) {
+    if (staging.current) return false;
+    staging.current = true;
+    setIsStaging(true);
+    try {
+      if (sourceEdit && sourceEdit.text !== effective)
+        throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
+      await stage(updated, true);
+      setError(undefined);
+      return true;
+    } catch (caught) {
+      setError(caught);
+      return false;
+    } finally {
+      staging.current = false;
+      setIsStaging(false);
+    }
+  }
 
   async function previewSource(event: FormEvent) {
     event.preventDefault();
@@ -484,6 +503,11 @@ function HostEditor({
                   <ServiceEditor
                     key={serviceId}
                     original={committedHost.services[serviceId]}
+                    baseSource={original}
+                    draftSource={effective}
+                    hostId={hostId}
+                    busy={isStaging || Boolean(stale)}
+                    restoreSource={restoreSource}
                     environment={
                       committedHost.services[serviceId] ? (
                         <ServiceEnvironment
@@ -665,7 +689,27 @@ function readImage(values: FormData): Service["image"] {
   };
 }
 
+const sectionFields: Record<SettingsSection, string[][]> = {
+  image: [["image"]],
+  network: [["ports"], ["compose", "networks"], ["compose", "network_mode"]],
+  environment: [["env"], ["compose", "environment"], ["compose", "env_file"]],
+  startup: [
+    ["compose", "depends_on"],
+    ["compose", "healthcheck"],
+  ],
+  resources: ["mem_limit", "pids_limit", "logging", "read_only", "cap_add"].map((key) => [
+    "compose",
+    key,
+  ]),
+  mounts: [["mounts"]],
+};
+
 function ServiceEditor({
+  baseSource,
+  draftSource,
+  hostId,
+  busy,
+  restoreSource,
   original,
   serviceId,
   host,
@@ -673,6 +717,11 @@ function ServiceEditor({
   clearError,
   edit,
 }: {
+  baseSource: string;
+  draftSource: string;
+  hostId: string;
+  busy: boolean;
+  restoreSource: (updated: string) => Promise<boolean>;
   original?: Service;
   environment: ReactNode;
   clearError: () => void;
@@ -695,6 +744,46 @@ function ServiceEditor({
   };
   const [visitedEnvironment, setVisitedEnvironment] = useState(section === "environment");
   const scope = useContext(DraftScope);
+  const hasInput = useHasFormDraft(section);
+  const compareFile = Boolean(original) && baseSource !== draftSource;
+  const restored = useQuery({
+    queryKey: ["restore-service-section", scope, section, baseSource, draftSource],
+    enabled: compareFile,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () =>
+      cue<string>({
+        action: "restore",
+        original: baseSource,
+        source: draftSource,
+        paths: sectionFields[section].map((path) => [
+          "hosts",
+          hostId,
+          "services",
+          serviceId,
+          ...path,
+        ]),
+      }),
+  });
+  const hasStaged = compareFile && restored.data !== undefined && restored.data !== draftSource;
+  async function restoreSection() {
+    if (hasStaged && restored.data !== undefined && !(await restoreSource(restored.data))) return;
+    clearFormDrafts(scope + "/" + section);
+    if (section === "image") setImageErrors({});
+    if (section === "network") setPortError("");
+    clearError();
+  }
+  const revert = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={restoreSection}
+      disabled={busy || (compareFile && !restored.isSuccess) || (!hasStaged && !hasInput)}
+      title={section === "environment" ? "恢复配置文件中的变量声明" : undefined}
+    >
+      {!original ? "还原输入" : section === "environment" ? "恢复变量声明" : "恢复配置"}
+    </Button>
+  );
   function scopedEdit(form: string): Edit {
     return async (...args) => {
       const saved = await edit(...args);
@@ -702,7 +791,7 @@ function ServiceEditor({
       return saved;
     };
   }
-  const formProps = { serviceId, service, host, original };
+  const formProps = { serviceId, service, host, original, revert };
   const [image, setImage] = useFormDraft("image/address", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useFormDraft("network/ports", service.ports);
@@ -798,6 +887,7 @@ function ServiceEditor({
         </CardAction>
       </CardHeader>
       <CardContent className="@container flex min-w-0 flex-col gap-4">
+        <Issue error={compareFile && restored.error} />
         <Tabs
           className="gap-3"
           value={section}
@@ -862,11 +952,12 @@ function ServiceEditor({
                     <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
                   )}
                 </Field>
-                <div>
+                <div className="flex flex-wrap gap-2">
                   <Button type="submit">
                     <FileCode2 data-icon="inline-start" />
                     暂存变更
                   </Button>
+                  {revert}
                 </div>
               </FieldGroup>
             </form>
@@ -1009,6 +1100,7 @@ function ServiceEditor({
                     <Button type="submit" disabled={!networkDirty}>
                       暂存变更
                     </Button>
+                    {revert}
                     <EditMark
                       state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
                     />
@@ -1020,6 +1112,7 @@ function ServiceEditor({
           )}
           <TabsContent keepMounted value="environment">
             {(visitedEnvironment || section === "environment") && environment}
+            <div className="mt-3">{revert}</div>
           </TabsContent>
           <TabsContent keepMounted value="startup">
             <StartupSettings {...formProps} edit={scopedEdit("startup")} />

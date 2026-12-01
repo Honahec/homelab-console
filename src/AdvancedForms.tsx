@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { EditMark, editState } from "./EditMark";
 import { clearFormDrafts, DraftScope, useFormDraft } from "./lib/form-draft";
 import { FieldHelp } from "./ServiceSettingsHelp";
@@ -41,6 +42,7 @@ export type Edit = (
 ) => Promise<boolean>;
 
 type ServiceFormProps = {
+  revert: ReactNode;
   original?: Service;
   host: Host;
   serviceId: string;
@@ -290,8 +292,9 @@ export function StartupSettings(props: ServiceFormProps) {
             </>
           )}
         </FieldSet>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button type="submit">暂存启动配置变更</Button>
+          {props.revert}
         </div>
       </FieldGroup>
     </form>
@@ -424,8 +427,9 @@ export function ResourceSettings(props: ServiceFormProps) {
             )}
           />
         </Field>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button type="submit">暂存资源与权限变更</Button>
+          {props.revert}
         </div>
       </FieldGroup>
     </form>
@@ -433,12 +437,14 @@ export function ResourceSettings(props: ServiceFormProps) {
 }
 
 export function MountForm({
+  revert,
   original,
   service,
   serviceId,
   host,
   edit,
 }: {
+  revert: ReactNode;
   original?: Service;
   service: Service;
   serviceId: string;
@@ -533,6 +539,7 @@ export function MountForm({
             添加挂载
           </Button>
           <Button type="submit">暂存挂载变更</Button>
+          {revert}
           <EditMark state={editState(original?.mounts ?? [], service.mounts ?? [], mounts)} />
         </div>
       </FieldGroup>

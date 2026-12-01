@@ -75,6 +75,7 @@ type EditorRequest =
   | { action: "new-key" }
   | { action: "inspect"; files: Record<string, string> }
   | { action: "format"; source: string }
+  | { action: "restore"; source: string; original: string; paths: string[][] }
   | {
       action: "edit";
       source: string;
