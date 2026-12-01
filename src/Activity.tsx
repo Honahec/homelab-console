@@ -464,6 +464,13 @@ function DeploymentDetail({
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  const rows = (run.data?.results ?? []).map((result) => ({
+    result,
+    canRetry: run.data?.status === "completed" && result.state !== "verified" &&
+      result.state !== "superseded" && revision === result.revision,
+    legacyCount: entries.isSuccess && !entries.isFetching ? entries.data[result.host] ?? 0 : 0,
+  }));
+  const showActions = rows.some(({ canRetry, legacyCount }) => canRetry || legacyCount > 0);
   const log = useQuery({
     queryKey: ["deployments", id, job],
     queryFn: () => api<{ log: string }>("deployments/" + id + "/log/" + job),
@@ -506,7 +513,7 @@ function DeploymentDetail({
           <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>重新检查</Button>
         </div>
       )}
-      {Boolean(run.data?.results.length) && (
+      {rows.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
@@ -514,11 +521,11 @@ function DeploymentDetail({
               <TableHead>本次版本</TableHead>
               <TableHead>结果</TableHead>
               <TableHead>最近验证</TableHead>
-              <TableHead>操作</TableHead>
+              {showActions && <TableHead>操作</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {run.data?.results.map((result) => (
+            {rows.map(({ result, canRetry, legacyCount }) => (
               <TableRow key={result.host}>
                 <TableCell>{result.host}</TableCell>
                 <TableCell className="font-mono">{result.revision.slice(0, 7)}</TableCell>
@@ -538,10 +545,9 @@ function DeploymentDetail({
                     : result.previousRevision
                   )?.slice(0, 7) ?? "—"}
                 </TableCell>
-                <TableCell>
-                  {run.data.status === "completed" &&
-                    result.state !== "verified" && result.state !== "superseded" &&
-                    revision === result.revision && (
+                {showActions && (
+                  <TableCell>
+                    {canRetry && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -551,16 +557,16 @@ function DeploymentDetail({
                         重试部署
                       </Button>
                     )}
-                  {cleanupHosts.includes(result.host) && (
-                    <LegacyCleanupDialog
-                      host={result.host}
-                      run={id}
-                      checking={entries.isFetching}
-                      count={entries.isError ? undefined : entries.data?.[result.host]}
-                      onCleaned={() => void entries.refetch()}
-                    />
-                  )}
-                </TableCell>
+                    {legacyCount > 0 && (
+                      <LegacyCleanupDialog
+                        host={result.host}
+                        run={id}
+                        count={legacyCount}
+                        onCleaned={() => void entries.refetch()}
+                      />
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
@@ -592,11 +598,10 @@ function DeploymentDetail({
   );
 }
 
-function LegacyCleanupDialog({ host, run, checking, count, onCleaned }: {
+function LegacyCleanupDialog({ host, run, count, onCleaned }: {
   host: string;
   run: number;
-  checking: boolean;
-  count?: number;
+  count: number;
   onCleaned: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -607,10 +612,6 @@ function LegacyCleanupDialog({ host, run, checking, count, onCleaned }: {
       onCleaned();
     },
   });
-  if (!open && checking) return <Spinner aria-label="正在检查旧条目" />;
-  if (count === undefined || count === 0) {
-    return <span className="text-muted-foreground">{count === 0 ? "无旧条目" : "状态未知"}</span>;
-  }
   return (
     <AlertDialog
       open={open}
