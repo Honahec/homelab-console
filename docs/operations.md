@@ -24,7 +24,9 @@ The console detects the source repository and Workers Builds branch at build
 time. If detection is unavailable, set the Worker variables `CONSOLE_REPOSITORY`
 (`owner/repository`) and `CONSOLE_BRANCH` to the GitHub repository and branch
 connected under **Settings → Builds**. Keep this configuration in Wrangler
-when managing Worker variables from source.
+when managing Worker variables from source. If the detected Worker name differs from
+the name in its GitHub check, set the Worker variable `CONSOLE_WORKER_NAME` to the
+name following `Workers Builds: ` in that check.
 
 Confirming updates the connected branch. A fork following `latest` advances
 to the tagged commit. For standalone copies, the console applies the release's

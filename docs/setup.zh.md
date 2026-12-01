@@ -6,11 +6,11 @@
 
 创建 GitHub App，启用用户访问令牌过期机制，回调地址填写 `https://<控制台域名>/api/auth/callback`。记下 App 的 Client ID，并生成一个 Client Secret，稍后在 Cloudflare 安装时使用。[GitHub Apps 设置](https://github.com/settings/apps)
 
-在 **Permissions & events → Repository permissions** 中，按需要使用的功能将下列权限设为 **Read and write**。这些权限适用于该 App 安装时选中的仓库。
+在 **Permissions & events → Repository permissions** 中，按所用功能授予下表中的权限，写操作需要 **Read and write**。这些权限适用于该 App 安装时选中的仓库。
 
 | 功能 | 仓库权限 |
 | --- | --- |
-| 确认控制台升级 | 控制台源码仓库需要 **Contents**。如果推进部署分支会改变工作流文件，还需要 **Workflows**。 |
+| 确认控制台升级 | 控制台源码仓库需要 **Contents** 写权限。查看 Cloudflare 构建进度还需要 **Checks** 读权限。如果推进部署分支会改变工作流文件，还需要 **Workflows**。 |
 | 编辑私库配置、创建迁移 PR | **Contents** 和 **Pull requests**。更新 `.github/workflows/` 中的文件还需要 **Workflows**。 |
 | 执行部署、管理主机 | **Actions** 用于触发工作流、查看运行记录和日志。**Environments** 用于管理私库 `production` 环境中的主机变量和密钥。 |
 | 通过控制台创建新私库 | 另加 **Administration**。初始化会创建 `production` 环境，并在需要时将默认分支改名为 `main`。 |
@@ -25,6 +25,6 @@
 
 ## 更新已安装的控制台
 
-点击控制台中的版本号，阅读发布说明并确认更新。等 Cloudflare 部署完成后刷新，确认新版能打开原项目。如果发布涉及私库部署文件，可以在更新时一并创建 PR。也可以先升级控制台，再打开项目，根据提示点击「创建迁移 PR」或「查看迁移 PR」。审阅变更并等检查通过后再合并。
+点击控制台中的版本号，阅读发布说明并确认更新。弹窗会跟踪此次提交的 Cloudflare 构建进度，刷新页面后仍可查看。新版 Worker 开始响应后，点击「刷新并使用新版」。如果发布涉及私库部署文件，可以在更新时一并创建 PR。也可以先升级控制台，再打开项目，根据提示点击「创建迁移 PR」或「查看迁移 PR」。审阅变更并等检查通过后再合并。
 
 从 fork 部署、排查权限错误或迁移旧版安装，请参阅[运维指南](operations.zh.md)。

@@ -16,7 +16,7 @@
 
 如果从自己的 GitHub fork 部署，创建 fork 时取消勾选 **Copy the main branch only**。在 Cloudflare 的 **Workers & Pages** 中连接已有仓库，将生产分支设为 `latest`，构建命令设为 `pnpm run build`，部署命令设为 `pnpm run deploy`，并配置相同的三个 Worker 密钥。如果 fork 中只有 `main`，可以从上游稳定版标签创建 `latest` 分支。
 
-控制台会在构建时识别源码仓库和 Workers Builds 使用的分支。如果无法识别，请将 Worker 变量 `CONSOLE_REPOSITORY`（格式为 `owner/repository`）和 `CONSOLE_BRANCH` 分别设为 Cloudflare **Settings → Builds** 中连接的 GitHub 仓库和分支。如果通过源码管理 Worker 变量，请将这两项写入 Wrangler 配置。
+控制台会在构建时识别源码仓库和 Workers Builds 使用的分支。如果无法识别，请将 Worker 变量 `CONSOLE_REPOSITORY`（格式为 `owner/repository`）和 `CONSOLE_BRANCH` 分别设为 Cloudflare **Settings → Builds** 中连接的 GitHub 仓库和分支。如果通过源码管理 Worker 变量，请将这两项写入 Wrangler 配置。如果识别到的 Worker 名称与 GitHub 检查记录不一致，请将 Worker 变量 `CONSOLE_WORKER_NAME` 设为检查名称中 `Workers Builds: ` 后的名称。
 
 确认更新后，控制台会更新连接到 Cloudflare 的分支。跟随 `latest` 的 fork 会快进到发布标签指向的提交。对于独立副本，控制台会将版本之间的文件变更作为一次提交应用到部署分支，并保留该仓库自己的工作流。如果上游变更与你的修改冲突，或分支保护规则限制了推送，请在 GitHub 中处理。随后可以在 Cloudflare 查看构建进度，完成后刷新控制台，核对运行版本。如果构建失败，可以在 Workers Builds 中查看原因并重试。
 

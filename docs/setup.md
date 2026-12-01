@@ -6,11 +6,11 @@
 
 Register a GitHub App with expiring user access tokens. Set its callback to `https://<console-host>/api/auth/callback`. Keep the App’s client ID and generate a client secret for the Cloudflare installer. [GitHub Apps settings](https://github.com/settings/apps)
 
-Under **Permissions & events → Repository permissions**, choose **Read and write** for the features you use. GitHub applies these settings to the repositories selected for the installation.
+Under **Permissions & events → Repository permissions**, grant the permissions needed for the features you use. Use **Read and write** for write operations. GitHub applies these settings to the repositories selected for the installation.
 
 | Feature | Repository permissions |
 | --- | --- |
-| Update the console from its dashboard | **Contents** on the console source. **Workflows** also applies when advancing a branch changes workflow files. |
+| Update the console from its dashboard | **Contents** on the console source. Grant **Checks** read access to see Cloudflare build progress. **Workflows** also applies when advancing a branch changes workflow files. |
 | Edit private configuration and open migration PRs | **Contents** and **Pull requests**. Include **Workflows** when updating files in `.github/workflows/`. |
 | Run deployments and manage hosts | **Actions** to dispatch workflows and read runs and logs. **Environments** to manage host variables and secrets in the private project’s `production` environment. |
 | Create a new private project from the console | Add **Administration**. Initialization creates the `production` environment and renames the default branch to `main` when necessary. |
@@ -25,6 +25,6 @@ Open **Install App** and choose **Only select repositories**. Grant the App acce
 
 ## Update an installed console
 
-Open the version in the dashboard, review the release notes and confirm the update. Wait for Cloudflare to deploy, refresh and verify that the new version can open your project. When a release changes private deployment files, you can also create a PR in your bound repository. If you upgrade the console first, open the project and choose **创建迁移 PR** or **查看迁移 PR** when prompted. Review and merge the PR after its checks pass.
+Open the version in the dashboard, review the release notes and confirm the update. The dialog tracks the submitted commit through Cloudflare Workers Builds, including after a page refresh. Once the running Worker reports the new version, choose **刷新并使用新版** to load it. When a release changes private deployment files, you can also create a PR in your bound repository. If you upgrade the console first, open the project and choose **创建迁移 PR** or **查看迁移 PR** when prompted. Review and merge the PR after its checks pass.
 
 For fork deployments, permission errors or migration from an older installation, see the [operations guide](operations.md).

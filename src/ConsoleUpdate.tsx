@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@/lib/api";
 import { Issue } from "./Controls";
+import type { ConsoleDeployment } from "../shared/console-deployment";
 import { version } from "../package.json";
 
 type Status = {
@@ -20,17 +21,52 @@ type Status = {
   breaking: boolean;
   deploymentFiles: boolean;
   managed: boolean;
+  deployment: ConsoleDeployment | null;
+  deploymentError?: string;
   releases: { tag: string; notes: string }[];
 };
 const project = "https://github.com/Honahec/homelab-console";
 
+function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
+  const message = {
+    waiting: "等待 Cloudflare 报告构建状态。",
+    queued: "Cloudflare 构建已排队。",
+    building: "Cloudflare 正在构建并部署控制台。",
+    built: "Cloudflare 构建已通过，正在等待新版控制台响应。",
+    failed: "Cloudflare 构建失败。请查看日志并在 Cloudflare 重试。",
+    cancelled: "Cloudflare 构建未完成。请在 Cloudflare 检查或重试。",
+    noAccess: "无法读取构建状态。请检查 GitHub App 的 Checks 读取权限。",
+    unavailable: "暂时无法读取 Cloudflare 构建状态，稍后会自动检查。",
+  }[deployment.state];
+  return (
+    <div className="grid gap-2 rounded-lg border p-3 text-sm">
+      <p className="font-medium">{deployment.tag} 部署进度</p>
+      <p role="status">{message}</p>
+      <div className="flex flex-wrap gap-4">
+        <a className="underline" href={deployment.commit} target="_blank" rel="noreferrer">
+          查看更新提交
+        </a>
+        {deployment.details && (
+          <a className="underline" href={deployment.details} target="_blank" rel="noreferrer">
+            查看 Cloudflare 构建
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ConsoleUpdate({ projectName }: { projectName: string }) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
   const [includeStarter, setIncludeStarter] = useState(true);
   const [acknowledged, setAcknowledged] = useState("");
   const status = useQuery({
     queryKey: ["console-update"],
     queryFn: () => api<Status>("console/update"),
     staleTime: 60_000,
+    refetchInterval: (query) =>
+      open && (query.state.data?.deployment || query.state.data?.deploymentError) ? 10_000 : false,
   });
   const starter = useMutation({
     mutationFn: (tag: string) =>
@@ -41,28 +77,56 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
   });
   const update = useMutation({
     mutationFn: async (tag: string) => {
-      if (status.data?.deploymentFiles && includeStarter)
-        await starter.mutateAsync(tag);
+      const { data } = await status.refetch({ throwOnError: true });
+      if (data?.deploymentError || data?.deployment || data?.current !== "v" + version) return;
+      if (data.latest !== tag) throw new Error("目标版本已变化，请重新查看发布说明。");
+      if (data.deploymentFiles && includeStarter) await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
         acknowledgeBreaking: acknowledged === tag,
       });
     },
+    onSuccess: (result, tag) => {
+      if (!result) return;
+      client.setQueryData<Status>(
+        ["console-update"],
+        (current) =>
+          current && {
+            ...current,
+            deployment: { tag, commit: result.commit, state: "waiting", details: null },
+          },
+      );
+      void status.refetch();
+    },
+    onError: () => {
+      void status.refetch();
+    },
   });
   const info = status.data;
   const available = Boolean(info?.releases.length);
+  const reload = info && info.current !== "v" + version;
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) void status.refetch();
+      }}
+    >
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>
         {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v{version}
-        <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
+        {info?.deployment || reload ? (
+          <span>{reload ? "刷新使用新版" : "部署进度"}</span>
+        ) : (
+          <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>控制台更新</DialogTitle>
         </DialogHeader>
         {status.isPending && <p role="status">正在检查更新…</p>}
-        <Issue error={status.error || update.error || starter.error} />
+        <Issue error={status.error || info?.deploymentError || update.error || starter.error} />
         {info?.deploymentFiles && starter.data && (
           <p role="status">
             {starter.data.pull ? (
@@ -74,7 +138,14 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
             )}
           </p>
         )}
-        {info && !available && <p>当前没有可安装的更新。</p>}
+        {reload && (
+          <div className="grid justify-items-start gap-2">
+            <p role="status">{info.current} 已上线。</p>
+            <Button onClick={() => window.location.reload()}>刷新并使用新版</Button>
+          </div>
+        )}
+        {!reload && info?.deployment && <DeploymentProgress deployment={info.deployment} />}
+        {!reload && info && !available && <p>当前没有可安装的更新。</p>}
         {info?.releases.map(({ tag, notes }) => (
           <section key={tag} className="grid gap-2">
             <a
@@ -100,9 +171,13 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
             </ul>
           </section>
         ))}
-        {available && info && (
+        {!reload && available && info && !info.deployment && (
           <>
-            {info.deploymentFiles && <p><strong>本次更新包含私库部署文件的变更。</strong></p>}
+            {info.deploymentFiles && (
+              <p>
+                <strong>本次更新包含私库部署文件的变更。</strong>
+              </p>
+            )}
             {info.breaking && (
               <Alert>
                 <AlertDescription>
@@ -110,14 +185,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                 </AlertDescription>
               </Alert>
             )}
-            {update.isSuccess ? (
-              <p role="status">
-                <a href={update.data.commit} className="underline">
-                  部署分支已更新
-                </a>
-                。请在 Cloudflare 查看构建结果，完成后刷新控制台。
-              </p>
-            ) : info.managed ? (
+            {info.managed ? (
               <>
                 {info.deploymentFiles && (
                   <div className="grid gap-1">
@@ -150,7 +218,13 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                   </label>
                 )}
                 <Button
-                  disabled={update.isPending || (info.breaking && acknowledged !== info.latest)}
+                  disabled={
+                    status.isFetching ||
+                    status.isError ||
+                    !!info.deploymentError ||
+                    update.isPending ||
+                    (info.breaking && acknowledged !== info.latest)
+                  }
                   onClick={() => update.mutate(info.latest)}
                 >
                   {starter.isPending
