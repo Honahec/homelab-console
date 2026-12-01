@@ -570,9 +570,7 @@ function HostEditor({
           >
             <DialogHeader className="pr-8">
               <DialogTitle>{hostId} 的主机草稿</DialogTitle>
-              <DialogDescription className="wrap-anywhere font-mono">
-                合并此变更请求后，Actions 会部署本次暂存的配置。
-              </DialogDescription>
+              <DialogDescription>合并后会自动部署。</DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
@@ -703,6 +701,7 @@ function ServiceEditor({
       </CardHeader>
       <CardContent className="@container flex min-w-0 flex-col gap-4">
         <Tabs
+          className="gap-3"
           value={section}
           onValueChange={(value) => {
             setSection(value);
@@ -711,7 +710,7 @@ function ServiceEditor({
         >
           <TabsList
             aria-label="服务配置"
-            className="grid w-full grid-cols-3 [@media(pointer:coarse)]:[&>button]:min-h-11 group-data-horizontal/tabs:h-auto @lg:inline-flex @lg:w-fit"
+            className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto [&>button]:h-8 @md:inline-flex @md:w-fit @md:[&>button]:h-7"
           >
             <TabsTrigger value="image">镜像</TabsTrigger>
             <TabsTrigger value="network">网络和端口</TabsTrigger>
@@ -721,7 +720,7 @@ function ServiceEditor({
             <TabsTrigger value="mounts">存储挂载</TabsTrigger>
           </TabsList>
           <TabsContent value="image">
-            <form className="pt-4" onSubmit={reviewImage}>
+            <form onSubmit={reviewImage}>
               <FieldGroup>
                 <Field data-invalid={Boolean(imageErrors.source)}>
                   <FieldLabel htmlFor="image-source">镜像来源</FieldLabel>
@@ -765,7 +764,7 @@ function ServiceEditor({
             </form>
           </TabsContent>
           {service && (
-            <TabsContent keepMounted value="network" className="pt-4">
+            <TabsContent keepMounted value="network">
               <NetworkSettings {...formProps} />
               <FieldSeparator className="my-5" />
               {Object.entries(host.caddy.sites)
@@ -881,16 +880,16 @@ function ServiceEditor({
               </form>
             </TabsContent>
           )}
-          <TabsContent keepMounted value="environment" className="pt-4">
+          <TabsContent keepMounted value="environment">
             {(visitedEnvironment || section === "environment") && environment}
           </TabsContent>
-          <TabsContent keepMounted value="startup" className="pt-4">
+          <TabsContent keepMounted value="startup">
             <StartupSettings {...formProps} />
           </TabsContent>
-          <TabsContent keepMounted value="resources" className="pt-4">
+          <TabsContent keepMounted value="resources">
             <ResourceSettings {...formProps} />
           </TabsContent>
-          <TabsContent keepMounted value="mounts" className="pt-4">
+          <TabsContent keepMounted value="mounts">
             <MountForm {...formProps} />
           </TabsContent>
         </Tabs>
@@ -941,7 +940,6 @@ function NewService({
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>添加服务</DialogTitle>
-          <DialogDescription>配置镜像和网络，然后暂存到主机草稿。</DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"

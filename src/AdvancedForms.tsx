@@ -407,9 +407,7 @@ export function MountForm({
     >
       <FieldGroup>
         {mounts.length === 0 && (
-          <FieldDescription>
-            尚未配置挂载。添加主机目录或命名卷，让容器在重建后继续使用同一份数据。
-          </FieldDescription>
+          <FieldDescription>暂无挂载。</FieldDescription>
         )}
         {mounts.map((mount, index) => (
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
