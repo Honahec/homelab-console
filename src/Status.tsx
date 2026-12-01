@@ -37,7 +37,7 @@ const status: Record<string, { label: string; variant: ComponentProps<typeof Bad
 export function Status({ value, prefix = "" }: { value: string; prefix?: string }) {
   const presentation = status[value];
   return (
-    <Badge variant={presentation?.variant ?? "secondary"}>
+    <Badge className="h-auto text-sm/5" variant={presentation?.variant ?? "secondary"}>
       {prefix}
       {presentation?.label ?? value}
     </Badge>

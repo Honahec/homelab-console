@@ -76,7 +76,7 @@ function ImageReview({ body }: { body: string }) {
             {inspection >= 0 && (
               <details className="rounded-md border px-3 py-2">
                 <summary className="cursor-pointer font-medium">镜像校验详情</summary>
-                <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-xs text-muted-foreground">
+                <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-sm text-muted-foreground">
                   {lines.slice(inspection + 1).join("\n")}
                 </p>
               </details>
@@ -131,7 +131,7 @@ export function Changes({
       {detail.data ? (
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle>{detail.data.title}</CardTitle>
+            <CardTitle className="wrap-anywhere">{detail.data.title}</CardTitle>
             <CardDescription className="font-mono">{detail.data.head.slice(0, 7)}</CardDescription>
           </CardHeader>
           <CardContent className="flex min-w-0 flex-col gap-3">
@@ -224,11 +224,11 @@ export function Changes({
                           <span className="font-medium">{review.reviewer}</span>
                           <Status value={imageReview ? "image_review" : review.state} />
                           {review.revision && (
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="font-mono text-sm text-muted-foreground">
                               {review.revision.slice(0, 7)}
                             </span>
                           )}
-                          <time dateTime={review.submittedAt} className="text-xs text-muted-foreground">
+                          <time dateTime={review.submittedAt} className="text-sm text-muted-foreground">
                             {new Date(review.submittedAt).toLocaleString("zh-CN")}
                           </time>
                         </div>
@@ -247,8 +247,8 @@ export function Changes({
             </section>
             {detail.data.files.map((file) => (
               <div key={file.filename} className="flex min-w-0 flex-col gap-1">
-                <h2 className="font-mono text-xs">{file.filename}</h2>
-                <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs">
+                <h2 className="wrap-anywhere font-mono text-sm">{file.filename}</h2>
+                <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-sm/6">
                   {file.patch}
                 </pre>
               </div>
@@ -276,8 +276,8 @@ export function Changes({
                 <TableBody>
                   {list.data.changes.map((pull) => (
                     <TableRow key={pull.number}>
-                      <TableCell>
-                        <Button variant="ghost" size="sm" onClick={() => onSelect(pull.number)}>
+                      <TableCell className="whitespace-normal">
+                        <Button variant="ghost" className="h-auto max-w-full justify-start py-1.5 text-left text-base/6 wrap-anywhere whitespace-normal" onClick={() => onSelect(pull.number)}>
                           #{pull.number} {pull.title}
                         </Button>
                       </TableCell>
@@ -322,7 +322,7 @@ export function Deployments({
           <CardHeader>
             <CardTitle>GitHub Actions</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="@container">
             {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>重试读取部署记录</Button> : runs.isPending ? (
               <Spinner aria-label="正在读取部署记录" />
             ) : !runs.data?.runs.length ? <p>暂无部署记录。</p> : (
@@ -330,9 +330,9 @@ export function Deployments({
                 <TableHeader>
                   <TableRow>
                     <TableHead>部署内容</TableHead>
-                    <TableHead>版本</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">版本</TableHead>
                     <TableHead>状态</TableHead>
-                    <TableHead>开始时间</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">开始时间</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -348,30 +348,34 @@ export function Deployments({
                         }
                       }}
                     >
-                      <TableCell>
+                      <TableCell className="w-full whitespace-normal">
                         <DialogTrigger
                           render={
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-auto max-w-sm flex-col items-start gap-1 py-2 text-left whitespace-normal"
+                              className="h-auto max-w-full flex-col items-start gap-1 px-0 py-1 text-left text-base/6 whitespace-normal"
                             />
                           }
                           onClick={() => select(run.id)}
                         >
                           <span className="wrap-anywhere">{run.source.title}</span>
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-sm font-normal text-muted-foreground">
                             {run.source.pull && <span>PR #{run.source.pull} · </span>}
                             {run.source.manual && <span>手动发布 · </span>}
                             #{run.id}
                           </span>
                         </DialogTrigger>
+                        <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
+                          <span className="font-mono">{run.revision.slice(0, 7)}</span>
+                          <time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString("zh-CN")}</time>
+                        </div>
                       </TableCell>
-                      <TableCell className="font-mono">{run.revision.slice(0, 7)}</TableCell>
+                      <TableCell className="hidden font-mono @2xl:table-cell">{run.revision.slice(0, 7)}</TableCell>
                       <TableCell>
                         <Status value={run.conclusion ?? run.status} />
                       </TableCell>
-                      <TableCell>{new Date(run.createdAt).toLocaleString("zh-CN")}</TableCell>
+                      <TableCell className="hidden @2xl:table-cell"><time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString("zh-CN")}</time></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -468,8 +472,8 @@ function DeploymentDetail({
       {run.data?.superseded && <p role="status">部署配置已有更新，本次未操作服务器。</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
-          <p className="wrap-anywhere font-medium">{source.title}</p>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <p className="wrap-anywhere text-base/6 font-medium">{source.title}</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {consolePull ? (
               <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>
                 查看变更 #{consolePull}
@@ -499,7 +503,7 @@ function DeploymentDetail({
                 <TableCell>
                   <Status value={result.state} />
                   {result.environmentFiles.length > 0 && (
-                    <ul className="mt-2 space-y-1 font-mono text-xs text-muted-foreground">
+                    <ul className="mt-2 space-y-1 font-mono text-sm text-muted-foreground">
                       {result.environmentFiles.map((file) => (
                         <li key={file}>{file}</li>
                       ))}
@@ -540,6 +544,7 @@ function DeploymentDetail({
             key={entry.id}
             variant="outline"
             size="sm"
+            className="h-auto max-w-full py-1 text-left wrap-anywhere whitespace-normal"
             disabled={entry.status !== "completed"}
             onClick={() => selectJob(entry.id)}
           >
@@ -549,7 +554,7 @@ function DeploymentDetail({
       </div>
       {job !== undefined &&
         (log.data ? (
-          <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs">
+          <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-sm/6">
             {log.data.log}
           </pre>
         ) : (
