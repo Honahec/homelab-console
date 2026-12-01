@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.1.0
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Add services in a dialog, select one or both of the `edge` and `backend` networks, and preview the CUE changes before opening a pull request.
+- Container settings show each declared environment variable and its source. When editing a shared host variable, you can see which services reference it. New values are visible while typing, cleared on submission and encrypted in the browser for the host. After the write succeeds, redeploy from the same screen to apply the values.
+- The console update dialog tracks Cloudflare Workers Builds for the submitted commit. Refreshing the page restores progress and prevents duplicate submissions. Once the new Worker responds, the dialog offers to reload. To see build status, grant the GitHub App **Checks** read access on the console source repository.
+- The Chinese interface and guides now use **Homelab 控制台**. Sign in to access updates. The setup guide covers installation and routine updates, and the operations guide covers permissions, alternative deployments and migrations. Projects already using the v2.0.0 Starter can upgrade the console directly.
+
+### 中文
+
+- 添加服务时可在弹窗中单选 `edge`、`backend` 或同时选择两个网络，预览 CUE 差异后再创建配置 PR。
+- 容器设置会列出已声明的环境变量及其来源，修改共享主机变量时可查看引用它的服务。新值在输入时可见，提交后输入框清空，浏览器用主机公钥加密发送。写入成功后，可在同一页面重新部署主机以应用新值。
+- 控制台更新弹窗会跟踪此次提交的 Cloudflare Workers Builds 进度。刷新页面后可继续查看进度，避免重复提交。新版 Worker 开始响应后，弹窗会提示刷新。要查看构建状态，请为 GitHub App 授予控制台源码仓库的 **Checks** 读权限。
+- 中文界面和指南统一使用 **Homelab 控制台**，登录后可查看更新。安装指南涵盖初次安装和日常更新，运维指南涵盖权限排查、其他部署方式和迁移。已使用 v2.0.0 Starter 的项目可直接升级控制台。
+
 ## v2.0.0
 
 <!-- private-deployment-files: true -->
