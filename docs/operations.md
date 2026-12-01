@@ -92,8 +92,8 @@ The private deploy workflow selects active hosts and records their verification
 results. Keep application values under `/srv/homelab/env/` on the server.
 
 In **Container settings → Environment variables**, each declared container
-variable shows its source. For a service env file or a declared host variable,
-select **Set new value** beside the source key. The browser encrypts the value
+variable shows its source. Select **Set new value** beside the container variable. If it references several
+host variables, choose the one to update in the dialog. The browser encrypts the value
 for the host. The write task updates the key or appends it if missing. A host
 key can supply several services. Inline Compose constants are maintained in
 the private configuration PR.

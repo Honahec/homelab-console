@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import type { Host } from "@/lib/cue";
 import { useEnvironmentWrite, useHostOperations } from "@/lib/environment";
@@ -31,7 +32,9 @@ export function ServiceEnvironment({
   const variables = serviceEnvironment(host, hostId, serviceId);
   const managed = host.metadata.credentials === "managed" && host.metadata.lifecycle === "active";
   const hasFile = [...variables.values()].some((sources) => sources.some((source) => source.file));
-  const [selected, select] = useState<{ name: string; key: string; file: string }>();
+  const [selected, select] = useState<{ name: string; key?: string }>();
+  const sources = selected ? (variables.get(selected.name) ?? []) : [];
+  const target = sources.find((source) => source.key === selected?.key);
   const [runId, setRunId] = useState<number>();
   const operations = useHostOperations(hostId, managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
@@ -53,49 +56,40 @@ export function ServiceEnvironment({
       <Issue error={operations.error} />
       {variables.size > 0 && (
         <ul className="@container divide-y rounded-lg border">
-          {[...variables].map(([name, sources]) => (
-            <li
-              key={name}
-              className="grid gap-x-4 gap-y-1 px-3 py-2 @lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @lg:items-center"
-            >
-              <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
-              <div className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 gap-y-1">
-                {sources.length === 0 && (
-                  <span className="flex min-h-8 text-xs/4 text-muted-foreground @lg:items-center">
-                    Compose 固定值 · 通过配置变更修改
-                  </span>
-                )}
-                {sources.map(({ key, file }) => (
-                  <div
-                    key={key}
-                    className="col-span-full grid min-h-8 grid-cols-subgrid items-center"
+          {[...variables].map(([name, bindings]) => {
+            const writable = bindings.filter((binding) => binding.file);
+            let sourceLabel = "Compose 固定值";
+            if (bindings.length) {
+              if (!writable.length) sourceLabel = "主机变量未声明";
+              else sourceLabel = writable[0].file === hostId ? "主机变量" : "服务变量";
+            }
+            return (
+              <li
+                key={name}
+                className="grid min-h-14 grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 px-3 py-2"
+              >
+                <div className="grid gap-x-4 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center">
+                  <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
+                  <span className="text-xs/4 text-muted-foreground">{sourceLabel}</span>
+                </div>
+                {writable.length > 0 && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="justify-self-end underline"
+                    disabled={!ready}
+                    aria-label={"设置 " + name + " 的新值"}
+                    onClick={() => {
+                      write.reset();
+                      select({ name, key: bindings.length === 1 ? writable[0].key : undefined });
+                    }}
                   >
-                    <span className="self-start wrap-anywhere text-xs/4 text-muted-foreground @lg:self-center">
-                      {file
-                        ? (file === hostId ? "主机文件" : "服务文件") + " · " + file + ".env"
-                        : "主机引用 · 未声明"}
-                      {(file === hostId || key !== name || !file) && " → " + key}
-                    </span>
-                    {file && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="justify-self-end"
-                        disabled={!ready}
-                        aria-label={name + " · 设置 " + key + " 的新值"}
-                        onClick={() => {
-                          write.reset();
-                          select({ name, key, file });
-                        }}
-                      >
-                        设置新值
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </li>
-          ))}
+                    设置新值
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {runId !== undefined && (
@@ -115,43 +109,72 @@ export function ServiceEnvironment({
         }}
       >
         {selected && (
-          <DialogContent showCloseButton={!write.isPending}>
+          <DialogContent
+            showCloseButton={!write.isPending}
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          >
             <DialogHeader>
               <DialogTitle className="break-all pr-6">设置 {selected.name} 的新值</DialogTitle>
-              <DialogDescription className="break-all">
-                写入 {selected.file}.env → {selected.key}
+              <DialogDescription className="wrap-anywhere">
+                {sources.length > 1
+                  ? "选择要更新的主机变量。"
+                  : target?.file === hostId
+                    ? "更新主机变量 " + target.key
+                    : "新值将在浏览器中加密。"}
               </DialogDescription>
             </DialogHeader>
             <form
               className="flex flex-col gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                write.submit(event.currentTarget, selected.file, selected.key, ({ id }) => {
+                if (!target?.file) return;
+                write.submit(event.currentTarget, target.file, target.key, ({ id }) => {
                   setRunId(id);
                   select(undefined);
                 });
               }}
             >
+              {sources.length > 1 && (
+                <RadioGroup
+                  aria-label="要更新的主机变量"
+                  value={selected.key ?? ""}
+                  disabled={write.isPending}
+                  onValueChange={(key) => {
+                    write.reset();
+                    select({ name: selected.name, key });
+                  }}
+                >
+                  {sources.map((source) => (
+                    <label key={source.key} className="flex items-center gap-2 text-sm">
+                      <RadioGroupItem value={source.key} disabled={!source.file} />
+                      <code className="wrap-anywhere">{source.key}</code>
+                      {!source.file && (
+                        <span className="text-xs text-muted-foreground">未声明</span>
+                      )}
+                    </label>
+                  ))}
+                </RadioGroup>
+              )}
               <Field>
                 <FieldLabel htmlFor="service-env-value">新值</FieldLabel>
                 <Input
+                  key={selected.key}
                   id="service-env-value"
                   type="password"
                   name="value"
                   autoComplete="new-password"
                   maxLength={8192}
-                  disabled={write.isPending}
+                  disabled={!target?.file || write.isPending}
                 />
-                <FieldDescription>
-                  新值将在浏览器中加密。
-                  {selected.file === hostId
-                    ? "所有引用该主机变量的服务都会受影响。"
-                    : "文件中缺少此键时会自动追加。"}
-                </FieldDescription>
+                {sources.some((source) => source.file === hostId) && (
+                  <FieldDescription>
+                    新值将在浏览器中加密，所有引用此主机变量的服务都会受影响。
+                  </FieldDescription>
+                )}
               </Field>
               <Issue error={write.error} />
               <DialogFooter>
-                <Button type="submit" disabled={!ready || write.isPending}>
+                <Button type="submit" disabled={!target?.file || !ready || write.isPending}>
                   {write.isPending ? "正在提交…" : "加密并写入"}
                 </Button>
               </DialogFooter>
