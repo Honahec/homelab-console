@@ -437,6 +437,43 @@ test("environment writes accept browser age armor and dispatch only ciphertext",
   assert.deepEqual(dispatched, [{ host: "node", revision, operation: "environment", payload }]);
 });
 
+test("host status reads its encryption recipient from a later production variables page", async (t) => {
+  const variablesPath = "/repos/tester/lab/environments/production/variables";
+  const recipient = "age1example";
+  const firstPage = Array.from({ length: 30 }, (_, i) => ({ name: `EXAMPLE_${i}`, value: "value" }));
+  const pages = [];
+  let hasNextPage = false;
+  mockGitHub(t, (key, _body, url) => {
+    if (key === "GET " + variablesPath) {
+      const page = url.searchParams.get("page") ?? "1";
+      pages.push(page);
+      if (page === "2") {
+        return { total_count: 31, variables: [{ name: "HOMELAB_NODE_ENV_RECIPIENT", value: recipient }] };
+      }
+      url.searchParams.set("page", "2");
+      return Response.json({ total_count: 31, variables: firstPage }, {
+        headers: hasNextPage ? { Link: `<${url.href}>; rel="next"` } : {},
+      });
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/actions/workflows/host-lifecycle.yml/runs": { workflow_runs: [] },
+    })[key];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  assert.equal((await request("hosts/node", undefined, "9")).status, 502);
+
+  hasNextPage = true;
+  const result = await request("hosts/node", undefined, "9");
+  assert.equal(result.status, 200);
+  const status = await result.json();
+  assert.equal(status.ready, true);
+  assert.equal(status.recipient, recipient);
+  assert.deepEqual(pages, ["1", "1", "2"]);
+});
+
 test("SSH progress follows the dispatched run before the workflow list catches up", async (t) => {
   let visible = false;
   let title = "adopt · node";
