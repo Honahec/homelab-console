@@ -200,19 +200,89 @@ serverRoutes.get("/:host", async (c) => {
       per_page: 100,
     },
   );
-  const vars = await environmentVariables(target);
+  const runs = data.workflow_runs.filter((run) => run.display_title.endsWith(" · " + host));
+  const requested = c.req.query("run");
+  const runId = requested ? z.coerce.number().int().positive().parse(requested) : undefined;
+  const isCredentialRun = (title: string) =>
+    title === "bootstrap · " + host || title === "adopt · " + host;
+  const run = runId ? runs.find((item) => item.id === runId) : runs[0];
+  if (runId && !run && c.req.query("progress") === "ssh") {
+    // The dispatch ID may be readable before it appears in the workflow listing.
+    const found = await client
+      .request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
+        owner,
+        repo,
+        run_id: runId,
+      })
+      .catch((error: unknown) => {
+        if (!missing(error)) throw error;
+        return undefined;
+      });
+    if (found) {
+      const item = found.data;
+      if (
+        item.path !== ".github/workflows/host-lifecycle.yml" ||
+        item.head_branch !== defaultBranch ||
+        !isCredentialRun(item.display_title)
+      )
+        return c.json({ error: "任务与当前主机的 SSH 操作不匹配。" }, 409);
+      runs.push(item);
+      runs.sort((a, b) => Number(b.id) - Number(a.id));
+    }
+  }
+  const latest = runs[0];
+  const progressRun =
+    c.req.query("progress") === "ssh" && latest && isCredentialRun(latest.display_title)
+      ? latest
+      : undefined;
+  const [vars, jobs] = await Promise.all([
+    environmentVariables(target),
+    progressRun
+      ? client
+          .request(
+            "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs",
+            {
+              owner,
+              repo,
+              run_id: Number(progressRun.id),
+              attempt_number: progressRun.run_attempt ?? 1,
+              per_page: 100,
+            },
+          )
+          .catch((error: unknown) => {
+            if (missing(error)) return undefined;
+            throw error;
+          })
+      : undefined,
+  ]);
   const recipient = vars[prefix(host) + "_ENV_RECIPIENT"];
   return c.json({
     recipient,
     ready: Boolean(recipient && !vars[prefix(host) + "_BOOTSTRAP_USER"]),
-    runs: data.workflow_runs
-      .filter((run) => run.display_title.endsWith(" · " + host))
-      .map((run) => ({
-        id: run.id,
-        title: run.display_title,
-        status: run.status,
-        conclusion: run.conclusion,
-      })),
+    runs: runs.map((run) => ({
+      id: run.id,
+      title: run.display_title,
+      status: run.status,
+      conclusion: run.conclusion,
+    })),
+    progress: progressRun
+      ? {
+          id: progressRun.id,
+          url: progressRun.html_url,
+          jobs: (jobs?.data.jobs ?? []).map(({ id, name, status, conclusion, steps }) => ({
+            id,
+            name,
+            status,
+            conclusion,
+            steps: (steps ?? []).map(({ number, name, status, conclusion }) => ({
+              number,
+              name,
+              status,
+              conclusion,
+            })),
+          })),
+        }
+      : null,
   });
 });
 

@@ -62,7 +62,7 @@ function mockGitHub(t, handle) {
     calls.push(key);
     const result = handle(key, options.body && JSON.parse(options.body));
     assert.notEqual(result, undefined, key);
-    return Response.json(result, { status: result.status ?? 200 });
+    return Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
   });
   return calls;
 }
@@ -313,4 +313,35 @@ test("environment writes accept browser age armor and dispatch only ciphertext",
   assert.equal((await send("example secret")).status, 400);
   assert.equal((await send(payload)).status, 202);
   assert.deepEqual(dispatched, [{ host: "node", revision, operation: "environment", payload }]);
+});
+
+test("SSH progress follows the dispatched run before the workflow list catches up", async (t) => {
+  let visible = false;
+  let title = "adopt · node";
+  const calls = mockGitHub(t, (key) => {
+    if (key.endsWith("/git/trees/main")) return tree;
+    if (key.endsWith("/tester/lab")) return meta;
+    if (key.endsWith("/production/variables")) return { total_count: 0, variables: [] };
+    if (key.endsWith("/host-lifecycle.yml/runs")) return { workflow_runs: [] };
+    if (key.endsWith("/runs/42")) return visible ? {
+      id: 42, path: ".github/workflows/host-lifecycle.yml", head_branch: "main",
+      display_title: title, status: "in_progress", conclusion: null, run_attempt: 2,
+      html_url: "https://github.com/example/lab/actions/runs/42",
+    } : { status: 404 };
+    if (key.endsWith("/runs/42/attempts/2/jobs")) return { jobs: [{
+      id: 80, name: "host", status: "in_progress", conclusion: null,
+      steps: [{ number: 2, name: "Run host operation", status: "in_progress", conclusion: null }],
+    }] };
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const progress = () => request("hosts/node?progress=ssh&run=42", undefined, "9");
+  assert.deepEqual((await (await progress()).json()).runs, []);
+  visible = true;
+  const data = await (await progress()).json();
+  assert.equal(data.runs[0].id, 42);
+  assert.equal(data.progress.jobs[0].steps[0].status, "in_progress");
+  title = "adopt · another-host";
+  assert.equal((await progress()).status, 409);
+  assert.equal(calls.filter(key => key.endsWith("/jobs")).length, 1);
 });

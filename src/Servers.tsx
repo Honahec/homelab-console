@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, KeyRound, ServerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Status } from "./Status";
+import { Spinner } from "@/components/ui/spinner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -36,7 +37,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useHostOperations } from "./lib/environment";
-import { api } from "@/lib/api";
+import { api, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { actionSecrets } from "@/lib/credentials";
 import { cue, options } from "@/lib/cue";
@@ -153,10 +154,25 @@ export function HostOperations({
 }) {
   const queryClient = useQueryClient();
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
-  const [migrationOpen, setMigrationOpen] = useState(false);
+  const [form, setForm] = useState<"adopt" | "bootstrap">();
+  const storageKey = "credential-run:" + projectId + ":" + hostId;
+  const [runId, setRunId] = useState<number | undefined>(
+    () => Number(sessionStorage.getItem(storageKey)) || undefined,
+  );
   const base = "hosts/" + hostId;
   const managed = host.metadata.credentials === "managed";
-  const operations = useHostOperations(hostId);
+  const operations = useHostOperations(hostId, true, runId, true);
+  const received = operations.data?.runs.find((run) => run.id === runId);
+  const waiting = Boolean(runId && !received);
+  useEffect(() => {
+    if (received?.status === "completed") sessionStorage.removeItem(storageKey);
+  }, [received, storageKey]);
+
+  function track({ id }: { id: number }) {
+    sessionStorage.setItem(storageKey, String(id));
+    setRunId(id);
+    void queryClient.invalidateQueries({ queryKey: ["host", hostId] });
+  }
   const action = useMutation({
     mutationFn: (action: { path: string; body: object }) =>
       api<{ number?: number | null; id?: number }>(base + "/" + action.path, {
@@ -200,7 +216,7 @@ export function HostOperations({
         suppliedKey,
         await cue<string>({ action: "new-key" }),
       );
-      return api(base + "/bootstrap", {
+      return api<{ id: number }>(base + "/bootstrap", {
         revision: snapshot.revision,
         endpoint: String(input.get("endpoint")).trim(),
         port: Number(input.get("port")),
@@ -210,60 +226,107 @@ export function HostOperations({
         deployKey,
       });
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["host", hostId] }),
+    onSuccess: track,
   });
   const adoption = useMutation({
     mutationFn: async (fingerprint: string) => {
       const [deployKey] = await actionSecrets(await cue<string>({ action: "new-key" }));
-      return api(base + "/adopt", { revision: snapshot.revision, deployKey, fingerprint });
+      return api<{ id: number }>(base + "/adopt", {
+        revision: snapshot.revision,
+        deployKey,
+        fingerprint,
+      });
     },
-    onSuccess: () => {
-      setMigrationOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ["host", hostId] });
-    },
+    onSuccess: track,
   });
   const current = operations.data?.runs[0];
-  const pending = current && current.status !== "completed";
+  const pending = waiting || (current && current.status !== "completed");
+  const submitting = bootstrap.isPending || adoption.isPending;
+  const busy = submitting || waiting;
+  function openForm(operation: "adopt" | "bootstrap", open: boolean) {
+    if (submitting) return;
+    if (open && !pending) {
+      bootstrap.reset();
+      adoption.reset();
+      setRunId(undefined);
+      setForm(operation);
+    } else if (!open) setForm(undefined);
+  }
+  const submission = busy && (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner aria-hidden="true" />
+      {waiting
+        ? "任务 #" + runId + " 已提交，等待 GitHub Actions 确认…"
+        : "正在向 GitHub Actions 提交任务…"}
+    </p>
+  );
+  const progress = operations.data?.progress;
   const ready = operations.data?.ready;
   const newestBootstrapped = operations.data?.runs.find(
-    (run) => run.title === "bootstrap · " + hostId && run.conclusion === "success",
+    (run) => run.title === "bootstrap · " + hostId,
   );
-  const newestRetired = operations.data?.runs.find(
-    (run) => run.title === "retire · " + hostId && run.conclusion === "success",
-  );
-  const newestAdopted = operations.data?.runs.find(
-    (run) => run.title === "adopt · " + hostId && run.conclusion === "success",
-  );
+  const newestRetired = operations.data?.runs.find((run) => run.title === "retire · " + hostId);
+  const newestAdopted = operations.data?.runs.find((run) => run.title === "adopt · " + hostId);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>部署连接与运维</CardTitle>
-        {current && <CardDescription>#{current.id}</CardDescription>}
+        {current && !waiting && (
+          <CardDescription>
+            {progress?.id === current.id ? (
+              <a
+                href={progress.url}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-4"
+              >
+                GitHub Actions #{current.id}
+              </a>
+            ) : (
+              "#" + current.id
+            )}
+          </CardDescription>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Issue
           error={
-            operations.error ||
-            action.error ||
-            propose.error ||
-            bootstrap.error ||
-            adoption.error
+            operations.error || action.error || propose.error || bootstrap.error || adoption.error
           }
         />
-        {current && (
-          <Badge
-            className="self-start"
-            variant={current.conclusion === "failure" ? "destructive" : "secondary"}
-          >
-            {current.title} · {current.conclusion ?? current.status}
-          </Badge>
+        {!form && submission}
+        {current && !waiting && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 text-sm">
+              {current.title} <Status value={current.conclusion ?? current.status} />
+            </div>
+            {progress?.id === current.id &&
+              progress.jobs.map((job) => (
+                <details
+                  key={job.id + ":" + current.status}
+                  open={current.conclusion !== "success"}
+                  className="rounded-lg border px-3 py-2 text-sm"
+                >
+                  <summary className="cursor-pointer">
+                    {job.name} <Status value={job.conclusion ?? job.status} />
+                  </summary>
+                  <ol className="mt-2 divide-y">
+                    {job.steps.map((step) => (
+                      <li
+                        key={step.number}
+                        className="flex items-center justify-between gap-3 py-2"
+                      >
+                        <span className="min-w-0 wrap-anywhere">{step.name}</span>
+                        <Status value={step.conclusion ?? step.status} />
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ))}
+          </div>
         )}
-        {!managed && (
-          <p className="text-sm text-muted-foreground">
-            当前使用仓库级 SSH 凭据。
-          </p>
-        )}
+        {!managed && <p className="text-sm text-muted-foreground">当前使用仓库级 SSH 凭据。</p>}
         {!managed &&
           (ready ? (
             <div>
@@ -271,7 +334,7 @@ export function HostOperations({
                 提交凭据迁移变更
               </Button>
             </div>
-          ) : newestAdopted ? (
+          ) : newestAdopted?.conclusion === "success" && !busy ? (
             <div>
               <Button
                 onClick={() =>
@@ -287,8 +350,10 @@ export function HostOperations({
             </div>
           ) : (
             <div>
-              <Dialog open={migrationOpen} onOpenChange={setMigrationOpen}>
-                <DialogTrigger render={<Button variant="outline" disabled={pending} />}>
+              <Dialog open={form === "adopt" && !received} onOpenChange={(open) => openForm("adopt", open)}>
+                <DialogTrigger
+                  render={<Button variant="outline" disabled={pending || operations.isLoading} />}
+                >
                   迁移 SSH 凭据
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
@@ -302,6 +367,7 @@ export function HostOperations({
                     className="flex flex-col gap-4"
                     onSubmit={(event) => {
                       event.preventDefault();
+                      if (busy) return;
                       adoption.mutate(
                         String(new FormData(event.currentTarget).get("fingerprint")).trim(),
                       );
@@ -309,10 +375,11 @@ export function HostOperations({
                   >
                     <FieldGroup>
                       <HostFingerprintField id="adopt-fingerprint" />
-                      <Issue error={adoption.error} />
+                      <Issue error={adoption.error || (waiting && operations.error)} />
+                      {submission}
                     </FieldGroup>
                     <DialogFooter>
-                      <Button type="submit" disabled={adoption.isPending}>
+                      <Button type="submit" disabled={busy}>
                         验证并登记新密钥
                       </Button>
                     </DialogFooter>
@@ -324,7 +391,7 @@ export function HostOperations({
         {managed &&
           host.metadata.lifecycle === "pending" &&
           !ready &&
-          (newestBootstrapped ? (
+          (newestBootstrapped?.conclusion === "success" && !busy ? (
             <div>
               <Button
                 disabled={action.isPending}
@@ -339,8 +406,12 @@ export function HostOperations({
               </Button>
             </div>
           ) : (
-            <Sheet>
-              <SheetTrigger render={<Button disabled={bootstrap.isPending || pending} />}>
+            <Sheet open={form === "bootstrap" && !received} onOpenChange={(open) => openForm("bootstrap", open)}>
+              <SheetTrigger
+                render={
+                  <Button disabled={bootstrap.isPending || pending || operations.isLoading} />
+                }
+              >
                 <KeyRound data-icon="inline-start" />
                 初始化服务器
               </SheetTrigger>
@@ -352,6 +423,7 @@ export function HostOperations({
                   className="p-4"
                   onSubmit={(event) => {
                     event.preventDefault();
+                    if (busy) return;
                     const form = event.currentTarget;
                     bootstrap.mutate(new FormData(form), {
                       onSettled: () => {
@@ -394,8 +466,9 @@ export function HostOperations({
                         required
                       />
                     </Field>
-                    <Issue error={bootstrap.error} />
-                    <Button type="submit" disabled={bootstrap.isPending}>
+                    <Issue error={bootstrap.error || (waiting && operations.error)} />
+                    {submission}
+                    <Button type="submit" disabled={busy}>
                       连接并初始化
                     </Button>
                   </FieldGroup>
@@ -439,7 +512,7 @@ export function HostOperations({
         )}
         {managed && host.metadata.lifecycle === "retiring" && (
           <div className="flex flex-wrap gap-2">
-            {newestRetired ? (
+            {newestRetired?.conclusion === "success" ? (
               <Button
                 disabled={action.isPending}
                 onClick={() =>
@@ -460,43 +533,45 @@ export function HostOperations({
                 停止服务并撤销密钥
               </Button>
             )}
-            {!newestRetired && current?.title === "retire · " + hostId && !pending && (
-              <AlertDialog>
-                <AlertDialogTrigger render={<Button variant="outline" />}>
-                  移除不可达主机
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>移除清单中的 {hostId}？</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      此操作会清理 GitHub Actions 设置。远端容器和密钥的状态仍待确认。
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <Field>
-                    <FieldLabel htmlFor="confirm-retire">输入主机标识 {hostId}</FieldLabel>
-                    <Input
-                      id="confirm-retire"
-                      value={retirementConfirmation}
-                      onChange={(event) => setRetirementConfirmation(event.target.value)}
-                    />
-                  </Field>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>取消</AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={retirementConfirmation !== hostId || action.isPending}
-                      onClick={() =>
-                        action.mutate({
-                          path: "remove-unreachable",
-                          body: { run: current.id, confirmation: retirementConfirmation },
-                        })
-                      }
-                    >
-                      删除 Actions 设置并提交变更
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
+            {newestRetired?.conclusion !== "success" &&
+              current?.title === "retire · " + hostId &&
+              !pending && (
+                <AlertDialog>
+                  <AlertDialogTrigger render={<Button variant="outline" />}>
+                    移除不可达主机
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>移除清单中的 {hostId}？</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        此操作会清理 GitHub Actions 设置。远端容器和密钥的状态仍待确认。
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <Field>
+                      <FieldLabel htmlFor="confirm-retire">输入主机标识 {hostId}</FieldLabel>
+                      <Input
+                        id="confirm-retire"
+                        value={retirementConfirmation}
+                        onChange={(event) => setRetirementConfirmation(event.target.value)}
+                      />
+                    </Field>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogAction
+                        disabled={retirementConfirmation !== hostId || action.isPending}
+                        onClick={() =>
+                          action.mutate({
+                            path: "remove-unreachable",
+                            body: { run: current.id, confirmation: retirementConfirmation },
+                          })
+                        }
+                      >
+                        删除 Actions 设置并提交变更
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
           </div>
         )}
       </CardContent>

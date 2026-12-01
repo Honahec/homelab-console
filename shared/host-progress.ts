@@ -1,0 +1,18 @@
+export interface HostRun {
+  id: number;
+  title: string;
+  status: string;
+  conclusion: string | null;
+}
+
+export interface CredentialProgress {
+  id: number;
+  url: string;
+  jobs: {
+    id: number;
+    name: string;
+    status: string;
+    conclusion: string | null;
+    steps: { number: number; name: string; status: string; conclusion: string | null }[];
+  }[];
+}

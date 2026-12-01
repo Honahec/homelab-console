@@ -2,21 +2,35 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { encryptEnvironment } from "@/lib/credentials";
 
+import type { CredentialProgress, HostRun } from "../../shared/host-progress";
+
 interface OperationState {
-  runs: { id: number; title: string; status: string; conclusion: string | null }[];
+  runs: HostRun[];
+  progress?: CredentialProgress | null;
   ready: boolean;
   recipient?: string;
 }
 
-export function useHostOperations(hostId: string, enabled = true, runId?: number) {
+export function useHostOperations(
+  hostId: string,
+  enabled = true,
+  runId?: number,
+  progress = false,
+) {
   return useQuery({
-    queryKey: ["host", hostId],
+    queryKey: ["host", hostId, progress ? "ssh" : "overview", progress ? (runId ?? null) : null],
     enabled,
-    queryFn: () => api<OperationState>("hosts/" + hostId),
+    queryFn: () =>
+      api<OperationState>(
+        "hosts/" + hostId + (progress ? "?progress=ssh" + (runId ? "&run=" + runId : "") : ""),
+      ),
+    placeholderData: (previous, query) => (query?.queryKey[1] === hostId ? previous : undefined),
     refetchInterval: (query) => {
       const runs = query.state.data?.runs;
       const current = runId === undefined ? runs?.[0] : runs?.find((run) => run.id === runId);
-      return current?.status === "completed" ? false : 8000;
+      if (progress && runId && !current) return 2000;
+      if (progress && runs?.[0]?.status !== "completed") return 4000;
+      return current?.status === "completed" ? false : progress ? 4000 : 8000;
     },
   });
 }
