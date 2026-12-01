@@ -18,11 +18,15 @@ export function useHostOperations(
   progress = false,
 ) {
   return useQuery({
-    queryKey: ["host", hostId, progress ? "ssh" : "overview", progress ? (runId ?? null) : null],
+    queryKey: ["host", hostId, progress ? "ssh" : "overview", runId ?? null],
     enabled,
     queryFn: () =>
       api<OperationState>(
-        "hosts/" + hostId + (progress ? "?progress=ssh" + (runId ? "&run=" + runId : "") : ""),
+        "hosts/" +
+          hostId +
+          (progress || runId
+            ? "?progress=" + (progress ? "ssh" : "environment") + (runId ? "&run=" + runId : "")
+            : ""),
       ),
     placeholderData: (previous, query) => (query?.queryKey[1] === hostId ? previous : undefined),
     refetchInterval: (query) => {
@@ -35,7 +39,12 @@ export function useHostOperations(
   });
 }
 
-export function useEnvironmentWrite(hostId: string, revision: string, recipient?: string) {
+export function useEnvironmentWrite(
+  hostId: string,
+  revision: string,
+  receipt: string,
+  recipient?: string,
+) {
   const client = useQueryClient();
   const write = useMutation({
     mutationFn: async (encrypted: Promise<string>) =>
@@ -43,7 +52,10 @@ export function useEnvironmentWrite(hostId: string, revision: string, recipient?
         revision,
         payload: await encrypted,
       }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["host", hostId] }),
+    onSuccess: ({ id }) => {
+      sessionStorage.setItem(receipt, String(id));
+      void client.invalidateQueries({ queryKey: ["host", hostId] });
+    },
   });
 
   async function encrypt(form: HTMLFormElement, file: string, key: string) {

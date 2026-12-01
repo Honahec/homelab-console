@@ -1,4 +1,10 @@
-import { Popover, PopoverTrigger, PopoverContent, PopoverTitle, PopoverDescription } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverTitle,
+  PopoverDescription,
+} from "@/components/ui/popover";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,10 +109,20 @@ export function ServiceSettingsHelp({ section }: { section: SettingsSection }) {
   );
 }
 
-export function FieldHelp({name}: {name: "运行权限" | "健康检查方式"}) {
-  const content = name === "运行权限" ? settings.resources.fields[name] : settings.startup.fields[name];
-  return <Popover>
-    <PopoverTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={name+"说明"} />}><CircleHelp /></PopoverTrigger>
-    <PopoverContent align="start"><PopoverTitle>{name}</PopoverTitle><PopoverDescription>{content}</PopoverDescription></PopoverContent>
-  </Popover>;
+export function FieldHelp({ name }: { name: "运行权限" | "健康检查方式" }) {
+  const content =
+    name === "运行权限" ? settings.resources.fields[name] : settings.startup.fields[name];
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button type="button" size="icon-sm" variant="ghost" aria-label={name + "说明"} />}
+      >
+        <CircleHelp />
+      </PopoverTrigger>
+      <PopoverContent align="start">
+        <PopoverTitle>{name}</PopoverTitle>
+        <PopoverDescription>{content}</PopoverDescription>
+      </PopoverContent>
+    </Popover>
+  );
 }

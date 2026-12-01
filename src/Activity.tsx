@@ -124,7 +124,7 @@ export function Changes({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">变更审阅</h1>
-      <Issue error={list.error || detail.error || action.error || rollback.error} />
+      <Issue error={(number === undefined ? list.error : detail.error) || action.error || rollback.error} />
       {detail.isFetching && !detail.data && number !== undefined && (
         <Spinner aria-label="正在读取变更" />
       )}
@@ -255,6 +255,11 @@ export function Changes({
             ))}
           </CardContent>
         </Card>
+      ) : number !== undefined ? (
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => onSelect(undefined)}>返回列表</Button>
+          {detail.isError && <Button onClick={() => void detail.refetch()}>重试读取变更</Button>}
+        </div>
       ) : (
         <Card>
           <CardContent>

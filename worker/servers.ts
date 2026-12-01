@@ -206,7 +206,8 @@ serverRoutes.get("/:host", async (c) => {
   const isCredentialRun = (title: string) =>
     title === "bootstrap · " + host || title === "adopt · " + host;
   const run = runId ? runs.find((item) => item.id === runId) : runs[0];
-  if (runId && !run && c.req.query("progress") === "ssh") {
+  const progress = c.req.query("progress");
+  if (runId && !run && (progress === "ssh" || progress === "environment")) {
     // The dispatch ID may be readable before it appears in the workflow listing.
     const found = await client
       .request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
@@ -223,9 +224,9 @@ serverRoutes.get("/:host", async (c) => {
       if (
         item.path !== ".github/workflows/host-lifecycle.yml" ||
         item.head_branch !== defaultBranch ||
-        !isCredentialRun(item.display_title)
+        !(progress === "ssh" ? isCredentialRun(item.display_title) : item.display_title === "environment · " + host)
       )
-        return c.json({ error: "任务与当前主机的 SSH 操作不匹配。" }, 409);
+        return c.json({ error: "任务与当前主机的操作不匹配。" }, 409);
       runs.push(item);
       runs.sort((a, b) => Number(b.id) - Number(a.id));
     }

@@ -1,6 +1,15 @@
 import { lazy, Suspense } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitBranch, GitPullRequest, Layers3, FolderGit2, LogIn, LogOut, Server, Workflow } from "lucide-react";
+import {
+  GitBranch,
+  GitPullRequest,
+  Layers3,
+  FolderGit2,
+  LogIn,
+  LogOut,
+  Server,
+  Workflow,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,7 +34,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger, useSidebar,
+  SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -51,28 +61,43 @@ const navigation = [
   { key: "deployments", label: "部署记录", icon: Workflow },
 ] as const;
 
-function NavigationItems() {
+function NavButton({
+  page,
+  brand = false,
+}: {
+  page: (typeof navigation)[number];
+  brand?: boolean;
+}) {
   const params = useLocationParams();
-  const {isMobile,setOpenMobile} = useSidebar();
-  return navigation.map(({key,label,icon: Icon}) => <SidebarMenuItem key={key}>
-    <SidebarMenuButton isActive={(params.get("page") ?? "servers") === key} tooltip={label}
-      onClick={() => {
-        navigate({page:key,pull:undefined,run:undefined});
-        if (isMobile) {
-          setOpenMobile(false);
-          requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus());
-        }
-      }}>
-      <Icon /><span>{label}</span>
-    </SidebarMenuButton>
-  </SidebarMenuItem>);
+  const { isMobile, setOpenMobile } = useSidebar();
+  const Icon = brand ? Layers3 : page.icon;
+  const label = brand ? "Homelab 控制台" : page.label;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size={brand ? "lg" : "default"}
+        isActive={!brand && (params.get("page") ?? "servers") === page.key}
+        tooltip={label}
+        onClick={() => {
+          navigate({ page: page.key, pull: undefined, run: undefined });
+          if (isMobile) {
+            setOpenMobile(false);
+            requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus());
+          }
+        }}
+      >
+        <Icon className={brand ? "text-primary" : undefined} />
+        <span className={brand ? "font-semibold" : undefined}>{label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
 }
 
 export default function App() {
   const params = useLocationParams();
-  const page = navigation.find(item=>item.key===params.get("page"))?.key ?? "servers";
+  const page = navigation.find((item) => item.key === params.get("page"))?.key ?? "servers";
   const pull = positiveId(params.get("pull"));
-  const setPull = (number?: number) => navigate({page:"changes",pull:number,run:undefined});
+  const setPull = (number?: number) => navigate({ page: "changes", pull: number, run: undefined });
   const pageLabel = navigation.find((item) => item.key === page)?.label;
   const showingChange = page === "changes" && pull !== undefined;
   const session = useQuery({
@@ -102,10 +127,10 @@ export default function App() {
   });
   const deployment = useMutation({
     mutationFn: (host: string) =>
-      api<{id:number}>("deployments", { host, revision: config.data?.snapshot.revision }),
-    onSuccess: ({id}, host) => {
+      api<{ id: number }>("deployments", { host, revision: config.data?.snapshot.revision }),
+    onSuccess: ({ id }, host) => {
       sessionStorage.setItem("deployment:" + projectId + ":" + id, host);
-      navigate({page:"deployments",run:id,pull:undefined});
+      navigate({ page: "deployments", run: id, pull: undefined });
       void queryClient.invalidateQueries({ queryKey: ["deployments"] });
     },
   });
@@ -143,9 +168,15 @@ export default function App() {
     );
   }
 
-  if (!connected) return (
-    <Projects login={session.data.login} project={selected ?? null} onLogout={() => logout.mutate()} logoutError={logout.error} />
-  );
+  if (!connected)
+    return (
+      <Projects
+        login={session.data.login}
+        project={selected ?? null}
+        onLogout={() => logout.mutate()}
+        logoutError={logout.error}
+      />
+    );
 
   return (
     <TooltipProvider>
@@ -153,23 +184,16 @@ export default function App() {
         <Sidebar collapsible="icon">
           <SidebarHeader className="border-b">
             <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  size="lg"
-                  onClick={() => navigate({page:"servers"})}
-                  tooltip="Homelab 控制台"
-                >
-                  <Layers3 className="text-primary" />
-                  <span className="font-semibold">Homelab 控制台</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <NavButton page={navigation[0]} brand />
             </SidebarMenu>
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  <NavigationItems />
+                  {navigation.map((page) => (
+                    <NavButton key={page.key} page={page} />
+                  ))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -178,7 +202,8 @@ export default function App() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton onClick={() => location.assign("/")} tooltip="切换项目">
-                  <FolderGit2 /><span>切换项目</span>
+                  <FolderGit2 />
+                  <span>切换项目</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
@@ -200,9 +225,7 @@ export default function App() {
               <SidebarTrigger />
               <Breadcrumb>
                 <BreadcrumbList>
-                  <BreadcrumbItem className="hidden sm:inline-flex">
-                    {selected.name}
-                  </BreadcrumbItem>
+                  <BreadcrumbItem className="hidden sm:inline-flex">{selected.name}</BreadcrumbItem>
                   <BreadcrumbSeparator className="hidden sm:block" />
                   <BreadcrumbItem>
                     {showingChange ? (

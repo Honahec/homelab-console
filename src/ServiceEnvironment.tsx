@@ -41,10 +41,12 @@ export function ServiceEnvironment({
   const affectedServices =
     target?.file === hostId ? servicesUsingHostKey(host, hostId, target.key) : [];
   const receipt = "env-run:" + projectId + ":" + hostId + ":" + serviceId;
-  const [runId, setRunId] = useState<number | undefined>(()=>Number(sessionStorage.getItem(receipt)) || undefined);
+  const [runId, setRunId] = useState<number | undefined>(
+    () => Number(sessionStorage.getItem(receipt)) || undefined,
+  );
   const operations = useHostOperations(hostId, managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
-  const write = useEnvironmentWrite(hostId, revision, operations.data?.recipient);
+  const write = useEnvironmentWrite(hostId, revision, receipt, operations.data?.recipient);
   const run = operations.data?.runs.find((item) => item.id === runId);
   return (
     <section className="flex flex-col gap-3" aria-label="环境变量">
@@ -152,7 +154,6 @@ export function ServiceEnvironment({
                 event.preventDefault();
                 if (!target?.file) return;
                 write.submit(event.currentTarget, target.file, target.key, ({ id }) => {
-                  sessionStorage.setItem(receipt,String(id));
                   setRunId(id);
                   select(undefined);
                 });
