@@ -63,6 +63,7 @@ export interface ChangeDetail extends Change {
 export interface DeploymentSource {
   title: string;
   manual: boolean;
+  batch?: boolean;
   pull?: number;
   consoleChange?: boolean;
 }

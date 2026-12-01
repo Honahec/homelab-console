@@ -136,27 +136,14 @@ export function Changes({
     },
   });
   const candidates = list.data?.changes.filter(change => change.state === "open" && !change.draft && !change.merged) ?? [];
-  const [mergeFailures, setMergeFailures] = useState<Map<number, unknown>>(new Map());
   const batch = useMutation({
-    mutationFn: async (changes: Change[]) => {
-      setMergeFailures(new Map());
-      let merged = 0;
-      for (const change of changes) {
-        try {
-          await api("changes/" + change.number + "/merge", { head: change.head });
-          merged++;
-        } catch (error) {
-          setMergeFailures(previous => new Map(previous).set(change.number, error));
-          if (error instanceof ApiError && (error.status === 401 || error.status === 429)) break;
-        }
-      }
-      return merged;
+    mutationFn: (changes: Change[]) => api<{ id: number }>("changes/queue",
+      changes.map(({ number, head }) => ({ number, head }))),
+    onSuccess: ({ id }) => {
+      sessionStorage.setItem("merge-task:" + projectId + ":" + id, "queued");
+      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
+      navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
     },
-    onSettled: () => Promise.all([
-      client.invalidateQueries({ queryKey: ["changes"] }),
-      client.invalidateQueries({ queryKey: ["config"] }),
-      client.invalidateQueries({ queryKey: ["deployments", "list"] }),
-    ]),
   });
   const rollback = useMutation({
     mutationFn: () => api<{ number: number }>("changes/" + number + "/rollback", { revision }),
@@ -176,11 +163,8 @@ export function Changes({
           </Button>
         )}
       </div>
-      {number === undefined && batch.isSuccess && (
-        <p role="status" className="text-sm">{t("activity.batchMerged", { count: batch.data, total: batch.variables.length })}</p>
-      )}
       <Issue
-        error={(number === undefined ? list.error : detail.error) || action.error || rollback.error}
+        error={(number === undefined ? list.error || batch.error : detail.error) || action.error || rollback.error}
       />
       {detail.isFetching && !detail.data && number !== undefined && (
         <Spinner aria-label={t("activity.loadingChanges")} />
@@ -363,7 +347,6 @@ export function Changes({
                       </TableCell>
                       <TableCell>
                         <ChangeStatus change={pull} />
-                        {pull.state === "open" && <Issue error={mergeFailures.get(pull.number)} />}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -503,7 +486,7 @@ export function Deployments({
                           }
                           onClick={() => openRun(run.id)}
                         >
-                          <span className="wrap-anywhere">{run.source.title}</span>
+                          <span className="wrap-anywhere">{run.source.batch ? t("activity.batchTitle") : run.source.title}</span>
                           <span className="flex flex-wrap gap-x-3 text-sm font-normal text-muted-foreground">
                             <span>{t("operations.run", { id: run.id })}</span>
                             {run.source.pull && <span>PR #{run.source.pull}</span>}
@@ -511,14 +494,14 @@ export function Deployments({
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
-                          <span className="font-mono">{run.revision.slice(0, 7)}</span>
+                          <span className="font-mono">{run.source.batch ? "—" : run.revision.slice(0, 7)}</span>
                           <time dateTime={run.createdAt}>
                             {new Date(run.createdAt).toLocaleString(i18n.language)}
                           </time>
                         </div>
                       </TableCell>
                       <TableCell className="hidden font-mono @2xl:table-cell">
-                        {run.revision.slice(0, 7)}
+                        {run.source.batch ? "—" : run.revision.slice(0, 7)}
                       </TableCell>
                       <TableCell>
                         <Status value={run.conclusion ?? run.status} />
@@ -573,6 +556,7 @@ interface RunDetail {
   status: string | null;
   revision: string;
   source: DeploymentSource;
+  batchPhase?: "waitingChecks" | "validatingBatch" | "publishingBatch" | "deployingBatch";
   results: {
     host: string;
     revision: string;
@@ -664,6 +648,13 @@ function DeploymentDetail({
     queryFn: () => api<RunDetail>("deployments/" + id),
     refetchInterval: (entry) => (entry.state.data?.status === "completed" ? false : 8000),
   });
+  const batchFinished = run.data?.source.batch && run.data.status === "completed";
+  useEffect(() => {
+    if (batchFinished) {
+      void client.invalidateQueries({ queryKey: ["changes"] });
+      void client.invalidateQueries({ queryKey: ["config"] });
+    }
+  }, [batchFinished, client]);
   const cleanupHosts =
     run.data?.status === "completed"
       ? run.data.results
@@ -701,8 +692,9 @@ function DeploymentDetail({
   });
   const output = preview ?? log.data;
   const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
+  const batchTask = sessionStorage.getItem("merge-task:" + projectId + ":" + id);
   const awaiting =
-    dispatchedHost &&
+    (dispatchedHost || batchTask) &&
     !run.data &&
     (!run.error || (run.error instanceof ApiError && run.error.key === "errors.runNotFound"));
   const source = run.data?.source;
@@ -716,12 +708,12 @@ function DeploymentDetail({
     >
       <Issue error={(!awaiting && run.error) || log.error || retry.error} />
       {run.data?.reportError && <Issue error={t("errors." + run.data.reportError.code, run.data.reportError.values ?? {})} />}
-      {awaiting && <p role="status">{t("activity.dispatchPending", { dispatchedHost })}</p>}
+      {awaiting && <p role="status">{batchTask ? t("activity.batchQueued") : t("activity.dispatchPending", { dispatchedHost })}</p>}
       {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
       {run.data?.superseded && <p role="status">{t("activity.supersededDescription")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
-          <p className="wrap-anywhere text-base/6 font-medium">{source.title}</p>
+          <p className="wrap-anywhere text-base/6 font-medium">{source.batch ? t("activity.batchTitle") : source.title}</p>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {consolePull ? (
               <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>
@@ -733,11 +725,12 @@ function DeploymentDetail({
             {source.manual && (
               <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>
             )}
-            <span className="font-mono">{run.data.revision.slice(0, 7)}</span>
+            {(!source.batch || run.data.results.length > 0) && <span className="font-mono">{run.data.revision.slice(0, 7)}</span>}
           </div>
         </div>
       )}
       {run.data && <DeploymentCancellation key={run.data.attempt} id={id} run={run.data} />}
+      {run.data?.batchPhase && <p role="status" className="text-sm">{t("activity." + run.data.batchPhase)}</p>}
       {failedJobs.map(entry => (
         <div key={entry.id} className="grid gap-2 text-sm">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">

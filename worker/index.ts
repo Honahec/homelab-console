@@ -231,6 +231,25 @@ app.post("/api/changes", async (c) => {
   return c.json({ number: await openChange({ owner, repo, client }, input) }, 201);
 });
 
+app.post("/api/changes/queue", async (c) => {
+  const changes = z.array(z.object({ number: z.number().int().positive(), head: revisionSchema }))
+    .min(1).max(60).refine(items => new Set(items.map(item => item.number)).size === items.length)
+    .parse(await c.req.json());
+  const { owner, repo, client } = repository(c);
+  try {
+    const { data } = await client.request("POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches", {
+      owner, repo, workflow_id: "deploy.yml", ref: defaultBranch,
+      inputs: { changes: JSON.stringify(changes) },
+      headers: { "X-GitHub-Api-Version": "2026-03-10" },
+    });
+    return c.json({ id: data.workflow_run_id }, 202);
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 422 && /unexpected inputs/i.test(error.message))
+      throw new ConsoleError(409, "Update the private deployment workflow to queue changes.", "batchUpdateRequired");
+    throw error;
+  }
+});
+
 app.get("/api/changes/:number", async (c) => {
   const pullNumber = numberSchema.parse(c.req.param("number"));
   const { owner, repo, client } = repository(c);
@@ -443,6 +462,8 @@ function deploymentSource(
   pull?: DeploymentPull,
 ) {
   const manual = run.event === "workflow_dispatch";
+  if (manual && run.display_title === "Merge and deploy console changes")
+    return { title: run.display_title, manual, batch: true };
   if (pull) {
     return {
       title: pull.title,
@@ -657,14 +678,20 @@ app.get("/api/deployments/:id", async (c) => {
   const pull = pulls.find(
     (pull) => pull.merged_at && pull.base.ref === defaultBranch && pull.merge_commit_sha === run.head_sha,
   );
+  const source = deploymentSource(run, pull);
+  const activeJob = source.batch && jobs.find(job => job.status === "in_progress");
+  const batchPhase = activeJob && (activeJob.name === "validate"
+    ? (activeJob.steps?.some(step => step.name === "Wait for queued PRs and combine changes" && step.conclusion === "success")
+      ? "validatingBatch" : "waitingChecks")
+    : activeJob.name === "Merge validated batch into main" ? "publishingBatch" : "deployingBatch");
   return c.json({
     superseded: run.conclusion === "success" && !results.length && artifacts.data.artifacts.some(a => a.name === "superseded-deployment" && (a.created_at ?? "") >= (run.run_started_at || run.created_at)),
     attempt: run.run_attempt ?? 1,
     conclusion: run.conclusion,
     canCancel: run.head_branch === defaultBranch && run.status !== "completed",
     status: run.status,
-    revision: run.head_sha,
-    source: deploymentSource(run, pull),
+    revision: results[0]?.revision ?? run.head_sha,
+    source, batchPhase: batchPhase || undefined,
     results, reportError,
     preview: preview && { job: firstFailed?.id, ...preview },
     jobs: jobs.map(job => ({

@@ -621,3 +621,23 @@ test("host submissions reserve one branch, recognize legacy PRs and recover an i
   assert.equal(refs.size, 1);
   assert.equal(pulls.filter(pr => pr.state === "open" && pr.head.ref.startsWith("console/hosts/edge/")).length, 1);
 });
+
+test("queueing a batch dispatches one private Deploy task with the selected revisions", async (t) => {
+  const changes = [1, 2].map(number => ({ number, head: String(number).repeat(40) }));
+  const dispatch = "POST /repos/tester/lab/actions/workflows/deploy.yml/dispatches";
+  const calls = mockGitHub(t, (key, body) => {
+    if (key === dispatch) {
+      assert.equal(body.ref, "main");
+      assert.deepEqual(JSON.parse(body.inputs.changes), changes);
+      return { workflow_run_id: 88 };
+    }
+    return ({ "GET /repos/tester/lab": meta, "GET /repos/tester/lab/git/trees/main": tree })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  assert.equal((await request("changes/queue", [changes[0], changes[0]], "9")).status, 400);
+  const response = await request("changes/queue", changes, "9");
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { id: 88 });
+  assert.equal(calls.filter(key => key === dispatch).length, 1);
+});

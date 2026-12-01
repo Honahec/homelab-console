@@ -485,7 +485,7 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
   );
   if (!artifact) return c.json({ error: "The selected run did not verify this host", code: "hostUnverified" }, 409);
   const report = z
-    .object({ host: hostId, state: z.string(), managed: z.boolean().optional() })
+    .object({ host: hostId, state: z.string(), revision: revisionSchema.optional(), managed: z.boolean().optional() })
     .parse(
       await readArtifact(target, artifact.id, "deployment-result.json", c.get("session").token),
     );
@@ -495,7 +495,7 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
   const currentRevision = await mainRevision(client, owner, repo);
   const hostFile = "config/" + host + ".cue";
   const [verified, current] = await Promise.all([
-    fileAt(target, hostFile, run.head_sha),
+    fileAt(target, hostFile, report.revision ?? run.head_sha),
     fileAt(target, hostFile, currentRevision),
   ]);
   if (verified !== current) {
