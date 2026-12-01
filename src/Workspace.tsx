@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation } from "@tanstack/react-query";
 import { Box, FileCode2, Network, Plus, Server, Terminal } from "lucide-react";
@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
+import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
@@ -57,11 +58,13 @@ export function Workspace({
   hosts,
   onChange,
   onDeploy,
+  deploying,
 }: {
   snapshot: Snapshot;
   hosts: Record<string, Host>;
   onChange: (pull: number) => void;
   onDeploy: (host: string) => void;
+  deploying: boolean;
 }) {
   const [selectedHost, selectHost] = useState("");
   const hostId = selectedHost in hosts ? selectedHost : Object.keys(hosts)[0];
@@ -85,7 +88,7 @@ export function Workspace({
           <Button
             variant="outline"
             onClick={() => onDeploy(hostId)}
-            disabled={host.metadata.lifecycle !== "active"}
+            disabled={deploying || host.metadata.lifecycle !== "active"}
           >
             <Terminal data-icon="inline-start" />
             发布此主机
@@ -126,6 +129,17 @@ export function Workspace({
       {snapshot.files[path] && (
         <HostEditor
           key={[snapshot.revision, hostId].join("/")}
+          redeploy={
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={deploying}
+              onClick={() => onDeploy(hostId)}
+            >
+              重新部署此主机
+            </Button>
+          }
           path={path}
           hostId={hostId}
           host={host}
@@ -140,12 +154,14 @@ export function Workspace({
 type ChangeDraft = { title: string; source: string };
 
 function HostEditor({
+  redeploy,
   path,
   hostId,
   host,
   snapshot,
   onChange,
 }: {
+  redeploy: ReactNode;
   path: string;
   hostId: string;
   host: Host;
@@ -267,7 +283,21 @@ function HostEditor({
               </CardContent>
             </Card>
             {serviceId && (
-              <ServiceEditor key={serviceId} serviceId={serviceId} host={host} edit={edit} />
+              <ServiceEditor
+                key={serviceId}
+                environment={
+                  <ServiceEnvironment
+                    hostId={hostId}
+                    revision={snapshot.revision}
+                    host={host}
+                    serviceId={serviceId}
+                    redeploy={redeploy}
+                  />
+                }
+                serviceId={serviceId}
+                host={host}
+                edit={edit}
+              />
             )}
           </div>
         </TabsContent>
@@ -383,7 +413,17 @@ function readImage(values: FormData): Service["image"] {
   };
 }
 
-function ServiceEditor({ serviceId, host, edit }: { serviceId: string; host: Host; edit: Edit }) {
+function ServiceEditor({
+  serviceId,
+  host,
+  environment,
+  edit,
+}: {
+  environment: ReactNode;
+  serviceId: string;
+  host: Host;
+  edit: Edit;
+}) {
   const service = host.services[serviceId];
   const [image, setImage] = useState(service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
@@ -616,6 +656,7 @@ function ServiceEditor({ serviceId, host, edit }: { serviceId: string; host: Hos
             </TabsContent>
           )}
           <TabsContent value="runtime" className="pt-4">
+            {environment}
             <RuntimeSettings host={host} serviceId={serviceId} service={service} edit={edit} />
           </TabsContent>
         </Tabs>

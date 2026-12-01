@@ -249,6 +249,7 @@ export default function App() {
                     <Workspace
                       {...config.data}
                       onDeploy={(host) => deployment.mutate(host)}
+                      deploying={deployment.isPending}
                       onChange={(number) => {
                         setPull(number);
                         selectPage("changes");

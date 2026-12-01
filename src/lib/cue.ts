@@ -38,6 +38,8 @@ export interface Healthcheck {
 export interface Service {
   image: { source: string; target: string };
   compose: {
+    env_file?: { path: string }[];
+    environment?: Record<string, string>;
     networks?: string[];
     network_mode?: string;
     depends_on?: Record<string, { condition: string }>;

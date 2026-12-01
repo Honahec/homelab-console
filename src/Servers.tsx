@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, KeyRound, ServerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,9 +35,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { environmentFiles } from "@/lib/environment-sources";
+import { useEnvironmentWrite, useHostOperations } from "./lib/environment";
 import { api } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
-import { actionSecrets, encryptEnvironment } from "@/lib/credentials";
+import { actionSecrets } from "@/lib/credentials";
 import { cue, options } from "@/lib/cue";
 import type { Host } from "@/lib/cue";
 import { EnumField, Issue } from "./Controls";
@@ -139,12 +141,6 @@ export function AddHost({
   );
 }
 
-interface OperationState {
-  runs: { id: number; title: string; status: string; conclusion: string | null }[];
-  ready: boolean;
-  recipient?: string;
-}
-
 export function HostOperations({
   hostId,
   host,
@@ -162,11 +158,7 @@ export function HostOperations({
   const [migrationOpen, setMigrationOpen] = useState(false);
   const base = "hosts/" + hostId;
   const managed = host.metadata.credentials === "managed";
-  const operations = useQuery({
-    queryKey: ["host", hostId],
-    queryFn: () => api<OperationState>(base),
-    refetchInterval: (query) => (query.state.data?.runs[0]?.status === "completed" ? false : 8000),
-  });
+  const operations = useHostOperations(hostId);
   const action = useMutation({
     mutationFn: (action: { path: string; body: object }) =>
       api<{ number?: number | null; id?: number }>(base + "/" + action.path, {
@@ -232,21 +224,7 @@ export function HostOperations({
       void queryClient.invalidateQueries({ queryKey: ["host", hostId] });
     },
   });
-  const writeEnvironment = useMutation({
-    mutationFn: async (value: string) => {
-      const recipient = operations.data?.recipient;
-      if (!recipient) throw new Error("该主机未登记环境加密密钥。");
-      if (/[\0\r\n]/.test(value)) throw new Error("请使用单行环境变量值。");
-      const payload = await encryptEnvironment(recipient, {
-        ...environment,
-        value,
-        revision: snapshot.revision,
-        host: hostId,
-      });
-      return api(base + "/environment", { revision: snapshot.revision, payload });
-    },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["host", hostId] }),
-  });
+  const writeEnvironment = useEnvironmentWrite(hostId, snapshot.revision, operations.data?.recipient);
   const current = operations.data?.runs[0];
   const pending = current && current.status !== "completed";
   const ready = operations.data?.ready;
@@ -259,13 +237,7 @@ export function HostOperations({
   const newestAdopted = operations.data?.runs.find(
     (run) => run.title === "adopt · " + hostId && run.conclusion === "success",
   );
-  const envFiles = Object.fromEntries(
-    Object.entries(host.services)
-      .filter(([, service]) => service.env)
-      .map(([file, service]) => [file, Object.keys(service.env ?? {})]),
-  );
-  if (host.hostEnv && Object.keys(host.hostEnv).length)
-    envFiles[hostId] = Object.keys(host.hostEnv);
+  const envFiles = environmentFiles(host, hostId);
 
   return (
     <Card>
@@ -468,7 +440,7 @@ export function HostOperations({
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            {ready && Object.keys(envFiles).length > 0 && (
+            {ready && envFiles.size > 0 && (
               <Sheet>
                 <SheetTrigger render={<Button variant="outline" />}>设置环境变量</SheetTrigger>
                 <SheetContent className="overflow-y-auto">
@@ -479,23 +451,20 @@ export function HostOperations({
                     className="p-4"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      const form = event.currentTarget;
-                      const value = String(new FormData(form).get("value") ?? "");
-                      form.reset();
-                      writeEnvironment.mutate(value);
+                      writeEnvironment.submit(event.currentTarget, environment.file, environment.key);
                     }}
                   >
                     <FieldGroup>
                       <EnumField
                         label="环境文件"
                         value={environment.file}
-                        values={Object.keys(envFiles)}
+                        values={[...envFiles.keys()]}
                         change={(file) => setEnvironment({ file, key: "" })}
                       />
                       <EnumField
                         label="变量名"
                         value={environment.key}
-                        values={envFiles[environment.file] ?? []}
+                        values={envFiles.get(environment.file) ?? []}
                         change={(key) => setEnvironment({ ...environment, key })}
                       />
                       <Field>
@@ -508,7 +477,7 @@ export function HostOperations({
                           maxLength={8192}
                         />
                       </Field>
-                      <Issue error={action.error} />
+                      <Issue error={writeEnvironment.error} />
                       <Button
                         type="submit"
                         disabled={!environment.key || writeEnvironment.isPending}

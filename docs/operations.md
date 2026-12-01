@@ -90,3 +90,14 @@ private project. Bootstrap the host with its trusted SSH fingerprint and a
 disposable administrative SSH key. When ready, merge its service configuration.
 The private deploy workflow selects active hosts and records their verification
 results. Keep application values under `/srv/homelab/env/` on the server.
+
+In **Container settings → Environment variables**, each declared container
+variable shows its source. For a service env file or a declared host variable,
+select **Set new value** beside the source key. The browser encrypts the value
+for the host. The write task updates the key or appends it if missing. A host
+key can supply several services. Inline Compose constants are maintained in
+the private configuration PR.
+
+After the write task succeeds, select **Redeploy this host** to apply the
+values. You can finish several writes before deploying once. Follow the run
+in the deployment history.
