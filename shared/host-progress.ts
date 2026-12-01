@@ -1,6 +1,7 @@
 export interface HostRun {
   id: number;
   title: string;
+  url: string;
   status: string;
   conclusion: string | null;
 }

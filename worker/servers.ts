@@ -278,6 +278,7 @@ serverRoutes.get("/:host", async (c) => {
     runs: runs.map((run) => ({
       id: run.id,
       title: run.display_title,
+      url: run.html_url,
       status: run.status,
       conclusion: run.conclusion,
     })),
