@@ -341,7 +341,7 @@
     "imageSource": "镜像来源",
     "imageSourceHelp": "主机从此地址拉取镜像。使用 SHA-256 摘要或 sha- 提交标签锁定版本。",
     "deploymentTag": "部署标签",
-    "deploymentTagHelp": "主机为拉取的镜像设置此标签，Compose 通过它启动容器。更换来源时也需更新部署标签。",
+    "deploymentTagHelp": "Compose 使用此标签启动容器。填写镜像来源后会自动生成标签，也可以手动修改。",
     "networkAndPorts": "网络和端口",
     "networkMode": "网络模式",
     "networkModeHelp": "默认使用容器网络。host 共用主机网络，none 关闭容器的外部网络连接。",

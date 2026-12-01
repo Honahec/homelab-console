@@ -142,6 +142,21 @@ export async function cue<T>(request: EditorRequest): Promise<T> {
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addSchema(schema, "host");
 export const validImage = ajv.compile<Service["image"]>({ $ref: "host#/$defs/Image" });
+const pinnedImage = new RegExp(schema.$defs.Image.properties.source.pattern);
+
+export function suggestedDeploymentTag(source: string): string {
+  const address = source.trim();
+  if (!pinnedImage.test(address)) return "";
+
+  const [name, digest] = address.split("@sha256:");
+  if (digest) {
+    // Strip an optional source tag while keeping the registry port.
+    const repository = name.replace(/:[^/:]+$/, "");
+    return repository + ":sha256-" + digest;
+  }
+  return name.replace(/:sha-([0-9a-f]+)$/, ":deploy-sha-$1");
+}
+
 export const validPort = ajv.compile<Port>({ $ref: "host#/$defs/PortBinding" });
 export const logSizePattern = schema.$defs.Logging.properties.options.properties["max-size"].pattern;
 

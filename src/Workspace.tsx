@@ -65,7 +65,7 @@ import { AddServiceVariables, InitialEnvironmentFields } from "./InitialEnvironm
 import { readInitialEnvironment, serviceEnvFiles } from "./lib/initial-environment";
 import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
-import { cue, options, validImage, validPort } from "@/lib/cue";
+import { cue, options, suggestedDeploymentTag, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
 import { EnumField, Issue, ListFieldHeader, NetworkField, SectionActions } from "./Controls";
 import {
@@ -865,7 +865,14 @@ function ServiceEditor({
     };
   }
   const formProps = { serviceId, service, host, original, revert, busy };
-  const [image, setImage] = useFormDraft("image/address", service.image);
+  const [source, setSource] = useFormDraft("image/source", service.image.source);
+  const [customTarget, setCustomTarget] = useFormDraft<string | undefined>(
+    "image/target",
+    undefined,
+  );
+  const defaultTarget =
+    source.trim() === service.image.source ? service.image.target : suggestedDeploymentTag(source);
+  const target = customTarget ?? defaultTarget;
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useFormDraft("network/ports", service.ports);
   const [mode, setMode] = useFormDraft("network/mode", service.compose.network_mode ?? "");
@@ -873,18 +880,24 @@ function ServiceEditor({
   const [portError, setPortError] = useState("");
 
   const imageDirty =
-    image.source.trim() !== service.image.source || image.target.trim() !== service.image.target;
+    source.trim() !== service.image.source || target.trim() !== service.image.target;
 
   function updateImage(field: keyof Service["image"], value: string) {
-    setImage((current) => ({ ...current, [field]: value }));
-    setImageErrors((current) => ({ ...current, [field]: undefined }));
+    if (field === "source") {
+      setSource(value);
+      setImageErrors((current) => ({
+        target: customTarget === undefined ? undefined : current.target,
+      }));
+    } else {
+      setCustomTarget(value === defaultTarget ? undefined : value);
+      setImageErrors((current) => ({ source: current.source }));
+    }
   }
 
   function reviewImage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!imageDirty || busy) return;
     const updated = readImage(new FormData(event.currentTarget));
-    setImage(updated);
     if (!validImage(updated)) {
       const invalidFields = validImage.errors?.map((error) => error.instancePath);
       setImageErrors({
@@ -989,14 +1002,14 @@ function ServiceEditor({
                   <div className="flex items-center gap-1">
                     <FieldLabel htmlFor="image-source">{t("help.imageSource")}</FieldLabel>
                     <EditMark
-                      state={editState(original?.image.source, service.image.source, image.source)}
+                      state={editState(original?.image.source, service.image.source, source)}
                     />
                   </div>
                   <Input
                     id="image-source"
                     name="source"
                     spellCheck={false}
-                    value={image.source}
+                    value={source}
                     onChange={(event) => updateImage("source", event.target.value)}
                     aria-invalid={Boolean(imageErrors.source)}
                     aria-describedby={imageErrors.source ? "image-source-feedback" : undefined}
@@ -1010,14 +1023,14 @@ function ServiceEditor({
                   <div className="flex items-center gap-1">
                     <FieldLabel htmlFor="image-target">{t("help.deploymentTag")}</FieldLabel>
                     <EditMark
-                      state={editState(original?.image.target, service.image.target, image.target)}
+                      state={editState(original?.image.target, service.image.target, target)}
                     />
                   </div>
                   <Input
                     id="image-target"
                     name="target"
                     spellCheck={false}
-                    value={image.target}
+                    value={target}
                     onChange={(event) => updateImage("target", event.target.value)}
                     aria-invalid={Boolean(imageErrors.target)}
                     aria-describedby={imageErrors.target ? "image-target-feedback" : undefined}
@@ -1218,6 +1231,8 @@ function NewService({
   const [open, setOpen] = useState(false);
   const [networks, setNetworks] = useState([options.network[0]]);
   const [source, setSource] = useState("");
+  const [customTarget, setCustomTarget] = useState<string>();
+  const defaultTarget = suggestedDeploymentTag(source);
   async function stageService(values: FormData) {
     const id = String(values.get("service")).trim();
     const image = readImage(values);
@@ -1242,6 +1257,7 @@ function NewService({
         if (add.isPending) return;
         if (next) {
           setSource("");
+          setCustomTarget(undefined);
           setNetworks([options.network[0]]);
           add.reset();
         }
@@ -1280,7 +1296,16 @@ function NewService({
             </Field>
             <Field>
               <FieldLabel htmlFor="new-target">{t("help.deploymentTag")}</FieldLabel>
-              <Input id="new-target" name="target" required />
+              <Input
+                id="new-target"
+                name="target"
+                required
+                value={customTarget ?? defaultTarget}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCustomTarget(value === defaultTarget ? undefined : value);
+                }}
+              />
             </Field>
             <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
             <fieldset disabled={add.isPending}>

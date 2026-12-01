@@ -342,7 +342,7 @@
     "imageSource": "Image source",
     "imageSourceHelp": "The host pulls the image from this address. Pin a version with a SHA-256 digest or a sha- commit tag.",
     "deploymentTag": "Deployment tag",
-    "deploymentTagHelp": "The host tags the pulled image for Compose to start it. Change the deployment tag when changing the source.",
+    "deploymentTagHelp": "Compose uses this tag to start the container. Enter an image source to generate a tag, or edit the tag yourself.",
     "networkAndPorts": "Network and ports",
     "networkMode": "Network mode",
     "networkModeHelp": "Containers use container networking by default. Use host to share the host network or none to disable external networking.",
