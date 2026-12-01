@@ -472,8 +472,10 @@ export function HostOperations({
                         <Input
                           id="env-value"
                           name="value"
-                          type="password"
+                          type="text"
                           autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
                           maxLength={8192}
                         />
                       </Field>

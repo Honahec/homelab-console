@@ -162,9 +162,11 @@ export function ServiceEnvironment({
                 <Input
                   key={selected.key}
                   id="service-env-value"
-                  type="password"
+                  type="text"
                   name="value"
-                  autoComplete="new-password"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   maxLength={8192}
                   disabled={!target?.file || write.isPending}
                 />
