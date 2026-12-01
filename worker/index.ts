@@ -526,6 +526,10 @@ app.get("/api/deployments/:id", async (c) => {
     owner,
     repo,
     run_id,
+  }).catch((error: unknown) => {
+    if (error instanceof Error && "status" in error && error.status === 404)
+      throw new HTTPException(404, {message:"暂时未找到此运行。"});
+    throw error;
   });
   if (run.path !== ".github/workflows/deploy.yml")
     return c.json({ error: "Choose a deployment run" }, 400);

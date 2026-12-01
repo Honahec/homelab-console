@@ -6,6 +6,11 @@ export interface Project {
   pending: boolean;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {super(message); this.status = status;}
+}
+
 export async function api<T>(path: string, body?: unknown, targetId = projectId): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -16,7 +21,7 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "请求失败");
+  if (!response.ok) throw new ApiError(result.error || "请求失败", response.status);
   return result as T;
 }
 

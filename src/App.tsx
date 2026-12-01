@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, GitPullRequest, Layers3, FolderGit2, LogIn, LogOut, Server, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
+  SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -38,6 +38,7 @@ import { Changes, Deployments } from "./Activity";
 
 import { ConsoleUpdate } from "./ConsoleUpdate";
 import { PrivateDeploymentUpdate } from "./PrivateDeploymentUpdate";
+import { navigate, positiveId, useLocationParams } from "./lib/navigation";
 import { Projects } from "./Projects";
 
 const Workspace = lazy(() =>
@@ -50,11 +51,28 @@ const navigation = [
   { key: "deployments", label: "部署记录", icon: Workflow },
 ] as const;
 
-type Page = (typeof navigation)[number]["key"];
+function NavigationItems() {
+  const params = useLocationParams();
+  const {isMobile,setOpenMobile} = useSidebar();
+  return navigation.map(({key,label,icon: Icon}) => <SidebarMenuItem key={key}>
+    <SidebarMenuButton isActive={(params.get("page") ?? "servers") === key} tooltip={label}
+      onClick={() => {
+        navigate({page:key,pull:undefined,run:undefined});
+        if (isMobile) {
+          setOpenMobile(false);
+          requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus());
+        }
+      }}>
+      <Icon /><span>{label}</span>
+    </SidebarMenuButton>
+  </SidebarMenuItem>);
+}
 
 export default function App() {
-  const [page, selectPage] = useState<Page>("servers");
-  const [pull, setPull] = useState<number>();
+  const params = useLocationParams();
+  const page = navigation.find(item=>item.key===params.get("page"))?.key ?? "servers";
+  const pull = positiveId(params.get("pull"));
+  const setPull = (number?: number) => navigate({page:"changes",pull:number,run:undefined});
   const pageLabel = navigation.find((item) => item.key === page)?.label;
   const showingChange = page === "changes" && pull !== undefined;
   const session = useQuery({
@@ -84,9 +102,10 @@ export default function App() {
   });
   const deployment = useMutation({
     mutationFn: (host: string) =>
-      api("deployments", { host, revision: config.data?.snapshot.revision }),
-    onSuccess: () => {
-      selectPage("deployments");
+      api<{id:number}>("deployments", { host, revision: config.data?.snapshot.revision }),
+    onSuccess: ({id}, host) => {
+      sessionStorage.setItem("deployment:" + projectId + ":" + id, host);
+      navigate({page:"deployments",run:id,pull:undefined});
       void queryClient.invalidateQueries({ queryKey: ["deployments"] });
     },
   });
@@ -137,7 +156,7 @@ export default function App() {
               <SidebarMenuItem>
                 <SidebarMenuButton
                   size="lg"
-                  onClick={() => selectPage("servers")}
+                  onClick={() => navigate({page:"servers"})}
                   tooltip="Homelab 控制台"
                 >
                   <Layers3 className="text-primary" />
@@ -150,21 +169,7 @@ export default function App() {
             <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {navigation.map(({ key, label, icon: Icon }) => (
-                    <SidebarMenuItem key={key}>
-                      <SidebarMenuButton
-                        isActive={page === key}
-                        tooltip={label}
-                        onClick={() => {
-                          if (key === "changes") setPull(undefined);
-                          selectPage(key);
-                        }}
-                      >
-                        <Icon />
-                        <span>{label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
+                  <NavigationItems />
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -252,7 +257,6 @@ export default function App() {
                       deploying={deployment.isPending}
                       onChange={(number) => {
                         setPull(number);
-                        selectPage("changes");
                         void queryClient.invalidateQueries({ queryKey: ["changes"] });
                       }}
                     />
@@ -268,7 +272,6 @@ export default function App() {
                 revision={config.data?.snapshot.revision}
                 onChange={(number) => {
                   setPull(number);
-                  selectPage("changes");
                 }}
               />
             )}

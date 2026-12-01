@@ -1,3 +1,4 @@
+import { projectId } from "./lib/api";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +40,8 @@ export function ServiceEnvironment({
   const target = sources.find((source) => source.key === selected?.key);
   const affectedServices =
     target?.file === hostId ? servicesUsingHostKey(host, hostId, target.key) : [];
-  const [runId, setRunId] = useState<number>();
+  const receipt = "env-run:" + projectId + ":" + hostId + ":" + serviceId;
+  const [runId, setRunId] = useState<number | undefined>(()=>Number(sessionStorage.getItem(receipt)) || undefined);
   const operations = useHostOperations(hostId, managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
   const write = useEnvironmentWrite(hostId, revision, operations.data?.recipient);
@@ -150,6 +152,7 @@ export function ServiceEnvironment({
                 event.preventDefault();
                 if (!target?.file) return;
                 write.submit(event.currentTarget, target.file, target.key, ({ id }) => {
+                  sessionStorage.setItem(receipt,String(id));
                   setRunId(id);
                   select(undefined);
                 });

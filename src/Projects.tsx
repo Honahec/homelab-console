@@ -77,10 +77,10 @@ export function Projects({
               </Button>
             )
           )}
-          <Tabs defaultValue="bind">
+          <Tabs defaultValue="bind" onValueChange={()=>{if (!task.isPending) task.reset();}}>
             <TabsList>
-              <TabsTrigger value="bind">绑定已有项目</TabsTrigger>
-              <TabsTrigger value="create">新建私有项目</TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="bind">绑定已有项目</TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="create">新建私有项目</TabsTrigger>
             </TabsList>
             <TabsContent value="bind">
               <form

@@ -1,3 +1,5 @@
+import { navigate, positiveId, useLocationParams } from "./lib/navigation";
+import { projectId, ApiError } from "./lib/api";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -121,7 +123,7 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 className="text-3xl font-semibold tracking-tight">变更审阅</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">变更审阅</h1>
       <Issue error={list.error || detail.error || action.error || rollback.error} />
       {detail.isFetching && !detail.data && number !== undefined && (
         <Spinner aria-label="正在读取变更" />
@@ -256,7 +258,7 @@ export function Changes({
       ) : (
         <Card>
           <CardContent>
-            {list.isPending ? (
+            {list.isError && !list.data ? <Button variant="outline" onClick={()=>void list.refetch()}>重试读取变更</Button> : list.isPending ? (
               <Spinner aria-label="正在读取变更" />
             ) : list.data?.changes.length ? (
               <Table>
@@ -298,7 +300,8 @@ export function Deployments({
   revision?: string;
   onChange: (pull: number) => void;
 }) {
-  const [selected, select] = useState<number>();
+  const selected = positiveId(useLocationParams().get("run"));
+  const select = (run?: number) => navigate({page:"deployments",run});
   const popup = useRef<HTMLDivElement>(null);
   const runs = useQuery({
     queryKey: ["deployments"],
@@ -307,17 +310,17 @@ export function Deployments({
   });
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 className="text-3xl font-semibold tracking-tight">部署记录</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">部署记录</h1>
       <Issue error={runs.error} />
-      <Dialog>
+      <Dialog open={selected !== undefined} onOpenChange={open=>{if (!open) select(undefined);}}>
         <Card>
           <CardHeader>
             <CardTitle>GitHub Actions</CardTitle>
           </CardHeader>
           <CardContent>
-            {runs.isPending ? (
+            {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>重试读取部署记录</Button> : runs.isPending ? (
               <Spinner aria-label="正在读取部署记录" />
-            ) : (
+            ) : !runs.data?.runs.length ? <p>暂无部署记录。</p> : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -386,7 +389,7 @@ export function Deployments({
               id={selected}
               revision={revision}
               onChange={onChange}
-              onDispatch={(next) => select((current) => current === selected ? next : current)}
+              onDispatch={(next) => { if (Number(new URLSearchParams(location.search).get("run")) === selected) select(next); }}
             />
           </DialogContent>
         )}
@@ -443,6 +446,8 @@ function DeploymentDetail({
     queryFn: () => api<{ log: string }>("deployments/" + id + "/log/" + job),
     enabled: job !== undefined,
   });
+  const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
+  const awaiting = dispatchedHost && !run.data && (!run.error || (run.error instanceof ApiError && run.error.status === 404));
   const source = run.data?.source;
   const consolePull = source?.consoleChange ? source.pull : undefined;
   return (
@@ -452,7 +457,8 @@ function DeploymentDetail({
       tabIndex={0}
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
-      <Issue error={run.error || log.error || retry.error} />
+      <Issue error={(!awaiting && run.error) || log.error || retry.error} />
+      {awaiting && <p role="status">{dispatchedHost} 的部署任务已提交，等待 GitHub Actions 确认…</p>}
       {run.isPending && <Spinner aria-label="正在读取发布结果" />}
       {run.data?.superseded && <p role="status">部署配置已有更新，本次未操作服务器。</p>}
       {run.data && source && (
