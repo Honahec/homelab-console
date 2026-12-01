@@ -31,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { logSizePattern, options } from "@/lib/cue";
 import type { Endpoint, Host, Mount, Service, Site } from "@/lib/cue";
-import { EnumField, Issue, ReferenceField } from "./Controls";
+import { EnumField, Issue, ListFieldHeader, ReferenceField, SectionActions } from "./Controls";
 
 export type Edit = (
   label: string,
@@ -292,10 +292,7 @@ export function StartupSettings(props: ServiceFormProps) {
             </>
           )}
         </FieldSet>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit">暂存启动配置变更</Button>
-          {props.revert}
-        </div>
+        <SectionActions revert={props.revert} />
       </FieldGroup>
     </form>
   );
@@ -427,10 +424,7 @@ export function ResourceSettings(props: ServiceFormProps) {
             )}
           />
         </Field>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit">暂存资源与权限变更</Button>
-          {props.revert}
-        </div>
+        <SectionActions revert={props.revert} />
       </FieldGroup>
     </form>
   );
@@ -467,6 +461,22 @@ export function MountForm({
       }}
     >
       <FieldGroup>
+        <ListFieldHeader
+          title="挂载列表"
+          state={editState(original?.mounts ?? [], service.mounts ?? [], mounts)}
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setMounts([...mounts, { kind: "bind", path: "", target: "", access: "rw" }])
+            }
+          >
+            <Plus data-icon="inline-start" />
+            添加挂载
+          </Button>
+        </ListFieldHeader>
         {mounts.length === 0 && <FieldDescription>暂无挂载。</FieldDescription>}
         {mounts.map((mount, index) => (
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
@@ -528,20 +538,7 @@ export function MountForm({
             </div>
           </div>
         ))}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              setMounts([...mounts, { kind: "bind", path: "", target: "", access: "rw" }])
-            }
-          >
-            添加挂载
-          </Button>
-          <Button type="submit">暂存挂载变更</Button>
-          {revert}
-          <EditMark state={editState(original?.mounts ?? [], service.mounts ?? [], mounts)} />
-        </div>
+        <SectionActions revert={revert} />
       </FieldGroup>
     </form>
   );
