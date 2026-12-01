@@ -14,6 +14,12 @@ function subscribe(listener: () => void) {
 function notify() {
   listeners.forEach((listener) => listener());
 }
+export function useHasFormDraft(form: string) {
+  const prefix = useContext(DraftScope) + "/" + form + "/";
+  return useSyncExternalStore(subscribe, () =>
+    Array.from(fields.keys()).some((key) => key.startsWith(prefix)),
+  );
+}
 export function clearFormDrafts(scope: string) {
   for (const key of fields.keys()) if (key.startsWith(scope + "/")) fields.delete(key);
   notify();

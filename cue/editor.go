@@ -21,12 +21,14 @@ import (
 )
 
 type request struct {
-	Action string                     `json:"action"`
-	Files  map[string]string          `json:"files"`
-	Source string                     `json:"source"`
-	Path   []string                   `json:"path"`
-	Values map[string]json.RawMessage `json:"values"`
-	Remove []string                   `json:"remove"`
+	Original string                     `json:"original"`
+	Paths    [][]string                 `json:"paths"`
+	Action   string                     `json:"action"`
+	Files    map[string]string          `json:"files"`
+	Source   string                     `json:"source"`
+	Path     []string                   `json:"path"`
+	Values   map[string]json.RawMessage `json:"values"`
+	Remove   []string                   `json:"remove"`
 }
 
 func run(req request) (any, error) {
@@ -59,6 +61,8 @@ func run(req request) (any, error) {
 	case "format":
 		source, err := format.Source([]byte(req.Source))
 		return string(source), err
+	case "restore":
+		return restoreFields(req)
 	case "edit":
 		return editFields(req)
 	default:
@@ -73,13 +77,21 @@ func editFields(req request) (string, error) {
 	}
 	decls := file.Decls
 	var parent *ast.StructLit
-	for _, label := range req.Path {
+	for i, label := range req.Path {
 		field, err := findField(decls, label)
 		if err != nil {
 			return "", err
 		}
 		if field == nil {
-			return "", fmt.Errorf("field %q is not declared in the file", label)
+			// Compose overrides are optional on a service inheriting defaults.
+			if i != len(req.Path)-1 || label != "compose" || parent == nil {
+				return "", fmt.Errorf("field %q is not declared in the file", label)
+			}
+			if len(req.Values) == 0 {
+				return req.Source, nil
+			}
+			field = &ast.Field{Label: ast.NewIdent(label), Value: &ast.StructLit{}}
+			parent.Elts = append(parent.Elts, field)
 		}
 		structure, ok := field.Value.(*ast.StructLit)
 		if !ok {
