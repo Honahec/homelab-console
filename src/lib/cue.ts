@@ -148,13 +148,10 @@ export function suggestedDeploymentTag(source: string): string {
   const address = source.trim();
   if (!pinnedImage.test(address)) return "";
 
-  const [name, digest] = address.split("@sha256:");
-  if (digest) {
-    // Strip an optional source tag while keeping the registry port.
-    const repository = name.replace(/:[^/:]+$/, "");
-    return repository + ":sha256-" + digest;
-  }
-  return name.replace(/:sha-([0-9a-f]+)$/, ":deploy-sha-$1");
+  const reference = address.slice(address.lastIndexOf("/") + 1);
+  const [name] = reference.split(/[:@]/, 1);
+  const hash = reference.slice(reference.lastIndexOf(":") + 1).replace(/^sha-/, "");
+  return name ? `homelab/${name}:sha-${hash.slice(0, 12)}` : "";
 }
 
 export const validPort = ajv.compile<Port>({ $ref: "host#/$defs/PortBinding" });
