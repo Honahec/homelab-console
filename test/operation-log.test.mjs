@@ -3,7 +3,7 @@ import test from "node:test";
 import { Hono } from "hono";
 import app from "../worker/index.ts";
 import { createSession, selectProject } from "../worker/session.ts";
-import { deploymentFailure } from "../worker/deployment-diagnostics.ts";
+import { diagnoseDeployment } from "../worker/deployment-diagnostics.ts";
 import { githubDenial } from "../worker/github-diagnostics.ts";
 
 test("permission alternatives are preserved and rate limits take precedence", () => {
@@ -19,17 +19,29 @@ test("permission alternatives are preserved and rate limits take precedence", ()
   assert.equal(githubDenial(404, headers, "", "actions=read"), undefined);
 });
 
-test("deployment diagnosis recognizes emitted errors and ignores echoed shell commands", () => {
-  const message = "No GHCR credential is available.";
-  assert.equal(deploymentFailure('  echo "::error::' + message + '"'), undefined);
-  assert.equal(
-    deploymentFailure("2026-12-01T10:12:13.125Z ##[error]" + message),
-    "ghcrCredentials",
-  );
-  assert.equal(
-    deploymentFailure("insufficient disk space: 123 KiB available, need 456 KiB"),
-    "diskSpace",
-  );
+test("deployment diagnosis identifies emitted errors, preserves evidence and skips runner commands", () => {
+  const disk = "insufficient disk space: 123 KiB available, need 456 KiB";
+  const log = [
+    "##[group]Run bash deploy.sh",
+    "No GHCR credential is available.",
+    "##[endgroup]",
+    '  echo "::error::No GHCR credential is available."',
+    "2026-12-01T10:12:13.125Z \x1b[31m##[error]" + disk + "\x1b[0m",
+    "##[error]Process completed with exit code 1.",
+  ].join("\r\n");
+  assert.deepEqual(diagnoseDeployment(log, "failure"), { reason: "diskSpace", evidence: disk });
+  for (const [line, reason] of [
+    ["ssh: connect to host web.example port 22: Connection refused", "sshRefused"],
+    ["ssh: connect to host web.example port 22: Connection timed out", "sshUnreachable"],
+    ["Error response from daemon: Bind for 0.0.0.0:8080 failed: port is already allocated", "portInUse"],
+    ["Error response from daemon: manifest for example/web:2 not found: manifest unknown", "imageManifest"],
+    ["dependency failed to start: container demo-web-1 is unhealthy", "containerUnhealthy"],
+  ]) assert.deepEqual(diagnoseDeployment(line, "failure"), { reason, evidence: line });
+  assert.deepEqual(diagnoseDeployment("::error file=app.cue::unexpected field", "failure"),
+    { reason: "deploymentFailed", evidence: "unexpected field" });
+  assert.deepEqual(diagnoseDeployment("##[error]Process completed with exit code 1.", "timed_out"),
+    { reason: "deploymentTimeout", evidence: undefined });
+  assert.deepEqual(diagnoseDeployment(log, "success"), {});
 });
 
 test("verified project receives sanitized errors, and revoked access prevents reading history", async (t) => {

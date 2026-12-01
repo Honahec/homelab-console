@@ -116,4 +116,4 @@ For sign-in, binding failures, console updates, or operations rejected before th
 
 A GitHub permission hint lists permission names and access levels. A plus joins permissions required together and a slash separates alternatives. Check the App installation on the target repository and the signed-in user’s access. A 404 can also mean a resource was moved or hidden.
 
-For an accepted deployment, open the run in **Deployment history**. The detail shows each failed job and its first failed step. It opens the first failed job’s log and identifies known diagnostics such as an SSH fingerprint mismatch or insufficient disk space when present in the available output.
+Open the run in **Deployment history** to see the failed job and step. The console shows a recognized cause, a suggested check and the matching log line when available. Expand the step output to see errors and warnings in context, or follow the job link for the complete log. For example, a refused SSH connection points to the listening port, while a rejected public key points to the deployment user’s authorized keys. New operation log entries include the diagnosis code when available.

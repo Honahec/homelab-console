@@ -75,7 +75,14 @@
     "cleaningUp": "Cleaning up…",
     "cleanUp": "Clean up",
     "jobFailed": "Failed job",
-    "failedStep": "Failed step"
+    "failedStep": "Failed step",
+    "stepOutput": "Failed step output",
+    "jobOutput": "Job output",
+    "logTail": "Showing the last 96 KiB of output.",
+    "emptyLog": "No output available.",
+    "errorPrefix": "Error",
+    "warningPrefix": "Warning",
+    "githubJob": "View {{name}} on GitHub"
   },
   "forms": {
     "removeService": "Remove service",
@@ -610,13 +617,24 @@
     "requestFailed": "Request failed"
   },
   "diagnosis": {
-    "deploymentFailed": "GitHub Actions reported a failed or timed-out deployment. Open its run for the failed step.",
+    "deploymentFailed": "The deployment failed. The available output does not identify a known cause.",
     "sshFingerprint": "The server’s SSH host key differs from the pinned fingerprint. Verify the fingerprint on the server.",
     "sshFingerprintMissing": "The managed host has no pinned SSH fingerprint.",
     "sshAddress": "The SSH host or port is invalid. Check the production environment variables.",
     "ghcrCredentials": "No credential was available to sign in to GHCR.",
     "revisionChanged": "The requested revision is no longer at the head of main. Reload before deploying.",
-    "diskSpace": "Available disk space is below the host’s configured minimum.",
-    "sshKeyRejected": "The SSH server rejected public-key authentication. Check the deployment user and authorized key."
+    "diskSpace": "Free disk space is below the deployment minimum. Check available space on the host before retrying.",
+    "sshKeyRejected": "The SSH server rejected public-key authentication. Check the deployment user and authorized key.",
+    "deploymentTimeout": "The job reached its time limit. Check the last output from the running step for a stalled command.",
+    "sshUnreachable": "The runner could not reach the SSH service. Check the host address, route and firewall rules for the SSH port.",
+    "sshRefused": "The host refused the SSH connection. Verify that SSH is listening on the configured port.",
+    "sshDns": "The runner could not resolve the SSH hostname. Check the configured name and its DNS record.",
+    "diskFull": "A write failed because the disk is full. Check free space and inodes on the filesystem named in the output.",
+    "imageAccess": "The registry denied access to the image. Verify the image name and the deployment credential’s pull access.",
+    "imageManifest": "The registry has no matching image manifest. Verify the tag or digest and platform.",
+    "portInUse": "Docker could not bind the host port. Check which service uses it or change the published port.",
+    "containerUnhealthy": "A container failed its health check. Inspect its application logs and health check output on the host.",
+    "envPermissions": "The environment file must be a regular file with mode 0600. Check its type and permissions on the host.",
+    "envDecrypt": "The host could not decrypt an initial environment value. Verify its encryption identity and re-encrypt the value with the registered host key."
   }
 }

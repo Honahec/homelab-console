@@ -58,7 +58,7 @@ const tree = { tree: paths.map((path) => ({ type: "blob", path })) };
 function mockGitHub(t, handle) {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    const key = options.method + " " + new URL(url).pathname;
+    const key = (options.method ?? "GET") + " " + new URL(url).pathname;
     calls.push(key);
     const result = handle(key, options.body && JSON.parse(options.body), new URL(url));
     assert.notEqual(result, undefined, key);
@@ -145,6 +145,47 @@ test("cancellation targets the current deployment attempt and waits for GitHub's
   assert.equal(completed.conclusion, "cancelled");
   assert.equal((await submit(2)).status, 409);
   assert.equal(calls.filter(key => key === cancel).length, 2);
+});
+
+test("failed run details retain the last error and record only the diagnosis in the operation log", async (t) => {
+  const path = "GET /repos/tester/lab/actions/runs/52";
+  const jobPath = "GET /repos/tester/lab/actions/jobs/97";
+  const run = { path: ".github/workflows/deploy.yml", head_sha: "a".repeat(40), status: "completed", conclusion: "failure" };
+  const step = { number: 3, name: "Configure SSH", conclusion: "failure", started_at: "2026-12-01T15:00:00Z", completed_at: "2026-12-01T15:00:10Z" };
+  const job = { id: 97, run_id: 52, conclusion: "failure", steps: [step] };
+  const line = "ssh: connect to host web.example port 22: Connection refused";
+  const events = [];
+  t.mock.method(console, "error", event => events.push(event));
+  let fallback = false;
+  mockGitHub(t, key => {
+    if (key === jobPath + "/steps/3/logs")
+      return fallback ? new Response(null, { status: 404 }) : new Response("setup\n".repeat(20000) + line + "\n");
+    if (key === jobPath + "/logs")
+      return new Response("2026-12-01T14:00:00Z No GHCR credential is available.\n2026-12-01T15:00:05Z " + line);
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      [path]: run,
+      [jobPath]: job,
+      [path + "/jobs"]: { total_count: 1, jobs: [job] },
+      [path + "/artifacts"]: { artifacts: [] },
+      ["GET /repos/tester/lab/commits/" + run.head_sha + "/pulls"]: [],
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const { preview, jobs } = await (await request("deployments/52", undefined, "9")).json();
+  assert.equal(jobs[0].failedStep, step.name);
+  assert.equal(preview.truncated, true);
+  assert.equal(preview.stepOnly, true);
+  assert.equal(preview.evidence, line);
+  assert.equal(events.at(-1).diagnosis, "sshRefused");
+  assert.doesNotMatch(JSON.stringify(events), /web\.example/);
+  fallback = true;
+  const output = await (await request("deployments/52/log/97?scope=step", undefined, "9")).json();
+  assert.equal(output.stepOnly, false);
+  assert.equal(output.reason, "sshRefused");
+  assert.equal(output.evidence, line);
 });
 
 test("deployment history follows workflow run pages and stops at the last page", async (t) => {

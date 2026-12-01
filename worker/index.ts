@@ -24,8 +24,8 @@ import {
   readProject,
   setOAuthState,
 } from "./session.ts";
-import { deploymentFailure } from "./deployment-diagnostics.ts";
-import { readArtifact, readJobLog } from "./artifacts.ts";
+import { diagnoseDeployment } from "./deployment-diagnostics.ts";
+import { readArtifact, readDeploymentLog } from "./artifacts.ts";
 import { serverRoutes } from "./servers.ts";
 import type { Environment } from "./session.ts";
 
@@ -572,12 +572,41 @@ app.post("/api/deployments/:id/cancel", async (c) => {
   return c.json({ id: run_id }, 202);
 });
 
+interface DeploymentJob {
+  id: number | bigint;
+  conclusion: string | null;
+  steps?: { name: string; number: number; conclusion: string | null; started_at?: string | null; completed_at?: string | null }[];
+}
+
+function failedStep(job: DeploymentJob) {
+  return job.steps?.find(step => step.conclusion === "failure" || step.conclusion === "timed_out");
+}
+
+async function jobOutput(target: ReturnType<typeof repository>, job: DeploymentJob, token: string, preferStep: boolean) {
+  const step = failedStep(job);
+  const read = (number?: number) => readDeploymentLog(target, Number(job.id), token, number);
+  const output = preferStep && step
+    ? await read(step.number).catch(() => read())
+    : await read();
+  let excerpt = output.log;
+  if (step && !output.stepOnly) {
+    // Whole-job fallback may include errors from a recovered step or cleanup.
+    const start = Date.parse(step.started_at ?? "");
+    const end = Date.parse(step.completed_at ?? "") + 1000;
+    excerpt = excerpt.split("\n").filter(line => {
+      const time = Date.parse(line.split(" ", 1)[0]);
+      return time >= start && time < end;
+    }).join("\n");
+  }
+  const conclusion = step?.conclusion === "timed_out" ? "timed_out" : job.conclusion;
+  return { ...output, ...diagnoseDeployment(excerpt, conclusion) };
+}
+
 app.get("/api/deployments/:id", async (c) => {
   const run_id = numberSchema.parse(c.req.param("id"));
   const target = repository(c);
   const { owner, repo, client } = target;
   const run = await deploymentRun(target, run_id);
-  if (run.conclusion === "failure" || run.conclusion === "timed_out") c.set("diagnosis", "deploymentFailed");
   const [jobs, artifacts, pulls] = await Promise.all([
     client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
     client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
@@ -593,6 +622,10 @@ app.get("/api/deployments/:id", async (c) => {
       })
       .then(({ data }) => data, () => []),
   ]);
+  const firstFailed = jobs.find(job => job.conclusion === "failure" || job.conclusion === "timed_out");
+  const previewRequest = run.status === "completed" && firstFailed
+    ? jobOutput(target, firstFailed, c.get("session").token, true).catch(() => undefined)
+    : undefined;
   const reports = await Promise.allSettled(
     artifacts.data.artifacts
       .filter(
@@ -607,6 +640,11 @@ app.get("/api/deployments/:id", async (c) => {
         ),
       ),
   );
+  const preview = await previewRequest;
+  if (run.conclusion === "failure" || run.conclusion === "timed_out") {
+    const timedOut = run.conclusion === "timed_out" || firstFailed?.conclusion === "timed_out";
+    c.set("diagnosis", preview?.reason ?? (timedOut ? "deploymentTimeout" : "deploymentFailed"));
+  }
   const results = reports.flatMap(report => report.status === "fulfilled" ? [report.value] : []);
   const unreadable = reports.find(report => report.status === "rejected");
   if (unreadable?.reason?.status === 401) throw unreadable.reason;
@@ -625,12 +663,14 @@ app.get("/api/deployments/:id", async (c) => {
     revision: run.head_sha,
     source: deploymentSource(run, pull),
     results, reportError,
-    jobs: jobs.map(({ id, name, status, conclusion, steps }) => ({
-      failedStep: steps?.find(step => step.conclusion === "failure" || step.conclusion === "timed_out")?.name,
-      id,
-      name,
-      status,
-      conclusion,
+    preview: preview && { job: firstFailed?.id, ...preview },
+    jobs: jobs.map(job => ({
+      failedStep: failedStep(job)?.name,
+      id: job.id,
+      name: job.name,
+      status: job.status,
+      conclusion: job.conclusion,
+      url: job.html_url,
     })),
   });
 });
@@ -647,11 +687,9 @@ app.get("/api/deployments/:id/log/:job", async (c) => {
   if (run.path !== ".github/workflows/deploy.yml" || job.run_id !== run_id) {
     return c.json({ error: "Choose a job in this deployment", code: "chooseJob" }, 400);
   }
-  const log = await readJobLog(target, job_id, c.get("session").token);
-  const reason = job.conclusion === "failure" ? deploymentFailure(log) : undefined;
-  if (job.conclusion === "failure" || job.conclusion === "timed_out")
-    c.set("diagnosis", reason ?? "deploymentFailed");
-  return c.json({ log, reason });
+  const output = await jobOutput(target, job, c.get("session").token, c.req.query("scope") === "step");
+  if (output.reason) c.set("diagnosis", output.reason);
+  return c.json(output);
 });
 
 app.route("/api/hosts", serverRoutes);

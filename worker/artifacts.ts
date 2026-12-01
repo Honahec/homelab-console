@@ -47,9 +47,13 @@ export async function readArtifact(
   return JSON.parse(strFromU8(result)) as unknown;
 }
 
-export async function readJobLog(repo: Repo, jobId: number, token: string, step?: number) {
+function downloadJobLog(repo: Repo, jobId: number, token: string, step?: number) {
   const path = "/actions/jobs/" + jobId + (step === undefined ? "" : "/steps/" + step) + "/logs";
-  const response = await download(repo, path, token);
+  return download(repo, path, token);
+}
+
+export async function readJobLog(repo: Repo, jobId: number, token: string, step?: number) {
+  const response = await downloadJobLog(repo, jobId, token, step);
   if (!response.body) return "";
   const bytes = new Uint8Array(96 * 1024);
   const reader = response.body.getReader();
@@ -66,4 +70,32 @@ export async function readJobLog(repo: Repo, jobId: number, token: string, step?
     await reader.cancel();
   }
   return new TextDecoder().decode(bytes.subarray(0, offset));
+}
+
+export async function readDeploymentLog(repo: Repo, jobId: number, token: string, step?: number) {
+  const response = await downloadJobLog(repo, jobId, token, step);
+  // Keep the tail in a fixed-size ring so a large pull or build cannot hide the final error.
+  const bytes = new Uint8Array(96 * 1024);
+  let total = 0;
+  if (response.body) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.length;
+      const chunk = value.subarray(Math.max(0, value.length - bytes.length));
+      const offset = (total - chunk.length) % bytes.length;
+      const first = Math.min(bytes.length - offset, chunk.length);
+      bytes.set(chunk.subarray(0, first), offset);
+      bytes.set(chunk.subarray(first), 0);
+    }
+  }
+  const truncated = total > bytes.length;
+  const decoder = new TextDecoder();
+  const end = total % bytes.length;
+  const log = truncated
+    ? decoder.decode(bytes.subarray(end), { stream: true }) + decoder.decode(bytes.subarray(0, end))
+    : decoder.decode(bytes.subarray(0, total));
+  // Drop a partial first line when possible.
+  return { log: truncated ? log.slice(log.indexOf("\n") + 1) : log, truncated, stepOnly: step !== undefined };
 }

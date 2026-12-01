@@ -36,6 +36,10 @@ import {
 } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import type { Change, ChangeDetail, DeploymentSource, Run } from "@/lib/api";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CircleAlert } from "lucide-react";
+import type { DeploymentLog } from "../shared/deployment-log";
+import { DeploymentOutput } from "./DeploymentOutput";
 import { Status } from "./Status";
 import { Issue } from "./Controls";
 
@@ -543,7 +547,8 @@ interface RunDetail {
     previousRevision?: string;
     managed?: boolean;
   }[];
-  jobs: { id: number; name: string; failedStep?: string; status: string; conclusion: string | null }[];
+  preview?: DeploymentLog & { job: number };
+  jobs: { id: number; url?: string; name: string; failedStep?: string; status: string; conclusion: string | null }[];
 }
 
 function DeploymentCancellation({ id, run }: { id: number; run: RunDetail }) {
@@ -652,12 +657,14 @@ function DeploymentDetail({
   }));
   const showActions = rows.some(({ canRetry, legacyCount }) => canRetry || legacyCount > 0);
   const failedJobs = run.data?.jobs.filter(entry => entry.conclusion === "failure" || entry.conclusion === "timed_out") ?? [];
-  const job = selectedJob ?? failedJobs[0]?.id;
+  const job = run.data?.jobs.find(entry => entry.id === selectedJob) ?? failedJobs[0];
+  const preview = job && run.data?.preview?.job === job.id ? run.data.preview : undefined;
   const log = useQuery({
-    queryKey: ["deployments", id, job],
-    queryFn: () => api<{ log: string; reason?: string }>("deployments/" + id + "/log/" + job),
-    enabled: job !== undefined,
+    queryKey: ["deployments", id, job?.id, "output"],
+    queryFn: () => api<DeploymentLog>("deployments/" + id + "/log/" + job?.id + "?scope=step"),
+    enabled: Boolean(job && !preview),
   });
+  const output = preview ?? log.data;
   const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
   const awaiting =
     dispatchedHost &&
@@ -698,7 +705,6 @@ function DeploymentDetail({
       {run.data && <DeploymentCancellation key={run.data.attempt} id={id} run={run.data} />}
       {failedJobs.map(entry => (
         <div key={entry.id} className="grid gap-2 text-sm">
-          {job === entry.id && log.data?.reason && <p className="font-medium">{t("diagnosis." + log.data.reason)}</p>}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
             <dt className="text-muted-foreground">{t("activity.jobFailed")}</dt>
             <dd className="wrap-anywhere">{entry.name}</dd>
@@ -709,6 +715,34 @@ function DeploymentDetail({
           </dl>
         </div>
       ))}
+      <div className="flex flex-wrap gap-2">
+        {run.data?.jobs.map((entry) => (
+          <Button
+            key={entry.id}
+            variant={job?.id === entry.id ? "secondary" : "outline"}
+            size="sm"
+            className="h-auto max-w-full py-1 text-left wrap-anywhere whitespace-normal"
+            aria-pressed={job?.id === entry.id}
+            disabled={entry.status !== "completed"}
+            onClick={() => selectJob(entry.id)}
+          >
+            {t("activity.nameLogs", { name: entry.name })}
+          </Button>
+        ))}
+      </div>
+      {job && <>
+        {(job.conclusion === "timed_out" || output?.reason) && (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>{t("diagnosis." + (output?.reason ?? "deploymentTimeout"))}</AlertTitle>
+            {output?.evidence && <AlertDescription>
+              <code className="wrap-anywhere">{output.evidence}</code>
+            </AlertDescription>}
+          </Alert>
+        )}
+        {output ? <DeploymentOutput key={job.id} output={output} /> : log.isPending && <Spinner aria-label={t("activity.loadingLogs")} />}
+        {job.url && <a href={job.url} target="_blank" rel="noreferrer" className="w-fit text-sm underline underline-offset-4">{t("activity.githubJob", { name: job.name })}</a>}
+      </>}
       {entries.isError && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
           {entries.error instanceof ApiError && entries.error.key === "errors.githubPermissions"
@@ -782,29 +816,6 @@ function DeploymentDetail({
           </TableBody>
         </Table>
       )}
-      <div className="flex flex-wrap gap-2">
-        {run.data?.jobs.map((entry) => (
-          <Button
-            key={entry.id}
-            variant="outline"
-            size="sm"
-            className="h-auto max-w-full py-1 text-left wrap-anywhere whitespace-normal"
-            aria-pressed={job === entry.id}
-            disabled={entry.status !== "completed"}
-            onClick={() => selectJob(entry.id)}
-          >
-            {t("activity.nameLogs", { name: entry.name })}
-          </Button>
-        ))}
-      </div>
-      {job !== undefined &&
-        (log.data ? (
-          <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-sm/6">
-            {log.data.log}
-          </pre>
-        ) : (
-          log.isPending && <Spinner aria-label={t("activity.loadingLogs")} />
-        ))}
     </div>
   );
 }

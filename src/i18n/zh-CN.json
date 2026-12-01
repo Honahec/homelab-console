@@ -75,7 +75,14 @@
     "cleaningUp": "正在清理…",
     "cleanUp": "清理",
     "jobFailed": "失败作业",
-    "failedStep": "失败步骤"
+    "failedStep": "失败步骤",
+    "stepOutput": "失败步骤日志",
+    "jobOutput": "作业日志",
+    "logTail": "显示末尾 96 KiB 的日志。",
+    "emptyLog": "没有可显示的日志。",
+    "errorPrefix": "错误",
+    "warningPrefix": "警告",
+    "githubJob": "在 GitHub 查看 {{name}}"
   },
   "forms": {
     "removeService": "移除服务",
@@ -609,13 +616,24 @@
     "requestFailed": "请求失败"
   },
   "diagnosis": {
-    "deploymentFailed": "GitHub Actions 报告部署失败或超时，请打开对应运行查看失败步骤。",
+    "deploymentFailed": "部署失败，现有日志中未识别出具体原因。",
     "sshFingerprint": "服务器的 SSH 主机密钥与固定指纹不一致。请到服务器核对指纹。",
     "sshFingerprintMissing": "托管主机缺少固定的 SSH 指纹。",
     "sshAddress": "SSH 主机地址或端口无效。请检查 production 环境变量。",
     "ghcrCredentials": "缺少用于登录 GHCR 的凭据。",
     "revisionChanged": "部署版本已落后于 main，请刷新后重新部署。",
-    "diskSpace": "主机可用磁盘空间低于配置的最低要求。",
-    "sshKeyRejected": "SSH 服务器拒绝公钥认证。请核对部署用户及其授权公钥。"
+    "diskSpace": "主机可用磁盘空间低于部署要求。请在主机上检查剩余空间，释放空间后重试。",
+    "sshKeyRejected": "SSH 服务器拒绝公钥认证。请核对部署用户及其授权公钥。",
+    "deploymentTimeout": "作业已超时。请查看运行中步骤的最后几行输出，确认命令是否卡住。",
+    "sshUnreachable": "运行器无法连接 SSH 服务。请检查主机地址、网络路由，以及防火墙是否放行 SSH 端口。",
+    "sshRefused": "主机拒绝了 SSH 连接。请确认 SSH 服务已启动，并监听配置的端口。",
+    "sshDns": "运行器无法解析 SSH 主机名。请核对主机名和 DNS 记录。",
+    "diskFull": "写入失败，磁盘空间已耗尽。请检查报错所在文件系统的剩余空间和可用 inode。",
+    "imageAccess": "镜像仓库拒绝拉取镜像。请核对镜像名称，并确认部署凭据有拉取权限。",
+    "imageManifest": "镜像仓库中找不到匹配的镜像清单。请核对镜像标签或摘要，以及目标平台。",
+    "portInUse": "Docker 无法绑定主机端口，端口已被占用。请检查占用端口的服务，或修改对外映射的端口。",
+    "containerUnhealthy": "容器未通过健康检查。请在主机上查看该容器的应用日志和健康检查输出。",
+    "envPermissions": "环境变量文件必须是权限为 0600 的普通文件。请在主机上核对文件类型和权限。",
+    "envDecrypt": "主机无法解密环境变量的初始值。请核对主机的解密密钥，并用已注册的主机公钥重新加密该值。"
   }
 }
