@@ -50,7 +50,7 @@ export async function resolveLatestImage(source: string, request = fetch): Promi
   tokenUrl.searchParams.set("scope", "repository:" + repository + ":pull");
   try {
     const options = {
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
     } as const;

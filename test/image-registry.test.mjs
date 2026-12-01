@@ -19,6 +19,7 @@ for (const [name, repo, authHost, registry] of [
     });
     assert.equal(pinned, name + "@" + digest);
     assert.equal(calls.length, 2);
+    for (const { init } of calls) assert.equal(init.redirect, "manual");
     assert.equal(calls[0].url.hostname, authHost);
     assert.equal(calls[0].url.searchParams.get("scope"), "repository:" + repo + ":pull");
     assert.equal(calls[1].url.href, "https://" + registry + "/v2/" + repo + "/manifests/latest");
@@ -51,6 +52,7 @@ test("lookup fails when the manifest is unavailable or lacks a complete digest",
   for (const [response, code] of [
     [new Response(null, { status: 404 }), "publicImageUnavailable"],
     [new Response(null, { status: 429 }), "imageRegistryRateLimit"],
+    [Response.redirect("https://registry.example.com/manifest"), "imageRegistryUnavailable"],
     [
       new Response(null, { headers: { "Docker-Content-Digest": "sha256:1234" } }),
       "imageRegistryUnavailable",
