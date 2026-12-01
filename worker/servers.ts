@@ -33,18 +33,23 @@ function missing(error: unknown) {
 }
 
 async function environmentVariables({ client, owner, repo }: Repo) {
-  const { data } = await client.request(
+  let total = 0;
+  const variables = await client.paginate(
     "GET /repos/{owner}/{repo}/environments/{environment_name}/variables",
     {
       owner,
       repo,
       environment_name: production,
-      per_page: 100,
+      per_page: 30,
+    },
+    ({ data }) => {
+      total = Math.max(total, data.total_count ?? 0);
+      return data;
     },
   );
-  if (data.total_count > data.variables.length)
-    throw new Error("Too many environment variables for one response");
-  return Object.fromEntries(data.variables.map(({ name, value }) => [name, value]));
+  const result = Object.fromEntries(variables.map(({ name, value }) => [name, value]));
+  if (Object.keys(result).length < total) throw new Error("Incomplete environment variables list");
+  return result;
 }
 
 async function setVariable(
