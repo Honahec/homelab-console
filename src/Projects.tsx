@@ -1,3 +1,4 @@
+import { MessageError } from "@/i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
@@ -43,7 +44,7 @@ export function Projects({
         target = { id, name: login + "/" + name.trim(), pending: true };
         setPending(target);
       }
-      if (!target) throw new Error(t("projects.selectARepositoryToInitialize"));
+      if (!target) throw new MessageError("projects.selectARepositoryToInitialize");
       return api<{ id: string }>("projects/initialize", { id: target.id });
     },
     onSuccess: ({ id }) => location.replace("/?project=" + id),

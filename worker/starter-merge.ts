@@ -1,5 +1,5 @@
+import { ConsoleError } from "./console-error.ts";
 import { diffArrays } from "diff";
-import { HTTPException } from "hono/http-exception";
 import type { treeAt } from "./updates.ts";
 import type { repository } from "./github.ts";
 
@@ -114,7 +114,7 @@ export async function mergeCustomFiles(target: Target, base: Tree, next: Tree, l
     );
     const content = readable ? mergeText(before.text!, after.text!, own.text!) : null;
     if (content === null)
-      throw new HTTPException(409, { message: "请先手动合并有本地变更的路径：" + path });
+      throw new ConsoleError(409, "请先手动合并有本地变更的路径：" + path, "mergePath", { path });
     merged.set(path, {
       content,
       mode: here.mode as "100644" | "100755",

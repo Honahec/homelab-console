@@ -1,3 +1,4 @@
+import { MessageError } from "@/i18n/message-error";
 import { releaseNotes } from "./i18n/release-notes";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -25,6 +26,7 @@ type Status = {
   managed: boolean;
   deployment: ConsoleDeployment | null;
   deploymentError?: string;
+  deploymentErrorCode?: string;
   releases: { tag: string; notes: string }[];
 };
 const project = "https://github.com/Honahec/homelab-console";
@@ -79,7 +81,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
     mutationFn: async (tag: string) => {
       const { data } = await status.refetch({ throwOnError: true });
       if (data?.deploymentError || data?.deployment || data?.current !== "v" + version) return;
-      if (data.latest !== tag) throw new Error(t("updates.theTargetVersionChangedReviewTheReleaseNotes"));
+      if (data.latest !== tag) throw new MessageError("updates.theTargetVersionChangedReviewTheReleaseNotes");
       if (data.deploymentFiles && includeStarter) await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
@@ -126,7 +128,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
           <DialogTitle>{t("updates.consoleUpdate")}</DialogTitle>
         </DialogHeader>
         {status.isPending && <p role="status">{t("updates.checkingForUpdates")}</p>}
-        <Issue error={status.error || info?.deploymentError || update.error || starter.error} />
+        <Issue error={status.error || (info?.deploymentErrorCode ? t("errors." + info.deploymentErrorCode, {defaultValue: info.deploymentError}) : info?.deploymentError) || update.error || starter.error} />
         {info?.deploymentFiles && starter.data && (
           <p role="status">
             {starter.data.pull ? (
@@ -228,7 +230,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
             ) : (
               <a
                 className="underline"
-                href={project + "/blob/latest/docs/setup.md#update-an-installed-console"}
+                href={project + (i18n.language === "zh-CN" ? "/blob/latest/docs/setup.zh.md#更新已安装的控制台" : "/blob/latest/docs/setup.md#update-an-installed-console")}
               >{t("updates.viewUpdateInstructionsForThisDeploymentMethod")}</a>
             )}
           </>

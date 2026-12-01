@@ -1,4 +1,4 @@
-import i18n from "i18next";
+import { MessageError } from "@/i18n/message-error";
 // Capture the repository displayed by this document, including in older open tabs.
 export const projectId = new URLSearchParams(location.search).get("project");
 export interface Project {
@@ -7,9 +7,12 @@ export interface Project {
   pending: boolean;
 }
 
-export class ApiError extends Error {
+export class ApiError extends MessageError {
   readonly status: number;
-  constructor(message: string, status: number) {super(message); this.status = status;}
+  constructor(message: string, status: number, code?: string, values?: Record<string, string>) {
+    super(code ? "errors." + code : message ? "" : "api.requestFailed", message, values);
+    this.status = status;
+  }
 }
 
 export async function api<T>(path: string, body?: unknown, targetId = projectId): Promise<T> {
@@ -22,7 +25,7 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  if (!response.ok) throw new ApiError(result.error || i18n.t("api.requestFailed"), response.status);
+  if (!response.ok) throw new ApiError(result.error ?? "", response.status, result.code, result.values);
   return result as T;
 }
 

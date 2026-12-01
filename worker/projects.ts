@@ -1,5 +1,5 @@
+import { ConsoleError } from "./console-error.ts";
 import { Hono, type MiddlewareHandler } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { base64, defaultBranch, github } from "./github.ts";
 import { readProject, selectProject, type Environment } from "./session.ts";
@@ -44,7 +44,7 @@ projectRoutes.post("/initialize", async (c) => {
   const project = await readProject(c, login);
   const { id } = z.object({ id: z.string().regex(/^\d+$/) }).parse(await c.req.json());
   if (!project?.pending || project.id !== id)
-    throw new HTTPException(409, { message: "请选择刚创建的仓库继续初始化。" });
+    throw new ConsoleError(409, "请选择刚创建的仓库继续初始化。", "chooseNewRepo");
   const target = await privateRepo(token, project.name, id);
   const { client, owner, repo, data } = target;
   const branch = data.default_branch;
@@ -55,7 +55,7 @@ projectRoutes.post("/initialize", async (c) => {
   });
   if (!head.parents.length) {
     if (head.files?.length !== 1 || head.files[0].filename !== "README.md")
-      throw new HTTPException(409, { message: "仓库已有其他内容，请检查后绑定。" });
+      throw new ConsoleError(409, "仓库已有其他内容，请检查后绑定。", "repoNotEmpty");
     if (branch !== defaultBranch)
       await client.request("POST /repos/{owner}/{repo}/branches/{branch}/rename", {
         owner,
@@ -91,10 +91,10 @@ export const requireProject: MiddlewareHandler<Environment> = async (c, next) =>
   const { login, token } = c.get("session");
   const project = await readProject(c, login);
   if (!project || project.pending || project.id !== c.req.header("X-Homelab-Project"))
-    throw new HTTPException(409, { message: "当前项目已更改，请刷新页面并确认目标仓库。" });
+    throw new ConsoleError(409, "当前项目已更改，请刷新页面并确认目标仓库。", "projectChanged");
   const target = await privateRepo(token, project.name, project.id);
   if (target.data.default_branch !== defaultBranch)
-    throw new HTTPException(409, { message: "Homelab 的默认分支需要是 main。" });
+    throw new ConsoleError(409, "Homelab 的默认分支需要是 main。", "mainRequired");
   c.set("project", { ...project, name: target.data.full_name });
   await next();
 };

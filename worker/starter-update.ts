@@ -1,5 +1,5 @@
+import { ConsoleError } from "./console-error.ts";
 import type { Context } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { defaultBranch, fileAt, repository } from "./github.ts";
 import type { Environment } from "./session.ts";
@@ -39,7 +39,7 @@ async function starterAt(client: Target["client"], ref: string) {
     !files.has(legacyLayout ? "config/schema.cue" : "homelab-schema.cue") ||
     files.has(starterMarker)
   )
-    throw new HTTPException(409, { message: "发布版本缺少有效的 Starter。" });
+    throw new ConsoleError(409, "发布版本缺少有效的 Starter。", "invalidStarter");
   return files;
 }
 
@@ -66,7 +66,7 @@ export async function syncStarter(c: Context<Environment>) {
   if (tag !== installed) {
     const info = await releaseInfo();
     if (!info.releases.length || tag !== info.latest || (info.breaking && !acknowledgeBreaking))
-      throw new HTTPException(409, { message: "请重新检查版本并确认迁移说明。" });
+      throw new ConsoleError(409, "请重新检查版本并确认迁移说明。", "confirmMigration");
     deployment = info.releases.find((release) => release.deploymentFiles)?.tag ?? deployment;
   }
 
@@ -83,9 +83,9 @@ async function readVersion(target: Target, ref: string, tag: string) {
     throw error;
   }
   if (!stable.test(baseline))
-    throw new HTTPException(409, { message: "请检查私库中的部署文件版本记录：" + starterMarker });
+    throw new ConsoleError(409, "请检查私库中的部署文件版本记录：" + starterMarker, "invalidVersionMarker", { path: starterMarker });
   if (compare(baseline, tag) > 0)
-    throw new HTTPException(409, { message: "私库的部署文件版本高于当前控制台版本，请先检查控制台更新。" });
+    throw new ConsoleError(409, "私库的部署文件版本高于当前控制台版本，请先检查控制台更新。", "newerDeployment");
   return baseline;
 }
 
@@ -180,9 +180,7 @@ export async function prepareStarterPull(target: Target, tag: string, deployment
       ref: branch,
     });
     if (saved.commit.tree.sha !== tree || saved.parents[0]?.sha !== head.sha)
-      throw new HTTPException(409, {
-        message: "请先检查私库中已有的分支 " + branch + "，处理后重试。",
-      });
+      throw new ConsoleError(409, "请先检查私库中已有的分支 " + branch + "，处理后重试。", "existingBranch", { branch });
   }
   try {
     const { data: pr } = await client.request("POST /repos/{owner}/{repo}/pulls", {

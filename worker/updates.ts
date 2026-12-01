@@ -1,3 +1,4 @@
+import { ConsoleError } from "./console-error.ts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { unzipSync } from "fflate";
@@ -60,7 +61,7 @@ export async function releaseInfo() {
     },
   );
   if (!response.ok)
-    throw new HTTPException(502, { message: "暂时无法读取正式版更新日志，请重新检查。" });
+    throw new ConsoleError(502, "暂时无法读取正式版更新日志，请重新检查。", "changelogUnavailable");
   return updateSummary(await response.text(), installed);
 }
 
@@ -78,7 +79,7 @@ async function branchVersion(client: Client, target: Repo & { branch: string }) 
   const head = data.object.sha;
   const pkg = JSON.parse(await fileAt({ client, owner, repo }, "package.json", head));
   if (pkg.name !== manifest.name || !stable.test("v" + pkg.version))
-    throw new HTTPException(409, { message: "请核对控制台部署仓库和生产分支。" });
+    throw new ConsoleError(409, "请核对控制台部署仓库和生产分支。", "checkDestination");
   return { head, tag: "v" + pkg.version };
 }
 
@@ -93,7 +94,7 @@ async function checkDeployment(
   const { owner, repo } = target;
   const commit = "https://github.com/" + owner + "/" + repo + "/commit/" + head;
   if (compare(tag, installed) < 0)
-    throw new HTTPException(409, { message: "部署分支版本低于运行版本，请检查生产分支。" });
+    throw new ConsoleError(409, "部署分支版本低于运行版本，请检查生产分支。", "olderBranch");
 
   const worker =
     env.CONSOLE_WORKER_NAME ??
@@ -153,6 +154,7 @@ export async function checkUpdates(c: Context<Environment>) {
     return c.json({
       ...summary,
       deployment: null,
+      deploymentErrorCode: error instanceof ConsoleError ? error.code : "deploymentBranchUnreadable",
       deploymentError:
         error instanceof HTTPException
           ? error.message
@@ -168,12 +170,12 @@ export async function treeAt(client: Client, repo: Repo, tree_sha: string) {
     recursive: "1",
   });
   if (data.truncated)
-    throw new HTTPException(409, { message: "目录过大，无法核对所有文件。请手动合并此版本。" });
+    throw new ConsoleError(409, "目录过大，无法核对所有文件。请手动合并此版本。", "treeTooLarge");
   return new Map(data.tree.map((entry) => [entry.path, entry]));
 }
 
 function conflict(path: string): never {
-  throw new HTTPException(409, { message: "请先手动合并有本地变更的路径：" + path });
+  throw new ConsoleError(409, "请先手动合并有本地变更的路径：" + path, "mergePath", { path });
 }
 
 export function changedFiles(
@@ -309,7 +311,7 @@ async function copyRelease(
 
 export async function applyUpdate(c: Context<Environment>) {
   const target = destination(c.env);
-  if (!target) throw new HTTPException(409, { message: "请在部署来源仓库管理此实例的版本。" });
+  if (!target) throw new ConsoleError(409, "请在部署来源仓库管理此实例的版本。", "manageAtSource");
   const input = z
     .object({ tag: z.string().regex(stable), acknowledgeBreaking: z.boolean() })
     .parse(await c.req.json());
@@ -319,7 +321,7 @@ export async function applyUpdate(c: Context<Environment>) {
     input.tag !== info.latest ||
     (info.breaking && !input.acknowledgeBreaking)
   )
-    throw new HTTPException(409, { message: "请重新检查目标版本并确认迁移说明。" });
+    throw new ConsoleError(409, "请重新检查目标版本并确认迁移说明。", "confirmTarget");
   const client = github(c.get("session").token);
   const { owner, repo, branch } = target;
   const dest = { owner, repo };
@@ -328,18 +330,14 @@ export async function applyUpdate(c: Context<Environment>) {
     metadata.full_name.toLowerCase() !== (owner + "/" + repo).toLowerCase() ||
     !metadata.permissions?.push
   )
-    throw new HTTPException(403, {
-      message: "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
-    });
+    throw new ConsoleError(403, "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。", "repoWriteRequired");
   const ref = "heads/" + branch;
   const { head, tag } = await branchVersion(client, target);
   const result = (sha: string) =>
     c.json({ commit: "https://github.com/" + metadata.full_name + "/commit/" + sha });
   if (tag === input.tag) return result(head);
   if (tag !== installed)
-    throw new HTTPException(409, {
-      message: "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
-    });
+    throw new ConsoleError(409, "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。", "deploymentMismatch");
   const { data: release } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
     ...upstream,
     ref: input.tag,

@@ -1,4 +1,4 @@
-import i18n from "i18next";
+import { MessageError } from "@/i18n/message-error";
 import Ajv2020 from "ajv/dist/2020";
 import schema from "../generated/host-schema.json";
 import wasmRuntimeUrl from "../generated/wasm_exec.js?url";
@@ -101,7 +101,7 @@ async function loadEditor() {
     Promise.all(
       Object.keys(editorParts).sort().map(async (name) => {
         const response = await fetch(editorParts[name]);
-        if (!response.ok) throw new Error(i18n.t("cue.couldNotLoadTheCueRuntime"));
+        if (!response.ok) throw new MessageError("cue.couldNotLoadTheCueRuntime");
         return response.arrayBuffer();
       }),
     ),
@@ -109,7 +109,7 @@ async function loadEditor() {
       const script = document.createElement("script");
       script.src = wasmRuntimeUrl;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error(i18n.t("cue.couldNotLoadTheCueTools")));
+      script.onerror = () => reject(new MessageError("cue.couldNotLoadTheCueTools"));
       document.head.append(script);
     }),
   ]);

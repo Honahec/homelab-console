@@ -1,3 +1,4 @@
+import { ConsoleError } from "./console-error.ts";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -45,7 +46,7 @@ app.use("/api/*", async (c, next) => {
     c.req.method !== "HEAD" &&
     c.req.header("Origin") !== new URL(c.req.url).origin
   ) {
-    return c.json({ error: "Request origin does not match the console" }, 403);
+    return c.json({ error: "Request origin does not match the console", code: "originMismatch" }, 403);
   }
   await next();
 });
@@ -62,7 +63,7 @@ app.get("/api/session", async (c) => {
 });
 
 app.get("/api/auth/login", async (c) => {
-  if (!oauthReady(c.env)) return c.json({ error: "GitHub OAuth is not configured" }, 503);
+  if (!oauthReady(c.env)) return c.json({ error: "GitHub OAuth is not configured", code: "oauthUnconfigured" }, 503);
   const state = crypto.randomUUID();
   const verifier = crypto.randomUUID() + crypto.randomUUID();
   const digest = new Uint8Array(
@@ -120,7 +121,7 @@ app.post("/api/auth/logout", (c) => {
 
 app.use("/api/*", async (c, next) => {
   const session = await readSession(c);
-  if (!session) return c.json({ error: "Sign in with GitHub to continue" }, 401);
+  if (!session) return c.json({ error: "Sign in with GitHub to continue", code: "signInRequired" }, 401);
   c.set("session", session);
   await next();
 });
@@ -129,7 +130,7 @@ app.use(
   "/api/*",
   bodyLimit({
     maxSize: 512 * 1024,
-    onError: (c) => c.json({ error: "The proposed change is too large" }, 413),
+    onError: (c) => c.json({ error: "The proposed change is too large", code: "changeTooLarge" }, 413),
   }),
 );
 
@@ -209,10 +210,10 @@ app.post("/api/changes", async (c) => {
     })
     .parse(await c.req.json());
   const file = input.host + ".cue";
-  if (protectedFiles.has(file)) return c.json({ error: "Choose a host file" }, 400);
+  if (protectedFiles.has(file)) return c.json({ error: "Choose a host file", code: "chooseHostFile" }, 400);
   const { owner, repo, client } = repository(c);
   if ((await mainRevision(client, owner, repo)) !== input.revision) {
-    return c.json({ error: "main changed. Reload the configuration before submitting." }, 409);
+    return c.json({ error: "main changed. Reload the configuration before submitting.", code: "staleSubmission" }, 409);
   }
   return c.json({ number: await openChange({ owner, repo, client }, input) }, 201);
 });
@@ -293,7 +294,7 @@ app.post("/api/changes/:number/rollback", async (c) => {
     (await mainRevision(client, owner, repo)) !== revision
   ) {
     return c.json(
-      { error: "Only merged console changes at the current revision can be rolled back" },
+      { error: "Only merged console changes at the current revision can be rolled back", code: "rollbackUnavailable" },
       409,
     );
   }
@@ -323,7 +324,7 @@ app.post("/api/changes/:number/rollback", async (c) => {
     protectedFiles.has(host + ".cue") ||
     !commit.parents[0]
   ) {
-    return c.json({ error: "Roll back host configuration edits from this screen" }, 409);
+    return c.json({ error: "Roll back host configuration edits from this screen", code: "rollbackHostOnly" }, 409);
   }
   const [before, applied, current] = await Promise.all([
     fileAt(target, file.filename, commit.parents[0].sha),
@@ -332,7 +333,7 @@ app.post("/api/changes/:number/rollback", async (c) => {
   ]);
   if (applied !== current)
     return c.json(
-      { error: "This host changed after the original merge. Review a manual CUE change." },
+      { error: "This host changed after the original merge. Review a manual CUE change.", code: "rollbackConflict" },
       409,
     );
   const number = await openChange(target, {
@@ -360,10 +361,10 @@ app.post("/api/changes/:number/:operation", async (c) => {
     !pull.head.ref.startsWith(branchPrefix) ||
     pull.head.repo?.full_name.toLowerCase() !== (owner + "/" + repo).toLowerCase()
   ) {
-    return c.json({ error: "The change was updated. Reload it before continuing." }, 409);
+    return c.json({ error: "The change was updated. Reload it before continuing.", code: "staleChange" }, 409);
   }
   if (operation === "cancel") {
-    if (pull.merged) return c.json({ error: "这项变更已经合并。" }, 409);
+    if (pull.merged) return c.json({ error: "这项变更已经合并。", code: "alreadyMerged" }, 409);
     if (pull.state === "closed") return c.json({ ok: true });
 
     const { data: updated } = await client.request("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", {
@@ -372,8 +373,8 @@ app.post("/api/changes/:number/:operation", async (c) => {
       pull_number: pullNumber,
       state: "closed",
     });
-    if (updated.merged) return c.json({ error: "这项变更已经合并。" }, 409);
-    if (updated.state !== "closed") return c.json({ error: "GitHub 未确认关闭此变更。" }, 502);
+    if (updated.merged) return c.json({ error: "这项变更已经合并。", code: "alreadyMerged" }, 409);
+    if (updated.state !== "closed") return c.json({ error: "GitHub 未确认关闭此变更。", code: "closeUnconfirmed" }, 502);
     return c.json({ ok: true });
   }
   if (operation === "approve") {
@@ -398,7 +399,7 @@ app.post("/api/changes/:number/:operation", async (c) => {
     },
   );
   if (data.workflow_runs[0]?.conclusion !== "success") {
-    return c.json({ error: "Wait for the Validate workflow to pass" }, 409);
+    return c.json({ error: "Wait for the Validate workflow to pass", code: "validationPending" }, 409);
   }
   const { data: result } = await client.request(
     "PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge",
@@ -495,7 +496,7 @@ app.post("/api/deployments", async (c) => {
     .parse(await c.req.json());
   const { owner, repo, client } = repository(c);
   if ((await mainRevision(client, owner, repo)) !== revision) {
-    return c.json({ error: "main changed. Reload before deploying." }, 409);
+    return c.json({ error: "main changed. Reload before deploying.", code: "staleDeployment" }, 409);
   }
   const { data } = await client.request(
     "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
@@ -531,11 +532,11 @@ app.get("/api/deployments/:id", async (c) => {
     run_id,
   }).catch((error: unknown) => {
     if (error instanceof Error && "status" in error && error.status === 404)
-      throw new HTTPException(404, {message:"暂时未找到此运行。"});
+      throw new ConsoleError(404, "暂时未找到此运行。", "runNotFound");
     throw error;
   });
   if (run.path !== ".github/workflows/deploy.yml")
-    return c.json({ error: "Choose a deployment run" }, 400);
+    return c.json({ error: "Choose a deployment run", code: "chooseRun" }, 400);
   const [jobs, artifacts, pulls] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id }),
     client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
@@ -593,7 +594,7 @@ app.get("/api/deployments/:id/log/:job", async (c) => {
     client.request("GET /repos/{owner}/{repo}/actions/jobs/{job_id}", { owner, repo, job_id }),
   ]);
   if (run.path !== ".github/workflows/deploy.yml" || job.run_id !== run_id) {
-    return c.json({ error: "Choose a job in this deployment" }, 400);
+    return c.json({ error: "Choose a job in this deployment", code: "chooseJob" }, 400);
   }
   return c.json({ log: await readJobLog(target, job_id, c.get("session").token) });
 });
@@ -601,23 +602,24 @@ app.get("/api/deployments/:id/log/:job", async (c) => {
 app.route("/api/hosts", serverRoutes);
 
 app.onError((error, c) => {
+  if (error instanceof ConsoleError) return c.json({ error: error.message, code: error.code, values: error.values }, error.status);
   if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
   if (error instanceof z.ZodError)
-    return c.json({ error: "Review the required fields and their formats" }, 400);
-  if (error instanceof SyntaxError) return c.json({ error: "Expected a JSON request" }, 400);
+    return c.json({ error: "Review the required fields and their formats", code: "invalidFields" }, 400);
+  if (error instanceof SyntaxError) return c.json({ error: "Expected a JSON request", code: "invalidJson" }, 400);
   const status = "status" in error ? error.status : undefined;
   if (status === 401) {
     clearSession(c);
-    return c.json({ error: "The GitHub session expired. Sign in again." }, 401);
+    return c.json({ error: "The GitHub session expired. Sign in again.", code: "sessionExpired" }, 401);
   }
   if (status === 403 || status === 404)
-    return c.json({ error: "GitHub did not grant access to this operation" }, 403);
+    return c.json({ error: "GitHub did not grant access to this operation", code: "accessDenied" }, 403);
   if (status === 409 || status === 422)
     return c.json(
-      { error: "GitHub rejected this change. Refresh and review the repository state." },
+      { error: "GitHub rejected this change. Refresh and review the repository state.", code: "changeRejected" },
       409,
     );
-  return c.json({ error: "Could not complete the operation with GitHub" }, 502);
+  return c.json({ error: "Could not complete the operation with GitHub", code: "githubUnavailable" }, 502);
 });
 
 export default app;

@@ -1,3 +1,4 @@
+import { MessageError } from "@/i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { EditMark, editState } from "./EditMark";
 import { useContext, useRef, useState } from "react";
@@ -278,8 +279,8 @@ function HostEditor({
   });
 
   async function stage(updated: string, restoring = false) {
-    if (stale) throw new Error(t("workspace.theHostConfigurationChangedReviewYourEarlierDraft"));
-    if (updated === effective) throw new Error(t("workspace.theConfigurationHasNoChanges"));
+    if (stale) throw new MessageError("workspace.theHostConfigurationChangedReviewYourEarlierDraft");
+    if (updated === effective) throw new MessageError("workspace.theConfigurationHasNoChanges");
     const inspected = await cue<Record<string, Host>>({
       action: "inspect",
       files: { ...snapshot.files, [path]: updated },
@@ -303,9 +304,9 @@ function HostEditor({
     submit.reset();
   }
   async function previewEdit(...[, fieldPath, values, remove, next]: Parameters<Edit>) {
-    if (staging.current) throw new Error(t("workspace.stagingInProgressTryAgainShortly"));
+    if (staging.current) throw new MessageError("workspace.stagingInProgressTryAgainShortly");
     if (sourceEdit && sourceEdit.text !== effective)
-      throw new Error(t("workspace.theCueSourceHasUnstagedEditsStageThe"));
+      throw new MessageError("workspace.theCueSourceHasUnstagedEditsStageThe");
     staging.current = true;
     setIsStaging(true);
     try {
@@ -343,7 +344,7 @@ function HostEditor({
     setIsStaging(true);
     try {
       if (sourceEdit && sourceEdit.text !== effective)
-        throw new Error(t("workspace.theCueSourceHasUnstagedEditsStageThe"));
+        throw new MessageError("workspace.theCueSourceHasUnstagedEditsStageThe");
       await stage(updated, true);
       setError(undefined);
       return true;
@@ -364,7 +365,7 @@ function HostEditor({
     setError(undefined);
     try {
       if (sourceEdit && sourceEdit.base !== effective)
-        throw new Error(t("workspace.theSourceBaselineChangedCopyAnyEditsYou"));
+        throw new MessageError("workspace.theSourceBaselineChangedCopyAnyEditsYou");
       const updated = await cue<string>({ action: "format", source });
       await stage(updated);
       setSourceEdit(undefined);
@@ -1128,8 +1129,8 @@ function NewService({
       const id = String(values.get("service")).trim();
       const image = readImage(values);
       if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
-        throw new Error(t("workspace.enterAnUnusedServiceName"));
-      if (!validImage(image)) throw new Error(t("workspace.enterAPinnedImageSourceAndASeparate"));
+        throw new MessageError("workspace.enterAnUnusedServiceName");
+      if (!validImage(image)) throw new MessageError("workspace.enterAPinnedImageSourceAndASeparate");
       await edit(id, { image, compose: { networks } });
     },
     onSuccess: () => setOpen(false),

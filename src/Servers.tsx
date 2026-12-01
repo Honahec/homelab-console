@@ -1,3 +1,4 @@
+import { MessageError } from "@/i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -71,7 +72,7 @@ export function AddHost({
       const email = String(data.get("email") ?? "").trim();
       const path = "config/" + host + ".cue";
       if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(host) || host.length > 32 || snapshot.files[path]) {
-        throw new Error(t("hosts.enterAUniqueValidHostIdOfUp"));
+        throw new MessageError("hosts.enterAUniqueValidHostIdOfUp");
       }
       const config = {
         metadata: { name, lifecycle: "pending", credentials: "managed", bootstrap: profile },
@@ -217,7 +218,7 @@ export function HostOperations({
         !suppliedKey.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----") ||
         !suppliedKey.endsWith("-----END OPENSSH PRIVATE KEY-----")
       ) {
-        throw new Error(t("hosts.enterAOneTimePrivateKeyInOpenssh"));
+        throw new MessageError("hosts.enterAOneTimePrivateKeyInOpenssh");
       }
       const [bootstrapKey, deployKey] = await actionSecrets(
         suppliedKey,

@@ -1,4 +1,4 @@
-import { HTTPException } from "hono/http-exception";
+import { ConsoleError } from "./console-error.ts";
 import { defaultBranch, github } from "./github.ts";
 
 const required = [
@@ -14,7 +14,7 @@ export async function privateRepo(token: string, name: string, expectedId?: stri
   const client = github(token);
   const { data } = await client.request("GET /repos/{owner}/{repo}", { owner, repo });
   if (data.visibility !== "private" || (expectedId && String(data.id) !== expectedId)) {
-    throw new HTTPException(403, { message: "请选择有权访问的 Private 仓库。" });
+    throw new ConsoleError(403, "请选择有权访问的 Private 仓库。", "privateRepoRequired");
   }
   return { client, owner: data.owner.login, repo: data.name, data };
 }
@@ -22,7 +22,7 @@ export async function privateRepo(token: string, name: string, expectedId?: stri
 export async function checkLayout(target: Awaited<ReturnType<typeof privateRepo>>) {
   const { client, owner, repo, data } = target;
   if (data.default_branch !== defaultBranch)
-    throw new HTTPException(409, { message: "Homelab 的默认分支需要是 main。" });
+    throw new ConsoleError(409, "Homelab 的默认分支需要是 main。", "mainRequired");
   const tree = await client.request("GET /repos/{owner}/{repo}/git/trees/{tree_sha}", {
     owner,
     repo,
@@ -37,5 +37,5 @@ export async function checkLayout(target: Awaited<ReturnType<typeof privateRepo>
     : ["config/schema.cue", "config/outputs.cue"];
   const missing = [...required, ...rules].filter((path) => !files.has(path));
   if (missing.length)
-    throw new HTTPException(409, { message: "缺少 Homelab 文件：" + missing.join(", ") });
+    throw new ConsoleError(409, "缺少 Homelab 文件：" + missing.join(", "), "missingFiles", { files: missing.join(", ") });
 }

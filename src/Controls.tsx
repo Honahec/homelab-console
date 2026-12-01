@@ -1,3 +1,4 @@
+import { MessageError } from "./i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { EditMark, type editState } from "./EditMark";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -53,10 +54,13 @@ export function ListFieldHeader({
 }
 
 export function Issue({ error }: { error: unknown }) {
+  const { t } = useTranslation();
   return error ? (
     <Alert variant="destructive">
       <AlertDescription className="wrap-anywhere">
-        {error instanceof Error ? error.message : String(error)}
+        {error instanceof MessageError && error.key
+          ? t(error.key, { ...error.values, defaultValue: error.message })
+          : error instanceof Error ? error.message : String(error)}
       </AlertDescription>
     </Alert>
   ) : null;

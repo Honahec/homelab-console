@@ -226,7 +226,7 @@ serverRoutes.get("/:host", async (c) => {
         item.head_branch !== defaultBranch ||
         !(progress === "ssh" ? isCredentialRun(item.display_title) : item.display_title === "environment · " + host)
       )
-        return c.json({ error: "任务与当前主机的操作不匹配。" }, 409);
+        return c.json({ error: "任务与当前主机的操作不匹配。", code: "wrongHostOperation" }, 409);
       runs.push(item);
       runs.sort((a, b) => Number(b.id) - Number(a.id));
     }
@@ -324,7 +324,7 @@ serverRoutes.post("/:host/bootstrap", async (c) => {
   const target = repository(c);
   const { client, owner, repo } = target;
   if ((await mainRevision(client, owner, repo)) !== body.revision) {
-    return c.json({ error: "main changed. Reload the host before enrollment." }, 409);
+    return c.json({ error: "main changed. Reload the host before enrollment.", code: "staleEnrollment" }, 409);
   }
   await client.request("GET /repos/{owner}/{repo}/contents/{path}", {
     owner,
@@ -343,7 +343,7 @@ serverRoutes.post("/:host/bootstrap", async (c) => {
   };
   for (const [name, value] of Object.entries(endpoint)) {
     if (existing[name] !== undefined && existing[name] !== value) {
-      return c.json({ error: "The saved SSH target differs from this enrollment" }, 409);
+      return c.json({ error: "The saved SSH target differs from this enrollment", code: "enrollmentMismatch" }, 409);
     }
   }
   const saved = await client
@@ -359,7 +359,7 @@ serverRoutes.post("/:host/bootstrap", async (c) => {
       throw error;
     });
   if (saved && !existing[key + "_BOOTSTRAP_USER"]) {
-    return c.json({ error: "This server already has a deployment key" }, 409);
+    return c.json({ error: "This server already has a deployment key", code: "keyExists" }, 409);
   }
   for (const [name, value] of Object.entries({
     ...endpoint,
@@ -386,7 +386,7 @@ serverRoutes.post("/:host/adopt", async (c) => {
   const target = repository(c);
   const { client, owner, repo } = target;
   if ((await mainRevision(client, owner, repo)) !== body.revision) {
-    return c.json({ error: "main changed. Reload the host before adoption." }, 409);
+    return c.json({ error: "main changed. Reload the host before adoption.", code: "staleAdoption" }, 409);
   }
   const legacy = host.toUpperCase().replaceAll("-", "_");
   const key = prefix(host);
@@ -407,7 +407,7 @@ serverRoutes.post("/:host/adopt", async (c) => {
   );
   for (const [name, value] of [...settings, [key + "_SSH_FINGERPRINT", body.fingerprint]]) {
     if (existing[name] && existing[name] !== value)
-      return c.json({ error: "The saved SSH target differs from this adoption" }, 409);
+      return c.json({ error: "The saved SSH target differs from this adoption", code: "adoptionMismatch" }, 409);
     await setVariable(target, name, value, existing);
   }
   const saved = await client
@@ -469,7 +469,7 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
     run.head_branch !== defaultBranch ||
     run.status !== "completed"
   ) {
-    return c.json({ error: "Choose a completed deployment that verified the adopted host" }, 409);
+    return c.json({ error: "Choose a completed deployment that verified the adopted host", code: "chooseVerifiedRun" }, 409);
   }
   const { data } = await client.request(
     "GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts",
@@ -478,14 +478,14 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
   const artifact = data.artifacts.find(
     (entry) => entry.name === "deployment-" + host + "-" + run.run_attempt && !entry.expired,
   );
-  if (!artifact) return c.json({ error: "The selected run did not verify this host" }, 409);
+  if (!artifact) return c.json({ error: "The selected run did not verify this host", code: "hostUnverified" }, 409);
   const report = z
     .object({ host: hostId, state: z.string(), managed: z.boolean().optional() })
     .parse(
       await readArtifact(target, artifact.id, "deployment-result.json", c.get("session").token),
     );
   if (report.host !== host || report.state !== "verified" || !report.managed) {
-    return c.json({ error: "Deploy successfully with the managed credentials first" }, 409);
+    return c.json({ error: "Deploy successfully with the managed credentials first", code: "deployWithCredentials" }, 409);
   }
   const currentRevision = await mainRevision(client, owner, repo);
   const hostFile = "config/" + host + ".cue";
@@ -494,7 +494,7 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
     fileAt(target, hostFile, currentRevision),
   ]);
   if (verified !== current) {
-    return c.json({ error: "The host configuration changed since this verification" }, 409);
+    return c.json({ error: "The host configuration changed since this verification", code: "staleVerification" }, 409);
   }
   const names = legacyEntryNames(host);
   for (const name of names.variables) {
@@ -562,7 +562,7 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
   const target = repository(c);
   const { owner, repo, client } = target;
   if (confirmation !== host || (await mainRevision(client, owner, repo)) !== revision) {
-    return c.json({ error: "Refresh the server and confirm its ID" }, 409);
+    return c.json({ error: "Refresh the server and confirm its ID", code: "confirmHost" }, 409);
   }
   const { data: run } = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
     owner,
@@ -576,7 +576,7 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
     run.status !== "completed" ||
     run.conclusion === "success"
   ) {
-    return c.json({ error: "A completed unsuccessful retirement is required" }, 409);
+    return c.json({ error: "A completed unsuccessful retirement is required", code: "retirementRequired" }, 409);
   }
   const { data: jobs } = await client.request(
     "GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs",
@@ -593,7 +593,7 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
       ),
     )
   ) {
-    return c.json({ error: "The retirement did not pass inventory validation" }, 409);
+    return c.json({ error: "The retirement did not pass inventory validation", code: "retirementInvalid" }, 409);
   }
   const path = "config/" + host + ".cue";
   const [attempted, current] = await Promise.all([
@@ -601,7 +601,7 @@ serverRoutes.post("/:host/remove-unreachable", async (c) => {
     fileAt(target, path, revision),
   ]);
   if (attempted !== current)
-    return c.json({ error: "The host changed since the retirement attempt" }, 409);
+    return c.json({ error: "The host changed since the retirement attempt", code: "staleRetirement" }, 409);
   await removeSettings(target, prefix(host), true);
   const number = await openChange(target, {
     revision,
@@ -635,7 +635,7 @@ serverRoutes.post("/:host/finish", async (c) => {
   const target = repository(c);
   const { client, owner, repo } = target;
   if ((await mainRevision(client, owner, repo)) !== body.revision) {
-    return c.json({ error: "main changed. Reload the server before finishing." }, 409);
+    return c.json({ error: "main changed. Reload the server before finishing.", code: "staleServer" }, 409);
   }
   const { data: run } = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
     owner,
@@ -648,7 +648,7 @@ serverRoutes.post("/:host/finish", async (c) => {
     run.conclusion !== "success"
   ) {
     return c.json(
-      { error: "The selected server operation has not completed at this revision" },
+      { error: "The selected server operation has not completed at this revision", code: "operationIncomplete" },
       409,
     );
   }
@@ -663,7 +663,7 @@ serverRoutes.post("/:host/finish", async (c) => {
   const artifact = artifacts.artifacts.find(
     (entry) => entry.name === "host-result-" + run.run_attempt && !entry.expired,
   );
-  if (!artifact) return c.json({ error: "The server did not report its result" }, 409);
+  if (!artifact) return c.json({ error: "The server did not report its result", code: "missingResult" }, 409);
   const result = resultSchema.parse(
     await readArtifact(target, artifact.id, "host-result.json", c.get("session").token),
   );
@@ -673,11 +673,11 @@ serverRoutes.post("/:host/finish", async (c) => {
     result.state !==
       { bootstrap: "bootstrapped", adopt: "adopted", retire: "retired" }[body.operation]
   ) {
-    return c.json({ error: "The result does not match the selected host operation" }, 409);
+    return c.json({ error: "The result does not match the selected host operation", code: "wrongResult" }, 409);
   }
   const key = prefix(host);
   if (body.operation === "bootstrap" || body.operation === "adopt") {
-    if (!result.recipient) return c.json({ error: "No environment key was reported" }, 409);
+    if (!result.recipient) return c.json({ error: "No environment key was reported", code: "missingKey" }, 409);
     const existing = await environmentVariables(target);
     await setVariable(target, key + "_ENV_RECIPIENT", result.recipient, existing);
     await removeSettings(target, key, false);
