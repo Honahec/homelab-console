@@ -95,6 +95,8 @@ results. Keep application values under `/srv/homelab/env/` on the server.
 
 Stage configuration changes across a host’s services and tabs, then review the combined host diff and open one pull request. Staged changes survive refreshes in the same browser tab. After merging, the deployment workflow applies the combined configuration. For environment values, finish the encrypted writes before merging or redeploying.
 
+When adding a service, use **Add environment variable** to enter names and initial values. For an existing service, use the same action under **Environment variables**. This requires the updated Starter and a registered host encryption key. The browser encrypts each initial value for the host before staging it in the private configuration PR. On deployment the host decrypts and fills missing keys before starting containers. Existing keys keep their current values.
+
 In **Services → Environment variables**, each declared container
 variable shows its source. Select **Set new value** beside the container variable. If it references several
 host variables, choose the one to update in the dialog. The browser encrypts the value

@@ -25,6 +25,7 @@ export function ServiceEnvironment({
   revision,
   configureHost,
   redeploy,
+  hasStagedVariables,
 }: {
   hostId: string;
   host: Host;
@@ -32,6 +33,7 @@ export function ServiceEnvironment({
   revision: string;
   configureHost: () => void;
   redeploy: ReactNode;
+  hasStagedVariables: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const variables = serviceEnvironment(host, hostId, serviceId);
@@ -52,7 +54,7 @@ export function ServiceEnvironment({
   const run = operations.data?.runs.find((item) => item.id === runId);
   return (
     <section className="flex flex-col gap-3" aria-label={t("environment.environmentVariables")}>
-      {variables.size === 0 && (
+      {variables.size === 0 && !hasStagedVariables && (
         <p className="text-sm text-muted-foreground">{t("environment.empty")}</p>
       )}
       {hasFile && !ready && !operations.error && (

@@ -61,6 +61,8 @@ import { navigate, useLocationParams } from "./lib/navigation";
 import { api, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
+import { AddServiceVariables, InitialEnvironmentFields } from "./InitialEnvironment";
+import { readInitialEnvironment, serviceEnvFiles } from "./lib/initial-environment";
 import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
@@ -225,6 +227,9 @@ function HostEditor({
     : "services";
   const setTab = (tab: string) => navigate({ tab });
   const focusOperations = useRef(false);
+  const supportsInitialEnv =
+    /\binitialEnv\?\s*:/.test(snapshot.files["homelab-schema.cue"] ?? "") &&
+    committedHost.metadata.credentials === "managed";
   const original = snapshot.files[path];
   const key = "host-draft:" + projectId + ":" + hostId;
   const scope = useContext(DraftScope);
@@ -288,6 +293,10 @@ function HostEditor({
       onChange(number);
     },
   });
+
+  const stagedVariables = Object.keys(host.services[serviceId]?.initialEnv ?? {}).filter(
+    (key) => !Object.hasOwn(committedHost.services[serviceId]?.initialEnv ?? {}, key),
+  );
 
   async function stage(updated: string, restoring = false) {
     if (stale) throw new MessageError("workspace.staleDraft");
@@ -428,6 +437,8 @@ function HostEditor({
                   <CardTitle>{t("workspace.services")}</CardTitle>
                   <CardAction>
                     <NewService
+                      hostId={hostId}
+                      available={supportsInitialEnv}
                       host={host}
                       edit={(id, value) =>
                         previewEdit("add service " + id, ["services"], { [id]: value })
@@ -516,21 +527,48 @@ function HostEditor({
                     busy={isStaging || Boolean(stale)}
                     restoreSource={restoreSource}
                     environment={
-                      committedHost.services[serviceId] ? (
-                        <ServiceEnvironment
+                      <>
+                        {committedHost.services[serviceId] ? (
+                          <ServiceEnvironment
+                            hasStagedVariables={stagedVariables.length > 0}
+                            hostId={hostId}
+                            revision={snapshot.revision}
+                            host={committedHost}
+                            serviceId={serviceId}
+                            configureHost={() => {
+                              focusOperations.current = true;
+                              setTab("settings");
+                            }}
+                            redeploy={redeploy}
+                          />
+                        ) : null}
+                        {stagedVariables.map((key) => (
+                          <p key={key} className="text-sm">
+                            {t("environment.stagedVariable", { name: key })}
+                          </p>
+                        ))}
+                        <AddServiceVariables
+                          key={serviceId}
+                          host={host}
                           hostId={hostId}
-                          revision={snapshot.revision}
-                          host={committedHost}
                           serviceId={serviceId}
-                          configureHost={() => {
-                            focusOperations.current = true;
-                            setTab("settings");
+                          available={supportsInitialEnv}
+                          stage={(initial) => {
+                            const path = ["services", serviceId];
+                            const service = host.services[serviceId];
+                            const files = serviceEnvFiles(serviceId, service);
+                            return previewEdit(
+                              "add service variables",
+                              [...path, "initialEnv"],
+                              initial,
+                              undefined,
+                              files === service.compose.env_file
+                                ? undefined
+                                : { path: [...path, "compose"], values: { env_file: files } },
+                            );
                           }}
-                          redeploy={redeploy}
                         />
-                      ) : (
-                        <p>{t("workspace.environmentAfterMerge")}</p>
-                      )
+                      </>
                     }
                     serviceId={serviceId}
                     host={host}
@@ -701,7 +739,7 @@ function readImage(values: FormData): Service["image"] {
 const sectionFields: Record<SettingsSection, string[][]> = {
   image: [["image"]],
   network: [["ports"], ["compose", "networks"], ["compose", "network_mode"]],
-  environment: [["env"], ["compose", "environment"], ["compose", "env_file"]],
+  environment: [["initialEnv"], ["env"], ["compose", "environment"], ["compose", "env_file"]],
   startup: [
     ["compose", "depends_on"],
     ["compose", "healthcheck"],
@@ -1157,26 +1195,34 @@ function ServiceEditor({
 
 function NewService({
   host,
+  hostId,
+  available,
   edit,
 }: {
   host: Host;
-  edit: (
-    id: string,
-    value: { image: Service["image"]; compose: { networks: string[] } },
-  ) => Promise<void>;
+  hostId: string;
+  available: boolean;
+  edit: (id: string, value: Record<string, unknown>) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [networks, setNetworks] = useState([options.network[0]]);
+  const [source, setSource] = useState("");
+  async function stageService(values: FormData) {
+    const id = String(values.get("service")).trim();
+    const image = readImage(values);
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
+      throw new MessageError("workspace.enterAnUnusedServiceName");
+    if (!validImage(image)) throw new MessageError("workspace.invalidImage");
+    const initialEnv = await readInitialEnvironment(values, hostId, id, host);
+    await edit(id, {
+      image,
+      ...(initialEnv ? { initialEnv } : {}),
+      compose: { networks, ...(initialEnv ? { env_file: serviceEnvFiles(id) } : {}) },
+    });
+  }
   const add = useMutation({
-    mutationFn: async (values: FormData) => {
-      const id = String(values.get("service")).trim();
-      const image = readImage(values);
-      if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
-        throw new MessageError("workspace.enterAnUnusedServiceName");
-      if (!validImage(image)) throw new MessageError("workspace.invalidImage");
-      await edit(id, { image, compose: { networks } });
-    },
+    mutationFn: (work: Promise<void>) => work,
     onSuccess: () => setOpen(false),
   });
   return (
@@ -1185,6 +1231,7 @@ function NewService({
       onOpenChange={(next) => {
         if (add.isPending) return;
         if (next) {
+          setSource("");
           setNetworks([options.network[0]]);
           add.reset();
         }
@@ -1203,7 +1250,7 @@ function NewService({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            add.mutate(new FormData(event.currentTarget));
+            add.mutate(stageService(new FormData(event.currentTarget)));
           }}
         >
           <FieldGroup>
@@ -1213,13 +1260,22 @@ function NewService({
             </Field>
             <Field>
               <FieldLabel htmlFor="new-source">{t("help.imageSource")}</FieldLabel>
-              <Input id="new-source" name="source" required />
+              <Input
+                id="new-source"
+                name="source"
+                required
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="new-target">{t("help.deploymentTag")}</FieldLabel>
               <Input id="new-target" name="target" required />
             </Field>
             <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
+            <fieldset disabled={add.isPending}>
+              <InitialEnvironmentFields suggestPassword source={source} available={available} />
+            </fieldset>
             <Issue error={add.error} />
           </FieldGroup>
           <DialogFooter>

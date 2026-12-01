@@ -17,12 +17,12 @@ export async function actionSecrets(...values: string[]) {
 }
 
 export async function encryptEnvironment(recipient: string, request: object) {
+  return sealEnvironment(recipient, { ...request, expiresAt: Math.floor(Date.now() / 1000) + 900 });
+}
+
+export async function sealEnvironment(recipient: string, request: object) {
   const { Encrypter, armor } = await import("age-encryption");
   const encrypter = new Encrypter();
   encrypter.addRecipient(recipient);
-  return armor.encode(
-    await encrypter.encrypt(
-      JSON.stringify({ ...request, expiresAt: Math.floor(Date.now() / 1000) + 900 }),
-    ),
-  );
+  return armor.encode(await encrypter.encrypt(JSON.stringify(request)));
 }

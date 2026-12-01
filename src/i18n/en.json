@@ -277,6 +277,16 @@
     "stopNamedServices": "This stops the host’s Compose services ({{services}}) and revokes the deployment key. Volumes and backups are retained."
   },
   "environment": {
+    "addVariable": "Add environment variable",
+    "variableName": "Variable name",
+    "initialValue": "Initial value",
+    "removeVariable": "Remove variable",
+    "addPostgresPassword": "Set PostgreSQL initialization password",
+    "initialUnavailable": "Update the private project’s Starter and configure managed host encryption to add initial values.",
+    "invalidName": "Use uppercase letters, digits and underscores. Start with a letter and use up to 128 characters.",
+    "duplicateName": "{{name}} is already declared.",
+    "invalidServiceFile": "Use a service name different from the host ID and up to 64 characters for a service environment file.",
+    "stagedVariable": "{{name}} · Initial value staged",
     "environmentVariables": "Environment variables",
     "empty": "This service declares no environment variables.",
     "checkingHostEncryptionKey": "Checking host encryption key…",

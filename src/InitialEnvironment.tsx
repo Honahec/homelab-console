@@ -1,0 +1,203 @@
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useMutation } from "@tanstack/react-query";
+import { Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Issue } from "./Controls";
+import { readInitialEnvironment } from "./lib/initial-environment";
+import { MessageError } from "./i18n/message-error";
+import { serviceEnvironment } from "./lib/environment-sources";
+import type { Host } from "./lib/cue";
+
+export function InitialEnvironmentFields({
+  source,
+  available,
+  existing = [],
+  first = false,
+  suggestPassword = false,
+}: {
+  source: string;
+  available: boolean;
+  existing?: string[];
+  first?: boolean;
+  suggestPassword?: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [rows, setRows] = useState<{ id: string; name: string }[]>(() =>
+    first ? [{ id: "first", name: "" }] : [],
+  );
+  const [dismissed, setDismissed] = useState(false);
+  const add = (name = "") => {
+    const empty = name && rows.find((row) => !row.name);
+    setRows(
+      empty
+        ? rows.map((row) => (row === empty ? { ...row, name } : row))
+        : [...rows, { id: crypto.randomUUID(), name }],
+    );
+  };
+  const pg = /^(?:(?:docker\.io\/)?library\/|docker\.io\/)?postgres(?:@|:|$)/.test(source.trim());
+  const password = "POSTGRES_PASSWORD";
+  const automatic =
+    suggestPassword && available && pg && !dismissed && !rows.some((r) => r.name === password);
+  const visibleRows = automatic ? [{ id: "postgres", name: password }, ...rows] : rows;
+  function changeRow(row: { id: string; name: string }, name?: string) {
+    if (row.id === "postgres") {
+      setDismissed(true);
+      setRows(
+        name === undefined
+          ? rows.filter((r) => r.id !== row.id)
+          : [{ ...row, name }, ...rows.filter((r) => r.id !== row.id)],
+      );
+    } else {
+      setRows(
+        name === undefined
+          ? rows.filter((r) => r.id !== row.id)
+          : rows.map((r) => (r.id === row.id ? { ...r, name } : r)),
+      );
+    }
+  }
+  return (
+    <FieldGroup className="gap-3">
+      {visibleRows.map((row) => (
+        <div
+          key={row.id}
+          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2"
+        >
+          <Field>
+            <FieldLabel htmlFor={id + row.id + "key"}>{t("environment.variableName")}</FieldLabel>
+            <Input
+              id={id + row.id + "key"}
+              name="envName"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              value={row.name}
+              onChange={(e) => changeRow(row, e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={id + row.id + "value"}>{t("environment.initialValue")}</FieldLabel>
+            <Input
+              id={id + row.id + "value"}
+              name="envValue"
+              type="password"
+              required={pg && row.name === password}
+              autoComplete="new-password"
+            />
+          </Field>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("environment.removeVariable")}
+            onClick={() => changeRow(row)}
+          >
+            <X />
+          </Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!available}
+          onClick={() => add()}
+        >
+          <Plus data-icon="inline-start" />
+          {t("environment.addVariable")}
+        </Button>
+        {available &&
+          pg &&
+          !existing.includes(password) &&
+          !visibleRows.some((r) => r.name === password) && (
+            <Button type="button" variant="link" size="sm" onClick={() => add(password)}>
+              {t("environment.addPostgresPassword")}
+            </Button>
+          )}
+      </div>
+      {!available && <FieldDescription>{t("environment.initialUnavailable")}</FieldDescription>}
+    </FieldGroup>
+  );
+}
+
+export function AddServiceVariables({
+  host,
+  hostId,
+  serviceId,
+  available,
+  stage,
+}: {
+  host: Host;
+  hostId: string;
+  serviceId: string;
+  available: boolean;
+  stage: (initial: Record<string, string>) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const save = useMutation({
+    mutationFn: (work: Promise<void>) => work,
+    onSuccess: () => setEditing(false),
+  });
+  const service = host.services[serviceId];
+  return editing ? (
+    <form
+      className="my-3 flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        save.mutate(
+          (async () => {
+            const initial = await readInitialEnvironment(data, hostId, serviceId, host);
+            if (!initial) throw new MessageError("environment.invalidName");
+            await stage(initial);
+          })(),
+        );
+      }}
+    >
+      <fieldset disabled={save.isPending} className="min-w-0">
+        <InitialEnvironmentFields
+          first
+          available={available}
+          source={service.image.source}
+          existing={[...serviceEnvironment(host, hostId, serviceId).keys()]}
+        />
+      </fieldset>
+      <Issue error={save.error} />
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {t("controls.stageChanges")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={save.isPending}
+          onClick={() => setEditing(false)}
+        >
+          {t("activity.cancel")}
+        </Button>
+      </div>
+    </form>
+  ) : (
+    <div className="mt-3">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!available}
+        onClick={() => {
+          save.reset();
+          setEditing(true);
+        }}
+      >
+        <Plus data-icon="inline-start" />
+        {t("environment.addVariable")}
+      </Button>
+      {!available && <FieldDescription>{t("environment.initialUnavailable")}</FieldDescription>}
+    </div>
+  );
+}

@@ -83,8 +83,8 @@ func editFields(req request) (string, error) {
 			return "", err
 		}
 		if field == nil {
-			// Compose overrides are optional on a service inheriting defaults.
-			if i != len(req.Path)-1 || label != "compose" || parent == nil {
+			// Service settings can add either optional block to an existing service.
+			if i != len(req.Path)-1 || (label != "compose" && label != "initialEnv") || parent == nil {
 				return "", fmt.Errorf("field %q is not declared in the file", label)
 			}
 			if len(req.Values) == 0 {
@@ -158,7 +158,7 @@ func findField(decls []ast.Decl, label string) (*ast.Field, error) {
 
 func isResourceMap(label string) bool {
 	switch label {
-	case "hosts", "services", "sites", "volumes", "networks", "extraImages", "depends_on", "env", "environment", "hostEnv":
+	case "hosts", "services", "sites", "volumes", "networks", "extraImages", "depends_on", "initialEnv", "env", "environment", "hostEnv":
 		return true
 	}
 	return false

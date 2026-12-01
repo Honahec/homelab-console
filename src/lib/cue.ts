@@ -53,6 +53,7 @@ export interface Service {
   };
   ports?: Port[];
   mounts?: Mount[];
+  initialEnv?: Record<string, string>;
   env?: Record<string, string>;
 }
 
