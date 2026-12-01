@@ -1,3 +1,4 @@
+import { Tag } from "lucide-react";
 import { MessageError } from "@/i18n/message-error";
 import { releaseNotes } from "./i18n/release-notes";
 import { useTranslation } from "react-i18next";
@@ -63,7 +64,7 @@ function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
   );
 }
 
-export function ConsoleUpdate({ projectName }: { projectName: string }) {
+export function ConsoleUpdate({ projectName, compact }: { projectName: string; compact: boolean }) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -121,10 +122,32 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
         if (next) void status.refetch();
       }}
     >
-      <DialogTrigger render={<Button variant="ghost" size="sm" />}>
-        {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v{version}
+      <DialogTrigger
+        title={t("updates.consoleUpdate")}
+        render={
+          <Button
+            variant="ghost"
+            size={compact ? "icon-sm" : "sm"}
+            className="relative max-w-full"
+          />
+        }
+      >
+        {compact && <Tag aria-hidden="true" />}
+        {available && (
+          <span
+            aria-hidden="true"
+            className={
+              compact
+                ? "absolute right-0 top-0 size-2 rounded-full bg-info"
+                : "size-2 rounded-full bg-info"
+            }
+          />
+        )}
+        <span className={compact ? "sr-only" : undefined}>v{version}</span>
         {info?.deployment || reload ? (
-          <span>{reload ? t("updates.refreshToUseUpdate") : t("updates.deploymentProgress")}</span>
+          <span className={compact ? "sr-only" : "truncate"}>
+            {reload ? t("updates.refreshToUseUpdate") : t("updates.deploymentProgress")}
+          </span>
         ) : (
           <span className="sr-only">
             {available ? t("updates.updateAvailableViewDetails") : t("updates.checkForUpdates")}

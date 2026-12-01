@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import { languages, selectLanguage } from "./i18n";
 
-export function LanguageSelect() {
+export function LanguageSelect({ compact = false }: { compact?: boolean }) {
   const { t, i18n } = useTranslation();
   return (
     <Select
@@ -20,9 +20,14 @@ export function LanguageSelect() {
         if (value === "en" || value === "zh-CN") selectLanguage(value);
       }}
     >
-      <SelectTrigger size="sm" aria-label={t("app.language")}>
+      <SelectTrigger
+        size="sm"
+        aria-label={t("app.language")}
+        title={t("app.language")}
+        className={compact ? "w-8 justify-center px-0 [&>svg:last-child]:hidden" : undefined}
+      >
         <Languages aria-hidden="true" />
-        <SelectValue />
+        {!compact && <SelectValue />}
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>

@@ -96,6 +96,17 @@ function NavButton({
   );
 }
 
+function ConsolePreferences({ projectName }: { projectName: string }) {
+  const { state, isMobile } = useSidebar();
+  const compact = !isMobile && state === "collapsed";
+  return (
+    <div className="flex flex-wrap items-center gap-1 group-data-[collapsible=icon]:flex-col">
+      <LanguageSelect compact={compact} />
+      <ConsoleUpdate projectName={projectName} compact={compact} />
+    </div>
+  );
+}
+
 export default function App() {
   const { t } = useTranslation();
   const params = useLocationParams();
@@ -207,6 +218,7 @@ export default function App() {
             </SidebarGroup>
           </SidebarContent>
           <SidebarFooter>
+            <ConsolePreferences projectName={selected.name} />
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
@@ -262,8 +274,6 @@ export default function App() {
               </Breadcrumb>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <LanguageSelect />
-              <ConsoleUpdate projectName={selected.name} />
               {config.data && (
                 <Badge variant="outline" className="font-mono">
                   <GitBranch data-icon="inline-start" />

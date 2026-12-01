@@ -54,10 +54,10 @@ export function Projects({
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center p-5">
       <Card>
         <CardHeader>
-          <div className="justify-self-end">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle>{t("projects.homelabProjects")}</CardTitle>
             <LanguageSelect />
           </div>
-          <CardTitle>{t("projects.homelabProjects")}</CardTitle>
           <CardDescription>{t("projects.signedInToGithubAsLogin", { login })}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
