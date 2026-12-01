@@ -424,9 +424,6 @@ function DeploymentDetail({
 }) {
   const [job, selectJob] = useState<number>();
   const client = useQueryClient();
-  const cleanup = useMutation({
-    mutationFn: (host: string) => api("hosts/" + host + "/cleanup-legacy", { run: id }),
-  });
   const retry = useMutation({
     mutationFn: (target: { host: string; revision: string }) =>
       api<{ id: number }>("deployments", target),
@@ -454,7 +451,7 @@ function DeploymentDetail({
       tabIndex={0}
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
-      <Issue error={run.error || log.error || cleanup.error || retry.error} />
+      <Issue error={run.error || log.error || retry.error} />
       {run.isPending && <Spinner aria-label="正在读取发布结果" />}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
@@ -516,39 +513,7 @@ function DeploymentDetail({
                       </Button>
                     )}
                   {result.managed && result.state === "verified" && (
-                    <AlertDialog>
-                      <AlertDialogTrigger
-                        render={
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={
-                              cleanup.isPending ||
-                              (cleanup.isSuccess && cleanup.variables === result.host)
-                            }
-                          />
-                        }
-                      >
-                        {cleanup.isSuccess && cleanup.variables === result.host
-                          ? "旧条目已清理"
-                          : "清理旧条目"}
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>清理 {result.host} 的旧条目？</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            删除此主机在仓库级别的四个旧 Actions 条目。后续发布使用 production
-                            中的新凭据。
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>取消</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => cleanup.mutate(result.host)}>
-                            清理
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                    <LegacyCleanupDialog host={result.host} run={id} />
                   )}
                 </TableCell>
               </TableRow>
@@ -578,5 +543,49 @@ function DeploymentDetail({
           log.isPending && <Spinner aria-label="正在读取日志" />
         ))}
     </div>
+  );
+}
+
+function LegacyCleanupDialog({ host, run }: { host: string; run: number }) {
+  const [open, setOpen] = useState(false);
+  const cleanup = useMutation({
+    mutationFn: () => api("hosts/" + host + "/cleanup-legacy", { run }),
+    onSuccess: () => setOpen(false),
+  });
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen, event) => {
+        if (cleanup.isPending) {
+          event.cancel();
+          return;
+        }
+        if (nextOpen) cleanup.reset();
+        setOpen(nextOpen);
+      }}
+    >
+      <AlertDialogTrigger
+        disabled={cleanup.isSuccess}
+        render={<Button size="sm" variant="ghost" />}
+      >
+        {cleanup.isSuccess ? "旧条目已清理" : "清理旧条目"}
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>清理 {host} 的旧条目？</AlertDialogTitle>
+          <AlertDialogDescription>
+            删除此主机在仓库级别的四个旧 Actions 条目。后续发布使用 production 中的新凭据。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <Issue error={cleanup.error} />
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={cleanup.isPending}>取消</AlertDialogCancel>
+          <AlertDialogAction disabled={cleanup.isPending} onClick={() => cleanup.mutate()}>
+            {cleanup.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+            {cleanup.isPending ? "正在清理…" : "清理"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
