@@ -1,3 +1,5 @@
+import { githubDenial } from "./github-diagnostics.ts";
+import { ConsoleError } from "./console-error.ts";
 import { strFromU8, unzipSync } from "fflate";
 import type { repository } from "./github.ts";
 
@@ -15,7 +17,10 @@ async function download(repo: Repo, path: string, token: string) {
       redirect: "manual",
     },
   );
-  if (!response.ok && response.status !== 302) throw new Error("GitHub artifact is unavailable");
+  if (!response.ok && response.status !== 302) {
+    throw githubDenial(response.status, response.headers, "", "actions=read") ??
+      new ConsoleError(502, "The job log or artifact is unavailable.", "artifactUnavailable");
+  }
   const location = response.headers.get("location");
   if (!location) return response;
   const url = new URL(location);

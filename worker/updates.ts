@@ -144,6 +144,7 @@ export async function checkUpdates(c: Context<Environment>) {
   const info = await releaseInfo();
   const target = destination(c.env);
   const session = target && info.releases.length ? await readSession(c) : null;
+  if (session) c.set("session", session);
   const summary = { ...info, managed: Boolean(target) };
   try {
     const deployment =
@@ -155,6 +156,7 @@ export async function checkUpdates(c: Context<Environment>) {
       ...summary,
       deployment: null,
       deploymentErrorCode: error instanceof ConsoleError ? error.code : "deploymentBranchUnreadable",
+      deploymentErrorValues: error instanceof ConsoleError ? error.values : undefined,
       deploymentError:
         error instanceof HTTPException
           ? error.message

@@ -526,6 +526,7 @@ export function Deployments({
 }
 
 interface RunDetail {
+  reportError?: { code: string; values?: Record<string, string> };
   superseded?: boolean;
   status: string | null;
   revision: string;
@@ -539,7 +540,7 @@ interface RunDetail {
     previousRevision?: string;
     managed?: boolean;
   }[];
-  jobs: { id: number; name: string; status: string; conclusion: string | null }[];
+  jobs: { id: number; name: string; failedStep?: string; status: string; conclusion: string | null }[];
 }
 
 function DeploymentDetail({
@@ -554,7 +555,7 @@ function DeploymentDetail({
   onChange: (pull: number) => void;
 }) {
   const { t } = useTranslation();
-  const [job, selectJob] = useState<number>();
+  const [selectedJob, selectJob] = useState<number>();
   const client = useQueryClient();
   const retry = useMutation({
     mutationFn: (target: { host: string; revision: string }) =>
@@ -596,16 +597,18 @@ function DeploymentDetail({
     legacyCount: entries.isSuccess && !entries.isFetching ? (entries.data[result.host] ?? 0) : 0,
   }));
   const showActions = rows.some(({ canRetry, legacyCount }) => canRetry || legacyCount > 0);
+  const failedJobs = run.data?.jobs.filter(entry => entry.conclusion === "failure" || entry.conclusion === "timed_out") ?? [];
+  const job = selectedJob ?? failedJobs[0]?.id;
   const log = useQuery({
     queryKey: ["deployments", id, job],
-    queryFn: () => api<{ log: string }>("deployments/" + id + "/log/" + job),
+    queryFn: () => api<{ log: string; reason?: string }>("deployments/" + id + "/log/" + job),
     enabled: job !== undefined,
   });
   const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
   const awaiting =
     dispatchedHost &&
     !run.data &&
-    (!run.error || (run.error instanceof ApiError && run.error.status === 404));
+    (!run.error || (run.error instanceof ApiError && run.error.key === "errors.runNotFound"));
   const source = run.data?.source;
   const consolePull = source?.consoleChange ? source.pull : undefined;
   return (
@@ -616,6 +619,7 @@ function DeploymentDetail({
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
       <Issue error={(!awaiting && run.error) || log.error || retry.error} />
+      {run.data?.reportError && <Issue error={t("errors." + run.data.reportError.code, run.data.reportError.values ?? {})} />}
       {awaiting && <p role="status">{t("activity.dispatchPending", { dispatchedHost })}</p>}
       {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
       {run.data?.superseded && <p role="status">{t("activity.supersededDescription")}</p>}
@@ -637,9 +641,18 @@ function DeploymentDetail({
           </div>
         </div>
       )}
+      {failedJobs.map(entry => (
+        <div key={entry.id} className="text-sm">
+          <p className="font-medium">{t("activity.jobFailed", { name: entry.name })}</p>
+          {entry.failedStep && <p>{t("activity.failedStep", { step: entry.failedStep })}</p>}
+          {job === entry.id && log.data?.reason && <p>{t("diagnosis." + log.data.reason)}</p>}
+        </div>
+      ))}
       {entries.isError && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-          {entries.error instanceof ApiError && entries.error.status === 403
+          {entries.error instanceof ApiError && entries.error.key === "errors.githubPermissions"
+            ? <Issue error={entries.error} />
+            : entries.error instanceof ApiError && entries.error.status === 403
             ? t("activity.legacyPermissions")
             : t("activity.legacyUnavailable")}
           <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>
@@ -715,6 +728,7 @@ function DeploymentDetail({
             variant="outline"
             size="sm"
             className="h-auto max-w-full py-1 text-left wrap-anywhere whitespace-normal"
+            aria-pressed={job === entry.id}
             disabled={entry.status !== "completed"}
             onClick={() => selectJob(entry.id)}
           >

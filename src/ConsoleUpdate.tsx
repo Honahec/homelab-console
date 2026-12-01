@@ -28,6 +28,7 @@ type Status = {
   deployment: ConsoleDeployment | null;
   deploymentError?: string;
   deploymentErrorCode?: string;
+  deploymentErrorValues?: Record<string, string>;
   releases: { tag: string; notes: string }[];
 };
 const project = "https://github.com/Honahec/homelab-console";
@@ -163,7 +164,7 @@ export function ConsoleUpdate({ projectName, compact }: { projectName: string; c
           error={
             status.error ||
             (info?.deploymentErrorCode
-              ? t("errors." + info.deploymentErrorCode, { defaultValue: info.deploymentError })
+              ? t("errors." + info.deploymentErrorCode, { ...info.deploymentErrorValues, defaultValue: info.deploymentError })
               : info?.deploymentError) ||
             update.error ||
             starter.error

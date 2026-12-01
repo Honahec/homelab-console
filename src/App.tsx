@@ -6,6 +6,7 @@ import {
   GitBranch,
   GitPullRequest,
   Layers3,
+  History,
   FolderGit2,
   LogIn,
   LogOut,
@@ -51,6 +52,7 @@ import { Changes, Deployments } from "./Activity";
 import { ConsoleUpdate } from "./ConsoleUpdate";
 import { PrivateDeploymentUpdate } from "./PrivateDeploymentUpdate";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
+import { Operations } from "./Operations";
 import { Projects } from "./Projects";
 
 const Workspace = lazy(() =>
@@ -61,6 +63,7 @@ const navigation = [
   { key: "servers", label: "app.servers", icon: Server },
   { key: "changes", label: "app.changes", icon: GitPullRequest },
   { key: "deployments", label: "app.deployments", icon: Workflow },
+  { key: "operations", label: "operations.title", icon: History },
 ] as const;
 
 function NavButton({
@@ -309,6 +312,7 @@ export default function App() {
                 )}
               </>
             )}
+            {page === "operations" && <Operations />}
             {page === "changes" && (
               <Changes number={pull} onSelect={setPull} revision={config.data?.snapshot.revision} />
             )}

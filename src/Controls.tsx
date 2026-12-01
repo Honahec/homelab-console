@@ -1,3 +1,4 @@
+import { ApiError } from "./lib/api";
 import { MessageError } from "./i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { EditMark, type editState } from "./EditMark";
@@ -65,6 +66,9 @@ export function Issue({ error }: { error: unknown }) {
           : error instanceof Error
             ? error.message
             : String(error)}
+        {error instanceof ApiError && error.requestId && (
+          <span className="font-mono text-xs">{t("operations.requestId", { id: error.requestId })}</span>
+        )}
       </AlertDescription>
     </Alert>
   ) : null;

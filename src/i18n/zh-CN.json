@@ -72,7 +72,9 @@
     "cleanupDescription": "删除此主机剩余的仓库级 Actions 旧条目。后续发布使用 production 中的新凭据。",
     "cancel": "取消",
     "cleaningUp": "正在清理…",
-    "cleanUp": "清理"
+    "cleanUp": "清理",
+    "jobFailed": "失败作业 · {{name}}",
+    "failedStep": "失败步骤 · {{step}}"
   },
   "forms": {
     "removeService": "移除服务",
@@ -540,7 +542,12 @@
     "confirmTarget": "请重新检查目标版本并确认迁移说明。",
     "repoWriteRequired": "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
     "deploymentMismatch": "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
-    "deploymentBranchUnreadable": "无法读取部署分支。请检查 GitHub App 的仓库读取权限，然后重新检查。"
+    "deploymentBranchUnreadable": "无法读取部署分支。请检查 GitHub App 的仓库读取权限，然后重新检查。",
+    "operationLogUnavailable": "无法读取操作日志，请刷新重试。",
+    "githubRateLimit": "GitHub 请求已被限流，请稍后重试。",
+    "githubNotFound": "GitHub 找不到此资源。请确认资源存在，且仓库已授权给该 GitHub App 安装。",
+    "githubPermissions": "GitHub 拒绝访问。请检查当前用户的仓库访问权，以及 GitHub App 在该仓库的权限（{{permissions}}）。",
+    "artifactUnavailable": "无法读取 GitHub 作业日志或产物。"
   },
   "serviceTabs": {
     "network": "网络",
@@ -548,5 +555,57 @@
     "startup": "启动",
     "resources": "资源",
     "mounts": "挂载"
+  },
+  "operationNames": {
+    "GET config": "读取配置",
+    "GET changes": "查看变更列表",
+    "POST changes": "提交配置变更",
+    "GET changes/:number": "查看变更",
+    "POST changes/:number/rollback": "回退变更",
+    "POST changes/:number/approve": "批准变更",
+    "POST changes/:number/merge": "合并变更",
+    "POST changes/:number/cancel": "关闭变更",
+    "POST deployments": "发起部署",
+    "GET deployments": "查看部署列表",
+    "GET deployments/:id": "查看部署",
+    "GET deployments/:id/log/:job": "读取作业日志",
+    "GET hosts/:host": "查看主机状态",
+    "GET hosts/encryption-key": "读取加密公钥",
+    "GET hosts/legacy/entries": "检查旧版配置项",
+    "POST hosts/:host/bootstrap": "初始化主机",
+    "POST hosts/:host/adopt": "接管主机",
+    "POST hosts/:host/cleanup-legacy": "清理旧版配置项",
+    "POST hosts/:host/environment": "写入环境变量",
+    "POST hosts/:host/retire": "下线主机",
+    "POST hosts/:host/remove-unreachable": "移除不可达主机",
+    "POST hosts/:host/finish": "完成主机操作",
+    "GET project/starter-update": "检查 Starter 版本",
+    "POST project/starter-update": "创建迁移 PR",
+    "POST projects/bind": "绑定项目",
+    "POST projects/create": "新建项目",
+    "POST projects/initialize": "初始化项目"
+  },
+  "operations": {
+    "failedRun": "部署失败",
+    "requestId": "请求 ID · {{id}}",
+    "title": "操作日志",
+    "recent": "最近项目请求",
+    "failedOnly": "仅看失败",
+    "refresh": "刷新",
+    "loading": "正在读取操作日志",
+    "noFailures": "本页没有失败请求。",
+    "empty": "本页暂无操作记录。",
+    "run": "运行 #{{id}}",
+    "details": "请求详情"
+  },
+  "diagnosis": {
+    "deploymentFailed": "GitHub Actions 报告部署失败或超时，请打开对应运行查看失败步骤。",
+    "sshFingerprint": "服务器的 SSH 主机密钥与固定指纹不一致。请到服务器核对指纹。",
+    "sshFingerprintMissing": "托管主机缺少固定的 SSH 指纹。",
+    "sshAddress": "SSH 主机地址或端口无效。请检查 production 环境变量。",
+    "ghcrCredentials": "缺少用于登录 GHCR 的凭据。",
+    "revisionChanged": "部署版本已落后于 main，请刷新后重新部署。",
+    "diskSpace": "主机可用磁盘空间低于配置的最低要求。",
+    "sshKeyRejected": "SSH 服务器拒绝公钥认证。请核对部署用户及其授权公钥。"
   }
 }

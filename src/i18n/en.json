@@ -72,7 +72,9 @@
     "cleanupDescription": "Remove this host’s remaining repository-level Actions entries. Future deployments use the new credentials in production.",
     "cancel": "Cancel",
     "cleaningUp": "Cleaning up…",
-    "cleanUp": "Clean up"
+    "cleanUp": "Clean up",
+    "jobFailed": "Failed job · {{name}}",
+    "failedStep": "Failed step · {{step}}"
   },
   "forms": {
     "removeService": "Remove service",
@@ -541,7 +543,12 @@
     "confirmTarget": "Check the target version and confirm the migration instructions.",
     "repoWriteRequired": "The GitHub App needs write access to the console deployment repository.",
     "deploymentMismatch": "The deployment branch differs from the running version. Check the Cloudflare production branch and build history.",
-    "deploymentBranchUnreadable": "Could not read the deployment branch. Check the GitHub App’s repository read access and retry."
+    "deploymentBranchUnreadable": "Could not read the deployment branch. Check the GitHub App’s repository read access and retry.",
+    "operationLogUnavailable": "Could not read the operation log. Try refreshing.",
+    "githubRateLimit": "GitHub rate limit reached. Retry later.",
+    "githubNotFound": "GitHub could not find this resource. Check that it exists and the App installation can access its repository.",
+    "githubPermissions": "GitHub denied access. Check the signed-in user’s access and the App permissions on this repository ({{permissions}}).",
+    "artifactUnavailable": "The GitHub job log or artifact is unavailable."
   },
   "serviceTabs": {
     "network": "Network",
@@ -549,5 +556,57 @@
     "startup": "Startup",
     "resources": "Resources",
     "mounts": "Mounts"
+  },
+  "operationNames": {
+    "GET config": "Read configuration",
+    "GET changes": "List changes",
+    "POST changes": "Submit configuration change",
+    "GET changes/:number": "Read change",
+    "POST changes/:number/rollback": "Roll back change",
+    "POST changes/:number/approve": "Approve change",
+    "POST changes/:number/merge": "Merge change",
+    "POST changes/:number/cancel": "Close change",
+    "POST deployments": "Dispatch deployment",
+    "GET deployments": "List deployments",
+    "GET deployments/:id": "Read deployment",
+    "GET deployments/:id/log/:job": "Read job log",
+    "GET hosts/:host": "Read host status",
+    "GET hosts/encryption-key": "Read encryption key",
+    "GET hosts/legacy/entries": "Check legacy entries",
+    "POST hosts/:host/bootstrap": "Bootstrap host",
+    "POST hosts/:host/adopt": "Adopt host",
+    "POST hosts/:host/cleanup-legacy": "Clean up legacy entries",
+    "POST hosts/:host/environment": "Write environment values",
+    "POST hosts/:host/retire": "Retire host",
+    "POST hosts/:host/remove-unreachable": "Remove unreachable host",
+    "POST hosts/:host/finish": "Finish host operation",
+    "GET project/starter-update": "Check Starter version",
+    "POST project/starter-update": "Open migration PR",
+    "POST projects/bind": "Bind project",
+    "POST projects/create": "Create project",
+    "POST projects/initialize": "Initialize project"
+  },
+  "operations": {
+    "failedRun": "Failed run",
+    "requestId": "Request ID · {{id}}",
+    "title": "Operation log",
+    "recent": "Recent project requests",
+    "failedOnly": "Failures only",
+    "refresh": "Refresh",
+    "loading": "Loading operations",
+    "noFailures": "No failed requests on this page.",
+    "empty": "No requests on this page.",
+    "run": "Run #{{id}}",
+    "details": "Request details"
+  },
+  "diagnosis": {
+    "deploymentFailed": "GitHub Actions reported a failed or timed-out deployment. Open its run for the failed step.",
+    "sshFingerprint": "The server’s SSH host key differs from the pinned fingerprint. Verify the fingerprint on the server.",
+    "sshFingerprintMissing": "The managed host has no pinned SSH fingerprint.",
+    "sshAddress": "The SSH host or port is invalid. Check the production environment variables.",
+    "ghcrCredentials": "No credential was available to sign in to GHCR.",
+    "revisionChanged": "The requested revision is no longer at the head of main. Reload before deploying.",
+    "diskSpace": "Available disk space is below the host’s configured minimum.",
+    "sshKeyRejected": "The SSH server rejected public-key authentication. Check the deployment user and authorized key."
   }
 }

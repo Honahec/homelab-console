@@ -1,3 +1,4 @@
+import { endpointPermission, githubDenial } from "./github-diagnostics.ts";
 import { Octokit } from "@octokit/core";
 import { paginateRest } from "@octokit/plugin-paginate-rest";
 import type { Context } from "hono";
@@ -11,7 +12,16 @@ export const protectedFiles = new Set(["schema.cue", "outputs.cue"]);
 const GitHubClient = Octokit.plugin(paginateRest);
 
 export function github(token: string) {
-  return new GitHubClient({ auth: token, request: { fetch: globalThis.fetch.bind(globalThis) } });
+  const client = new GitHubClient({ auth: token, request: { fetch: globalThis.fetch.bind(globalThis) } });
+  client.hook.error("request", (error, options) => {
+    if ("status" in error && typeof error.status === "number") {
+      const response = error as { response?: { headers?: Record<string, string> } };
+      throw githubDenial(error.status, new Headers(response.response?.headers), error.message,
+        endpointPermission(options.method, options.url)) ?? error;
+    }
+    throw error;
+  });
+  return client;
 }
 
 export function repository(c: Context<Environment>) {

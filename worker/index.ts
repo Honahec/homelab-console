@@ -24,6 +24,7 @@ import {
   readProject,
   setOAuthState,
 } from "./session.ts";
+import { deploymentFailure } from "./deployment-diagnostics.ts";
 import { readArtifact, readJobLog } from "./artifacts.ts";
 import { serverRoutes } from "./servers.ts";
 import type { Environment } from "./session.ts";
@@ -34,10 +35,15 @@ import { HTTPException } from "hono/http-exception";
 import { starterStatus, syncStarter } from "./starter-update.ts";
 import { checkUpdates, applyUpdate } from "./updates.ts";
 
+export { OperationLog } from "./operation-log.ts";
+import { listOperations, recordOperation } from "./operation-log.ts";
+
 const app = new Hono<Environment>();
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
 const numberSchema = z.coerce.number().int().positive();
 const revisionSchema = z.string().regex(revisionPattern);
+
+app.use("/api/*", recordOperation);
 
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
@@ -55,6 +61,7 @@ app.get("/api/console/update", checkUpdates);
 
 app.get("/api/session", async (c) => {
   const session = await readSession(c);
+  if (session) c.set("session", session);
   return c.json({
     login: session?.login ?? null,
     configured: oauthReady(c.env),
@@ -106,6 +113,7 @@ app.get("/api/auth/callback", async (c) => {
   if (!response.ok || !token.success) return c.redirect("/?auth=denied");
   const client = github(token.data.access_token);
   const { data: user } = await client.request("GET /user");
+  c.set("session", { token: token.data.access_token, login: user.login });
   await createSession(
     c,
     { token: token.data.access_token, login: user.login },
@@ -114,7 +122,9 @@ app.get("/api/auth/callback", async (c) => {
   return c.redirect("/");
 });
 
-app.post("/api/auth/logout", (c) => {
+app.post("/api/auth/logout", async (c) => {
+  const session = await readSession(c);
+  if (session) c.set("session", session);
   clearSession(c);
   return c.json({ ok: true });
 });
@@ -137,6 +147,7 @@ app.use(
 app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
 app.use("/api/*", requireProject);
+app.get("/api/operations", listOperations);
 app.get("/api/project/starter-update", starterStatus);
 app.post("/api/project/starter-update", syncStarter);
 
@@ -209,6 +220,7 @@ app.post("/api/changes", async (c) => {
       source: z.string().min(1).max(240_000),
     })
     .parse(await c.req.json());
+  c.set("hostTarget", input.host);
   const file = input.host + ".cue";
   if (protectedFiles.has(file)) return c.json({ error: "Choose a host file", code: "chooseHostFile" }, 400);
   const { owner, repo, client } = repository(c);
@@ -410,7 +422,8 @@ app.post("/api/changes/:number/:operation", async (c) => {
       sha: head,
     },
   );
-  return c.json({ ok: result.merged, revision: result.sha });
+  if (!result.merged) throw new ConsoleError(409, "GitHub did not merge the change.", "changeRejected");
+  return c.json({ ok: true, revision: result.sha });
 });
 
 type DeploymentPull = {
@@ -494,6 +507,7 @@ app.post("/api/deployments", async (c) => {
   const { host, revision } = z
     .object({ host: z.string().regex(hostPattern), revision: revisionSchema })
     .parse(await c.req.json());
+  c.set("hostTarget", host);
   const { owner, repo, client } = repository(c);
   if ((await mainRevision(client, owner, repo)) !== revision) {
     return c.json({ error: "main changed. Reload before deploying.", code: "staleDeployment" }, 409);
@@ -537,8 +551,9 @@ app.get("/api/deployments/:id", async (c) => {
   });
   if (run.path !== ".github/workflows/deploy.yml")
     return c.json({ error: "Choose a deployment run", code: "chooseRun" }, 400);
+  if (run.conclusion === "failure" || run.conclusion === "timed_out") c.set("diagnosis", "deploymentFailed");
   const [jobs, artifacts, pulls] = await Promise.all([
-    client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id }),
+    client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
     client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
       owner,
       repo,
@@ -552,7 +567,7 @@ app.get("/api/deployments/:id", async (c) => {
       })
       .then(({ data }) => data, () => []),
   ]);
-  const results = await Promise.all(
+  const reports = await Promise.allSettled(
     artifacts.data.artifacts
       .filter(
         (entry) =>
@@ -566,6 +581,12 @@ app.get("/api/deployments/:id", async (c) => {
         ),
       ),
   );
+  const results = reports.flatMap(report => report.status === "fulfilled" ? [report.value] : []);
+  const unreadable = reports.find(report => report.status === "rejected");
+  if (unreadable?.reason?.status === 401) throw unreadable.reason;
+  const reportError = unreadable && (unreadable.reason instanceof ConsoleError
+    ? { code: unreadable.reason.code, values: unreadable.reason.values }
+    : { code: "artifactUnavailable" });
   const pull = pulls.find(
     (pull) => pull.merged_at && pull.base.ref === defaultBranch && pull.merge_commit_sha === run.head_sha,
   );
@@ -574,8 +595,9 @@ app.get("/api/deployments/:id", async (c) => {
     status: run.status,
     revision: run.head_sha,
     source: deploymentSource(run, pull),
-    results,
-    jobs: jobs.data.jobs.map(({ id, name, status, conclusion }) => ({
+    results, reportError,
+    jobs: jobs.map(({ id, name, status, conclusion, steps }) => ({
+      failedStep: steps?.find(step => step.conclusion === "failure" || step.conclusion === "timed_out")?.name,
       id,
       name,
       status,
@@ -596,7 +618,11 @@ app.get("/api/deployments/:id/log/:job", async (c) => {
   if (run.path !== ".github/workflows/deploy.yml" || job.run_id !== run_id) {
     return c.json({ error: "Choose a job in this deployment", code: "chooseJob" }, 400);
   }
-  return c.json({ log: await readJobLog(target, job_id, c.get("session").token) });
+  const log = await readJobLog(target, job_id, c.get("session").token);
+  const reason = job.conclusion === "failure" ? deploymentFailure(log) : undefined;
+  if (job.conclusion === "failure" || job.conclusion === "timed_out")
+    c.set("diagnosis", reason ?? "deploymentFailed");
+  return c.json({ log, reason });
 });
 
 app.route("/api/hosts", serverRoutes);
@@ -607,12 +633,19 @@ app.onError((error, c) => {
   if (error instanceof z.ZodError)
     return c.json({ error: "Review the required fields and their formats", code: "invalidFields" }, 400);
   if (error instanceof SyntaxError) return c.json({ error: "Expected a JSON request", code: "invalidJson" }, 400);
+  if (error.name === "GraphqlResponseError" && "errors" in error && Array.isArray(error.errors) &&
+      error.errors.some(issue => issue?.type === "FORBIDDEN" && issue?.path?.includes("createCommitOnBranch"))) {
+    const permissions = "contents=write" + (c.req.path === "/api/projects/initialize" ? " + workflows=write" : "");
+    return c.json({ error: "GitHub denied the commit. Check repository permissions: " + permissions,
+      code: "githubPermissions", values: { permissions } }, 403);
+  }
   const status = "status" in error ? error.status : undefined;
   if (status === 401) {
     clearSession(c);
     return c.json({ error: "The GitHub session expired. Sign in again.", code: "sessionExpired" }, 401);
   }
-  if (status === 403 || status === 404)
+  if (status === 404) return c.json({ error: "Resource not found. Check the repository and GitHub App installation access.", code: "githubNotFound" }, 404);
+  if (status === 403)
     return c.json({ error: "GitHub did not grant access to this operation", code: "accessDenied" }, 403);
   if (status === 409 || status === 422)
     return c.json(

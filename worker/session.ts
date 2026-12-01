@@ -4,6 +4,7 @@ import { EncryptJWT, jwtDecrypt } from "jose";
 import { z } from "zod";
 
 export type Bindings = {
+  OPERATIONS: DurableObjectNamespace;
   CONSOLE_REPOSITORY?: string;
   CONSOLE_BRANCH?: string;
   CONSOLE_WORKER_NAME?: string;
@@ -13,7 +14,7 @@ export type Bindings = {
 };
 
 export type Session = { token: string; login: string };
-export type Environment = { Bindings: Bindings; Variables: { session: Session; project: Project } };
+export type Environment = { Bindings: Bindings; Variables: { session: Session; project: Project; diagnosis?: string; hostTarget?: string } };
 
 const sessionName = "homelab_session";
 const oauthName = "homelab_oauth";
@@ -110,6 +111,7 @@ export async function readProject(c: Context<Environment>, login: string) {
 }
 
 export async function selectProject(c: Context<Environment>, project: Project) {
+  c.set("project", project);
   const lifetime = 30 * 24 * 60 * 60;
   setCookie(c, "homelab_project", await encrypt(c.env, project, lifetime), {
     ...cookieOptions(c), maxAge: lifetime,

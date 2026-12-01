@@ -107,3 +107,13 @@ the private configuration PR.
 After the write task succeeds, select **Redeploy this host** to apply the
 values. You can finish several writes before deploying once. Follow the run
 in the deployment history.
+
+## Find an operation or deployment failure
+
+Open **Operation log** in the bound project. Filter by **Failures only**, then expand **Request details** to match the request ID shown by the failed action. Each repository retains its latest 1,000 verified project requests in a SQLite Durable Object on the console Worker. Reading the log itself does not add a project entry. Existing installations begin collecting entries when the updated Worker starts.
+
+For sign-in, binding failures, console updates, or operations rejected before the Worker verified the repository, search the console’s Cloudflare Workers Logs for `console.operation` and the request ID. Retention there follows the Cloudflare plan. The application records operation metadata, status and diagnostic codes. Request bodies, cookies, tokens, configuration and job output are excluded from the operation entries.
+
+A GitHub permission hint lists permission names and access levels. A plus joins permissions required together and a slash separates alternatives. Check the App installation on the target repository and the signed-in user’s access. A 404 can also mean a resource was moved or hidden.
+
+For an accepted deployment, open the run in **Deployment history**. The detail shows each failed job and its first failed step. It opens the first failed job’s log and identifies known diagnostics such as an SSH fingerprint mismatch or insufficient disk space when present in the available output.

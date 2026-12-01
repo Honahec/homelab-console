@@ -9,9 +9,11 @@ export interface Project {
 
 export class ApiError extends MessageError {
   readonly status: number;
-  constructor(message: string, status: number, code?: string, values?: Record<string, string>) {
+  readonly requestId?: string;
+  constructor(message: string, status: number, code?: string, values?: Record<string, string>, requestId?: string) {
     super(code ? "errors." + code : message ? "" : "api.requestFailed", message, values);
     this.status = status;
+    this.requestId = requestId;
   }
 }
 
@@ -26,7 +28,7 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
   });
   const result = await response.json();
   if (!response.ok)
-    throw new ApiError(result.error ?? "", response.status, result.code, result.values);
+    throw new ApiError(result.error ?? "", response.status, result.code, result.values, response.headers.get("X-Request-Id") ?? undefined);
   return result as T;
 }
 
