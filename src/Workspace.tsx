@@ -791,13 +791,16 @@ function ServiceEditor({
       return saved;
     };
   }
-  const formProps = { serviceId, service, host, original, revert };
+  const formProps = { serviceId, service, host, original, revert, busy };
   const [image, setImage] = useFormDraft("image/address", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useFormDraft("network/ports", service.ports);
   const [mode, setMode] = useFormDraft("network/mode", service.compose.network_mode ?? "");
   const [networks, setNetworks] = useFormDraft("network/networks", service.compose.networks ?? []);
   const [portError, setPortError] = useState("");
+
+  const imageDirty =
+    image.source.trim() !== service.image.source || image.target.trim() !== service.image.target;
 
   function updateImage(field: keyof Service["image"], value: string) {
     setImage((current) => ({ ...current, [field]: value }));
@@ -806,6 +809,7 @@ function ServiceEditor({
 
   function reviewImage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!imageDirty || busy) return;
     const updated = readImage(new FormData(event.currentTarget));
     setImage(updated);
     if (!validImage(updated)) {
@@ -839,6 +843,7 @@ function ServiceEditor({
 
   function reviewNetwork(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!networkDirty || busy) return;
     setPortError("");
     if (ports?.some((port) => !validPort(port))) {
       setPortError("检查端口范围及协议。");
@@ -952,7 +957,7 @@ function ServiceEditor({
                     <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
                   )}
                 </Field>
-                <SectionActions revert={revert} />
+                <SectionActions revert={revert} disabled={busy || !imageDirty} />
               </FieldGroup>
             </form>
           </TabsContent>
@@ -1098,7 +1103,7 @@ function ServiceEditor({
                     </FieldSet>
                   ))}
                   <Issue error={portError} />
-                  <SectionActions revert={revert} disabled={!networkDirty} />
+                  <SectionActions revert={revert} disabled={busy || !networkDirty} />
                 </FieldGroup>
               </form>
             </TabsContent>

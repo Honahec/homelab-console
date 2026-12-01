@@ -42,6 +42,7 @@ export type Edit = (
 ) => Promise<boolean>;
 
 type ServiceFormProps = {
+  busy: boolean;
   revert: ReactNode;
   original?: Service;
   host: Host;
@@ -128,13 +129,29 @@ export function StartupSettings(props: ServiceFormProps) {
     "startup/retries",
     String(compose.healthcheck?.retries ?? 3),
   );
+  const health = compose.healthcheck;
+  const healthChanged =
+    healthType !== (health?.test[0] ?? "") ||
+    (Boolean(healthType) &&
+      (command !== (health?.test.slice(1).join("\n") ?? "") ||
+        interval !== (health?.interval ?? "30s") ||
+        timeout !== (health?.timeout ?? "5s") ||
+        startPeriod !== (health?.start_period ?? "") ||
+        Number(retries) !== (health?.retries ?? 3)));
+  const dependencies = compose.depends_on ?? {};
+  const dependsChanged =
+    Object.keys(depends).length !== Object.keys(dependencies).length ||
+    Object.entries(depends).some(([name, value]) => value.condition !== dependencies[name]?.condition);
+  const canStage = !props.busy && (dependsChanged || healthChanged);
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void previewCompose(props, "update startup settings", {
-          depends_on: Object.keys(depends).length ? depends : undefined,
-          healthcheck: healthType
+        if (!canStage) return;
+        const changes: Partial<Service["compose"]> = {};
+        if (dependsChanged) changes.depends_on = Object.keys(depends).length ? depends : undefined;
+        if (healthChanged) {
+          changes.healthcheck = healthType
             ? {
                 test: [
                   healthType,
@@ -145,8 +162,9 @@ export function StartupSettings(props: ServiceFormProps) {
                 retries: Number(retries),
                 ...(startPeriod ? { start_period: startPeriod } : {}),
               }
-            : undefined,
-        });
+            : undefined;
+        }
+        void previewCompose(props, "update startup settings", changes);
       }}
     >
       <FieldGroup>
@@ -292,7 +310,7 @@ export function StartupSettings(props: ServiceFormProps) {
             </>
           )}
         </FieldSet>
-        <SectionActions revert={props.revert} />
+        <SectionActions revert={props.revert} disabled={!canStage} />
       </FieldGroup>
     </form>
   );
@@ -313,14 +331,28 @@ export function ResourceSettings(props: ServiceFormProps) {
   const [caps, setCaps] = useFormDraft("resources/caps", compose.cap_add ?? []);
   const [readOnly, setReadOnly] = useFormDraft("resources/readOnly", Boolean(compose.read_only));
   const readOnlyId = useId();
+  const capState = editState(
+    [...(props.original?.compose.cap_add ?? [])].sort(),
+    [...(compose.cap_add ?? [])].sort(),
+    [...caps].sort(),
+  );
+  const resourcesChanged =
+    memory !== (compose.mem_limit ?? "") ||
+    (processes ? Number(processes) : undefined) !== compose.pids_limit ||
+    logSize !== logOptions["max-size"] ||
+    logFiles !== logOptions["max-file"] ||
+    capState === "未暂存" ||
+    readOnly !== Boolean(compose.read_only);
+  const canStage = !props.busy && resourcesChanged;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (!canStage) return;
         void previewCompose(props, "update resources and permissions", {
           mem_limit: memory || undefined,
           pids_limit: processes ? Number(processes) : undefined,
-          cap_add: caps.length ? caps : undefined,
+          cap_add: capState === "未暂存" ? (caps.length ? caps : undefined) : compose.cap_add,
           read_only: readOnly ? true : compose.read_only === undefined ? undefined : false,
           logging: {
             ...compose.logging,
@@ -394,9 +426,7 @@ export function ResourceSettings(props: ServiceFormProps) {
         <Field>
           <div className="flex items-center gap-1">
             <FieldLabel>运行权限</FieldLabel>
-            <EditMark
-              state={editState(props.original?.compose.cap_add ?? [], compose.cap_add ?? [], caps)}
-            />
+            <EditMark state={capState} />
             <FieldHelp name="运行权限" />
           </div>
           <ToggleGroup
@@ -424,34 +454,31 @@ export function ResourceSettings(props: ServiceFormProps) {
             )}
           />
         </Field>
-        <SectionActions revert={props.revert} />
+        <SectionActions revert={props.revert} disabled={!canStage} />
       </FieldGroup>
     </form>
   );
 }
 
-export function MountForm({
-  revert,
-  original,
-  service,
-  serviceId,
-  host,
-  edit,
-}: {
-  revert: ReactNode;
-  original?: Service;
-  service: Service;
-  serviceId: string;
-  host: Host;
-  edit: Edit;
-}) {
+function mountFields(mount: Mount) {
+  return [mount.kind, mount.kind === "bind" ? mount.path : mount.name, mount.target, mount.access];
+}
+
+export function MountForm({ busy, revert, original, service, serviceId, host, edit }: ServiceFormProps) {
   const [mounts, setMounts] = useFormDraft("mounts/mounts", service.mounts ?? []);
+  const mountState = editState(
+    original?.mounts?.map(mountFields) ?? [],
+    service.mounts?.map(mountFields) ?? [],
+    mounts.map(mountFields),
+  );
+  const canStage = !busy && mountState === "未暂存";
   const replace = (index: number, mount: Mount) =>
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (!canStage) return;
         void edit(
           "update mounts",
           ["services", serviceId],
@@ -463,7 +490,7 @@ export function MountForm({
       <FieldGroup>
         <ListFieldHeader
           title="挂载列表"
-          state={editState(original?.mounts ?? [], service.mounts ?? [], mounts)}
+          state={mountState}
         >
           <Button
             type="button"
@@ -538,7 +565,7 @@ export function MountForm({
             </div>
           </div>
         ))}
-        <SectionActions revert={revert} />
+        <SectionActions revert={revert} disabled={!canStage} />
       </FieldGroup>
     </form>
   );
