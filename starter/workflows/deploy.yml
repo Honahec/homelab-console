@@ -1,4 +1,5 @@
 name: Deploy
+run-name: ${{ inputs.changes && 'Merge and deploy console changes' || github.event.head_commit.message || 'Deploy' }}
 
 on:
   push:
@@ -20,6 +21,9 @@ on:
       host:
         description: Active host ID (leave blank to deploy all active hosts)
         type: string
+      changes:
+        description: Console PR numbers and revisions to merge before deployment (JSON)
+        type: string
       revision:
         description: Expected main commit SHA
         type: string
@@ -33,16 +37,38 @@ jobs:
     if: github.ref == 'refs/heads/main'
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
+      revision: ${{ steps.revision.outputs.sha }}
+      base: ${{ steps.batch.outputs.base }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      packages: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ inputs.changes && '0' || '1' }}
+      - name: Wait for queued PRs and combine changes
+        id: batch
+        if: inputs.changes != ''
+        env:
+          BATCH_CHANGES: ${{ inputs.changes }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/merge-batch.py prepare
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/validate-stack
         with:
-          base: ${{ github.event.pull_request.base.sha || github.event.before }}
+          base: ${{ steps.batch.outputs.base || github.event.before }}
       - name: Select deployment targets
         id: targets
         env:
-          PUSH_BASE: ${{ github.event.before }}
+          PUSH_BASE: ${{ steps.batch.outputs.base || github.event.before }}
+          BATCH_CHANGES: ${{ inputs.changes }}
+          DEPLOY_REVISION: ${{ steps.revision.outputs.sha }}
           REQUESTED_HOST: ${{ inputs.host }}
           REQUESTED_REVISION: ${{ inputs.revision }}
         run: |
@@ -51,9 +77,13 @@ jobs:
             echo "::error::The requested commit is no longer on main. Refresh the deployment console."
             exit 1
           fi
+          if [[ -n "$BATCH_CHANGES" && -n "$REQUESTED_HOST" ]]; then
+            echo "::error::A batch deploys every affected active host."
+            exit 1
+          fi
           scope=null
           if [[ -n "$PUSH_BASE" && ! "$PUSH_BASE" =~ ^0+$ ]]; then
-            scope=$(bash .github/scripts/deployment-scope.sh "$PUSH_BASE" "$GITHUB_SHA")
+            scope=$(bash .github/scripts/deployment-scope.sh "$PUSH_BASE" "$DEPLOY_REVISION")
           fi
           matrix=$(cue export ./config -e inventory | jq -ce --arg host "$REQUESTED_HOST" --argjson scope "$scope" '
             to_entries
@@ -74,7 +104,7 @@ jobs:
               })
             | if $host != "" and length == 0 then error("active host not found") else . end
           ')
-          if [ "$matrix" != '[]' ]; then
+          if [ "$matrix" != '[]' ] && [ -z "$BATCH_CHANGES" ]; then
             targets=$(jq -c 'map(.host)' <<< "$matrix")
             bash .github/scripts/deployment-freshness.sh "$targets"
             if [ -f "$RUNNER_TEMP/superseded" ]; then matrix='[]'; fi
@@ -91,13 +121,53 @@ jobs:
         with:
           name: generated-config
           path: ${{ runner.temp }}/generated
+          overwrite: true
           include-hidden-files: true
           retention-days: 1
 
+      - name: Save validated batch
+        if: inputs.changes != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: validated-batch
+          path: ${{ runner.temp }}/batch.bundle
+          overwrite: true
+
+  publish:
+    name: Merge validated batch into main
+    if: inputs.changes != ''
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate.outputs.base }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: validated-batch
+          path: ${{ runner.temp }}
+      - name: Publish the validated revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH_CHANGES: ${{ inputs.changes }}
+          BATCH_REVISION: ${{ needs.validate.outputs.revision }}
+          BATCH_BASE: ${{ needs.validate.outputs.base }}
+        run: python3 .github/scripts/merge-batch.py publish
+
   deploy:
     name: Deploy ${{ matrix.name }}
-    needs: validate
-    if: needs.validate.outputs.matrix != '[]'
+    needs: [validate, publish]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.matrix != '[]'
+      && (needs.publish.result == 'success' || (inputs.changes == '' && needs.publish.result == 'skipped'))
+    env:
+      DEPLOY_REVISION: ${{ needs.validate.outputs.revision }}
     runs-on: ubuntu-latest
     environment: production
     concurrency:
@@ -109,6 +179,8 @@ jobs:
         include: ${{ fromJSON(needs.validate.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate.outputs.revision }}
       - name: Check deployment revision
         id: freshness
         env:
@@ -183,7 +255,7 @@ jobs:
           DEPLOY_HOST: ${{ matrix.host }}
         run: |
           release="$RUNNER_TEMP/release"
-          remote_release="/srv/homelab/releases/$GITHUB_SHA"
+          remote_release="/srv/homelab/releases/$DEPLOY_REVISION"
           install -d "$release/$DEPLOY_HOST"
           cp -a "$RUNNER_TEMP/generated/$DEPLOY_HOST/." "$release/$DEPLOY_HOST/"
           install -m 755 "$RUNNER_TEMP/homelab" "$release/homelab"
@@ -203,7 +275,7 @@ jobs:
           REMOTE_SUDO: ${{ matrix.sudo }}
           DEPLOY_HOST: ${{ matrix.host }}
         run: |
-          remote_release="/srv/homelab/releases/$GITHUB_SHA"
+          remote_release="/srv/homelab/releases/$DEPLOY_REVISION"
           ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '$remote_release/homelab' init-env --host '$DEPLOY_HOST' --config '$remote_release/$DEPLOY_HOST'"
           set +e
           ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '$remote_release/homelab' preflight --host '$DEPLOY_HOST' --config '$remote_release/$DEPLOY_HOST' --mode env-only --report-json" > "$RUNNER_TEMP/environment-files.json"
@@ -235,7 +307,7 @@ jobs:
           PORT: ${{ vars[matrix.ssh_port] }}
           USER: ${{ vars[matrix.ssh_user] }}
           REMOTE_SUDO: ${{ matrix.sudo }}
-        run: ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '/srv/homelab/releases/$GITHUB_SHA/homelab' deploy --host '${{ matrix.host }}' --revision '$GITHUB_SHA' --config '/srv/homelab/releases/$GITHUB_SHA/${{ matrix.host }}' --min-free-kb '${{ matrix.min_free_kb }}'"
+        run: ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '/srv/homelab/releases/$DEPLOY_REVISION/homelab' deploy --host '${{ matrix.host }}' --revision '$DEPLOY_REVISION' --config '/srv/homelab/releases/$DEPLOY_REVISION/${{ matrix.host }}' --min-free-kb '${{ matrix.min_free_kb }}'"
       - name: Deployment pending environment configuration
         if: steps.readiness.outputs.ready == 'false'
         run: echo "${{ matrix.name }} release uploaded; deployment intentionally skipped until env is ready."
@@ -257,7 +329,7 @@ jobs:
             environment_files=$(jq -ce 'select(type == "array" and all(.[]; type == "string"))' "$RUNNER_TEMP/environment-files.json")
           fi
           if [ "$PUBLISH" = "success" ]; then state=verified; fi
-          jq -n --arg host "$DEPLOY_HOST" --arg revision "$GITHUB_SHA" --arg state "$state" \
+          jq -n --arg host "$DEPLOY_HOST" --arg revision "$DEPLOY_REVISION" --arg state "$state" \
             --arg observedAt "$(date -u +%FT%TZ)" --arg previousRevision "$PREVIOUS" --argjson managed "$MANAGED" \
             --argjson environmentFiles "$environment_files" \
             '{host: $host, revision: $revision, state: $state, managed: $managed, observedAt: $observedAt, environmentFiles: $environmentFiles} | if $previousRevision == "" then . else . + {previousRevision: $previousRevision} end' > "$RUNNER_TEMP/deployment-result.json"

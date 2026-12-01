@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 git fetch --depth=1 origin main
-scope=$(bash "$(dirname "$0")/deployment-scope.sh" "$GITHUB_SHA" FETCH_HEAD)
+scope=$(bash "$(dirname "$0")/deployment-scope.sh" "${DEPLOY_REVISION:-$GITHUB_SHA}" FETCH_HEAD)
 # A newer push supersedes a run only when it covers every selected host.
 superseded=$(jq -cn --argjson scope "$scope" --argjson targets "${1:-null}" '
   if $scope == null then true
