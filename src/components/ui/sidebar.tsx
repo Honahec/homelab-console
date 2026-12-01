@@ -1,5 +1,6 @@
-import { useTranslation } from "react-i18next";
 "use client"
+
+import { useTranslation } from "react-i18next";
 
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"

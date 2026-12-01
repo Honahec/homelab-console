@@ -57,11 +57,13 @@ export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "servi
   const [removeOpen, setRemoveOpen] = useState(false);
   return (
     <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
-      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>{t("forms.removeService")}</AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
+        {t("forms.removeService")}
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("forms.removeServiceid", { serviceId })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("forms.mergingThisChangeRemovesTheServiceFromCompose")}</AlertDialogDescription>
+          <AlertDialogDescription>{t("forms.removeServiceDescription")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
@@ -70,7 +72,9 @@ export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "servi
               setRemoveOpen(false);
               void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
             }}
-          >{t("forms.stageRemoval")}</AlertDialogAction>
+          >
+            {t("forms.stageRemoval")}
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -138,7 +142,9 @@ export function StartupSettings(props: ServiceFormProps) {
   const dependencies = compose.depends_on ?? {};
   const dependsChanged =
     Object.keys(depends).length !== Object.keys(dependencies).length ||
-    Object.entries(depends).some(([name, value]) => value.condition !== dependencies[name]?.condition);
+    Object.entries(depends).some(
+      ([name, value]) => value.condition !== dependencies[name]?.condition,
+    );
   const canStage = !props.busy && (dependsChanged || healthChanged);
   return (
     <form
@@ -166,7 +172,8 @@ export function StartupSettings(props: ServiceFormProps) {
     >
       <FieldGroup>
         <FieldSet>
-          <FieldLegend>{t("forms.serviceDependencies")}
+          <FieldLegend>
+            {t("forms.serviceDependencies")}
             <EditMark
               state={editState(
                 props.original?.compose.depends_on ?? {},
@@ -193,7 +200,9 @@ export function StartupSettings(props: ServiceFormProps) {
                     Object.fromEntries(Object.entries(depends).filter(([item]) => item !== name)),
                   )
                 }
-              >{t("forms.removeDependency")}</Button>
+              >
+                {t("forms.removeDependency")}
+              </Button>
             </div>
           ))}
           <div className="flex flex-wrap items-end gap-2">
@@ -215,11 +224,15 @@ export function StartupSettings(props: ServiceFormProps) {
                 setDepends({ ...depends, [dependency]: { condition: options.dependency[0] } });
                 setDependency("");
               }}
-            >{t("forms.addDependency")}</Button>
+            >
+              {t("forms.addDependency")}
+            </Button>
           </div>
         </FieldSet>
         <FieldSet>
-          <FieldLegend>{t("forms.healthCheck")}<FieldHelp field="healthMethod" />
+          <FieldLegend>
+            {t("forms.healthCheck")}
+            <FieldHelp field="healthMethod" />
           </FieldLegend>
           <EnumField
             label={t("forms.healthCheckMethod")}
@@ -241,7 +254,9 @@ export function StartupSettings(props: ServiceFormProps) {
                   compose.healthcheck?.test.slice(1).join("\n") ?? "",
                   command,
                 )}
-                label={healthType === "CMD" ? t("forms.commandAndArguments") : t("forms.shellCommand")}
+                label={
+                  healthType === "CMD" ? t("forms.commandAndArguments") : t("forms.shellCommand")
+                }
                 value={command}
                 change={setCommand}
                 multiline={healthType === "CMD"}
@@ -456,7 +471,15 @@ function mountFields(mount: Mount) {
   return [mount.kind, mount.kind === "bind" ? mount.path : mount.name, mount.target, mount.access];
 }
 
-export function MountForm({ busy, revert, original, service, serviceId, host, edit }: ServiceFormProps) {
+export function MountForm({
+  busy,
+  revert,
+  original,
+  service,
+  serviceId,
+  host,
+  edit,
+}: ServiceFormProps) {
   const { t } = useTranslation();
   const [mounts, setMounts] = useFormDraft("mounts/mounts", service.mounts ?? []);
   const mountState = editState(
@@ -481,10 +504,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
       }}
     >
       <FieldGroup>
-        <ListFieldHeader
-          title={t("forms.mounts")}
-          state={mountState}
-        >
+        <ListFieldHeader title={t("forms.mounts")} state={mountState}>
           <Button
             type="button"
             variant="outline"
@@ -493,7 +513,9 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
               setMounts([...mounts, { kind: "bind", path: "", target: "", access: "rw" }])
             }
           >
-            <Plus data-icon="inline-start" />{t("forms.addMount")}</Button>
+            <Plus data-icon="inline-start" />
+            {t("forms.addMount")}
+          </Button>
         </ListFieldHeader>
         {mounts.length === 0 && <FieldDescription>{t("forms.noMounts")}</FieldDescription>}
         {mounts.map((mount, index) => (
@@ -550,7 +572,9 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
                 size="sm"
                 variant="ghost"
                 onClick={() => setMounts(mounts.filter((_, i) => i !== index))}
-              >{t("forms.removeMount")}</Button>
+              >
+                {t("forms.removeMount")}
+              </Button>
             </div>
           </div>
         ))}
@@ -578,7 +602,9 @@ export function SiteSettings({
         <CardTitle>{t("forms.sites")}</CardTitle>
         <CardAction>
           <Button variant="outline" size="sm" onClick={() => select("")}>
-            <Plus data-icon="inline-start" />{t("forms.addSite")}</Button>
+            <Plus data-icon="inline-start" />
+            {t("forms.addSite")}
+          </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -640,7 +666,7 @@ function SiteForm({
         const name = domain.trim();
         setError("");
         if (name !== original && Object.hasOwn(host.caddy.sites, name)) {
-          setError(t("forms.aSiteAlreadyUsesThisDomainSelectIt"));
+          setError("forms.domainInUse");
           return;
         }
         void edit(
@@ -728,7 +754,9 @@ function SiteForm({
                     onClick={() =>
                       setSite({ ...site, routes: site.routes.filter((_, i) => i !== index) })
                     }
-                  >{t("forms.removeRoute")}</Button>
+                  >
+                    {t("forms.removeRoute")}
+                  </Button>
                 </div>
               </div>
             ))}
@@ -748,12 +776,16 @@ function SiteForm({
                 onClick={() =>
                   setSite({ ...site, routes: [...site.routes, { path: "/", upstream: empty }] })
                 }
-              >{t("forms.addRoute")}</Button>
+              >
+                {t("forms.addRoute")}
+              </Button>
             </div>
           </>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit">{original ? t("forms.stageSiteChanges") : t("forms.stageNewSite")}</Button>
+          <Button type="submit">
+            {original ? t("forms.stageSiteChanges") : t("forms.stageNewSite")}
+          </Button>
           <EditMark
             state={editState(
               committed.caddy.sites[original],
@@ -781,10 +813,12 @@ function SiteForm({
                   }
                 })
               }
-            >{t("forms.stageSiteRemoval")}</Button>
+            >
+              {t("forms.stageSiteRemoval")}
+            </Button>
           )}
         </div>
-        <Issue error={error} />
+        <Issue error={error && t(error)} />
       </FieldGroup>
     </form>
   );
@@ -855,7 +889,7 @@ function TextField({
           value={value}
           required={props.required}
           onChange={(event) => change(event.target.value)}
-          placeholder={t("forms.enterTheCommandOnTheFirstLineThen")}
+          placeholder={t("forms.commandPlaceholder")}
         />
       ) : (
         <Input id={id} value={value} onChange={(event) => change(event.target.value)} {...props} />

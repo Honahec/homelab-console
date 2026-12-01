@@ -25,7 +25,8 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  if (!response.ok) throw new ApiError(result.error ?? "", response.status, result.code, result.values);
+  if (!response.ok)
+    throw new ApiError(result.error ?? "", response.status, result.code, result.values);
   return result as T;
 }
 

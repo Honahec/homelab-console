@@ -97,7 +97,9 @@ export function Workspace({
   if (!host)
     return (
       <Card>
-        <CardContent className="flex justify-between gap-3">{t("workspace.noServersRegistered")}<AddHost snapshot={snapshot} onChange={onChange} />
+        <CardContent className="flex justify-between gap-3">
+          {t("workspace.noServersRegistered")}
+          <AddHost snapshot={snapshot} onChange={onChange} />
         </CardContent>
       </Card>
     );
@@ -105,7 +107,9 @@ export function Workspace({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.servers")}</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+          {t("app.servers")}
+        </h1>
         <div className="flex flex-wrap gap-2">
           <AddHost snapshot={snapshot} onChange={onChange} />
           <Button
@@ -113,7 +117,9 @@ export function Workspace({
             onClick={() => onDeploy(hostId)}
             disabled={deploying || host.metadata.lifecycle !== "active"}
           >
-            <Terminal data-icon="inline-start" />{t("workspace.redeployMergedConfiguration")}</Button>
+            <Terminal data-icon="inline-start" />
+            {t("workspace.redeployMergedConfiguration")}
+          </Button>
         </div>
       </div>
       <RadioGroup
@@ -134,10 +140,13 @@ export function Workspace({
                   {item.metadata.name}
                 </FieldTitle>
                 <FieldDescription>
-                  {t("workspace.idCountServices", { id, count: Object.keys(item.services).length })}</FieldDescription>
+                  {t("workspace.serviceCount", { id, count: Object.keys(item.services).length })}
+                </FieldDescription>
                 {["pending", "retiring"].includes(item.metadata.lifecycle) && (
                   <Badge variant="secondary">
-                    {item.metadata.lifecycle === "pending" ? t("workspace.awaitingInitialization") : t("workspace.retiring")}
+                    {item.metadata.lifecycle === "pending"
+                      ? t("workspace.awaitingInitialization")
+                      : t("workspace.retiring")}
                   </Badge>
                 )}
               </FieldContent>
@@ -159,7 +168,9 @@ export function Workspace({
                 className="self-start"
                 disabled={deploying}
                 onClick={() => onDeploy(hostId)}
-              >{t("workspace.redeployThisHost")}</Button>
+              >
+                {t("workspace.redeployThisHost")}
+              </Button>
             }
             path={path}
             hostId={hostId}
@@ -279,7 +290,7 @@ function HostEditor({
   });
 
   async function stage(updated: string, restoring = false) {
-    if (stale) throw new MessageError("workspace.theHostConfigurationChangedReviewYourEarlierDraft");
+    if (stale) throw new MessageError("workspace.staleDraft");
     if (updated === effective) throw new MessageError("workspace.theConfigurationHasNoChanges");
     const inspected = await cue<Record<string, Host>>({
       action: "inspect",
@@ -294,19 +305,19 @@ function HostEditor({
     if (updated === original) {
       sessionStorage.removeItem(key);
       setDraft(undefined);
-      setNotice(t("workspace.draftRestoredToTheCurrentHostConfiguration"));
+      setNotice("workspace.restoredDraft");
     } else {
       sessionStorage.setItem(key, JSON.stringify(change));
       setDraft(change);
-      setNotice(restoring ? t("workspace.tabRestored") : t("workspace.stagedInTheDraftForHostid", { hostId }));
+      setNotice(restoring ? "workspace.tabRestored" : "workspace.stagedInTheDraftForHostid");
     }
     if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
     submit.reset();
   }
   async function previewEdit(...[, fieldPath, values, remove, next]: Parameters<Edit>) {
-    if (staging.current) throw new MessageError("workspace.stagingInProgressTryAgainShortly");
+    if (staging.current) throw new MessageError("workspace.stagingBusy");
     if (sourceEdit && sourceEdit.text !== effective)
-      throw new MessageError("workspace.theCueSourceHasUnstagedEditsStageThe");
+      throw new MessageError("workspace.sourceUnstaged");
     staging.current = true;
     setIsStaging(true);
     try {
@@ -344,7 +355,7 @@ function HostEditor({
     setIsStaging(true);
     try {
       if (sourceEdit && sourceEdit.text !== effective)
-        throw new MessageError("workspace.theCueSourceHasUnstagedEditsStageThe");
+        throw new MessageError("workspace.sourceUnstaged");
       await stage(updated, true);
       setError(undefined);
       return true;
@@ -365,7 +376,7 @@ function HostEditor({
     setError(undefined);
     try {
       if (sourceEdit && sourceEdit.base !== effective)
-        throw new MessageError("workspace.theSourceBaselineChangedCopyAnyEditsYou");
+        throw new MessageError("workspace.sourceBaselineChanged");
       const updated = await cue<string>({ action: "format", source });
       await stage(updated);
       setSourceEdit(undefined);
@@ -382,16 +393,16 @@ function HostEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{host.metadata.name}</h2>
         {draft && (
-          <Button disabled={isStaging} onClick={() => setPreviewOpen(true)}>{t("workspace.reviewHostDraft")}</Button>
+          <Button disabled={isStaging} onClick={() => setPreviewOpen(true)}>
+            {t("workspace.reviewHostDraft")}
+          </Button>
         )}
       </div>
-      {stale && (
-        <p role="alert">{t("workspace.theHostConfigurationChangedSinceThisDraftWas")}</p>
-      )}
+      {stale && <p role="alert">{t("workspace.staleDraftHelp")}</p>}
       <Issue error={parsed.error} />
       {notice && (
         <p role="status" className="text-sm text-muted-foreground">
-          {notice}
+          {t(notice, { hostId })}
         </p>
       )}
       {effective !== original && parsed.isPending ? (
@@ -426,7 +437,9 @@ function HostEditor({
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 px-2">
                   {services.length === 0 ? (
-                    <p className="px-2 text-sm text-muted-foreground">{t("workspace.noServices")}</p>
+                    <p className="px-2 text-sm text-muted-foreground">
+                      {t("workspace.noServices")}
+                    </p>
                   ) : (
                     <>
                       <div className="px-2 xl:hidden">
@@ -439,7 +452,10 @@ function HostEditor({
                             }
                           }}
                         >
-                          <SelectTrigger aria-label={t("workspace.selectService")} className="w-full">
+                          <SelectTrigger
+                            aria-label={t("workspace.selectService")}
+                            className="w-full"
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -513,7 +529,7 @@ function HostEditor({
                           redeploy={redeploy}
                         />
                       ) : (
-                        <p>{t("workspace.mergeTheServiceConfigurationToEnableEnvironmentWrites")}</p>
+                        <p>{t("workspace.environmentAfterMerge")}</p>
                       )
                     }
                     serviceId={serviceId}
@@ -558,7 +574,7 @@ function HostEditor({
               </CardContent>
             </Card>
             <section
-              aria-label={t("hosts.deploymentConnectionAndOperations")}
+              aria-label={t("hosts.operations")}
               tabIndex={-1}
               ref={(node) => {
                 if (node && focusOperations.current) {
@@ -587,7 +603,9 @@ function HostEditor({
                   <FieldGroup>
                     <Field>
                       <div className="flex items-center gap-1">
-                        <FieldLabel htmlFor="cue-source">{t("workspace.hostConfiguration")}</FieldLabel>
+                        <FieldLabel htmlFor="cue-source">
+                          {t("workspace.hostConfiguration")}
+                        </FieldLabel>
                         <EditMark state={editState(original, effective, source)} />
                       </div>
                       <Textarea
@@ -606,7 +624,9 @@ function HostEditor({
                           type="button"
                           variant="ghost"
                           onClick={() => setSourceEdit(undefined)}
-                        >{t("workspace.revertInput")}</Button>
+                        >
+                          {t("workspace.revertInput")}
+                        </Button>
                       )}
                     </div>
                   </FieldGroup>
@@ -634,7 +654,7 @@ function HostEditor({
           >
             <DialogHeader className="pr-8">
               <DialogTitle>{t("workspace.draftForHostid", { hostId })}</DialogTitle>
-              <DialogDescription>{t("workspace.mergingAutomaticallyTriggersDeployment")}</DialogDescription>
+              <DialogDescription>{t("workspace.deployAfterMerge")}</DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
@@ -652,9 +672,11 @@ function HostEditor({
                 variant="outline"
                 disabled={submit.isPending}
                 onClick={() => {
-                  if (window.confirm(t("workspace.discardTheStagedDraftForThisHost"))) discard();
+                  if (window.confirm(t("workspace.discardConfirmation"))) discard();
                 }}
-              >{t("workspace.discardDraft")}</Button>
+              >
+                {t("workspace.discardDraft")}
+              </Button>
               <Button
                 onClick={() => submit.mutate(draft)}
                 disabled={submit.isPending || Boolean(stale) || parsed.isError || parsed.isPending}
@@ -767,9 +789,13 @@ function ServiceEditor({
       variant="ghost"
       onClick={restoreSection}
       disabled={busy || (compareFile && !restored.isSuccess) || (!hasStaged && !hasInput)}
-      title={section === "environment" ? t("workspace.restoreVariableDeclarationsFromTheConfigurationFile") : undefined}
+      title={section === "environment" ? t("workspace.restoreDeclarationsHelp") : undefined}
     >
-      {!original ? t("workspace.revertInput") : section === "environment" ? t("workspace.restoreDeclarations") : t("workspace.restoreConfiguration")}
+      {!original
+        ? t("workspace.revertInput")
+        : section === "environment"
+          ? t("workspace.restoreDeclarations")
+          : t("workspace.restoreConfiguration")}
     </Button>
   );
   function scopedEdit(form: string): Edit {
@@ -803,17 +829,13 @@ function ServiceEditor({
     if (!validImage(updated)) {
       const invalidFields = validImage.errors?.map((error) => error.instancePath);
       setImageErrors({
-        source: invalidFields?.includes("/source")
-          ? t("workspace.enterAnImageAddressPinnedWithAFull")
-          : undefined,
-        target: invalidFields?.includes("/target")
-          ? t("workspace.enterAValidImageTagUsingAsciiCharacters")
-          : undefined,
+        source: invalidFields?.includes("/source") ? "workspace.invalidImageSource" : undefined,
+        target: invalidFields?.includes("/target") ? "workspace.invalidImageTag" : undefined,
       });
       return;
     }
     if (updated.source !== service.image.source && updated.target === service.image.target) {
-      setImageErrors({ target: t("workspace.chooseANewDeploymentTagWhenChangingThe") });
+      setImageErrors({ target: "workspace.changeImageTag" });
       return;
     }
     setImageErrors({});
@@ -834,7 +856,7 @@ function ServiceEditor({
     if (!networkDirty || busy) return;
     setPortError("");
     if (ports?.some((port) => !validPort(port))) {
-      setPortError(t("workspace.checkThePortRangesAndProtocol"));
+      setPortError("workspace.checkThePortRangesAndProtocol");
       return;
     }
     const path = ["services", serviceId];
@@ -921,7 +943,7 @@ function ServiceEditor({
                     className="font-mono"
                   />
                   {imageErrors.source && (
-                    <FieldError id="image-source-feedback">{imageErrors.source}</FieldError>
+                    <FieldError id="image-source-feedback">{t(imageErrors.source)}</FieldError>
                   )}
                 </Field>
                 <Field data-invalid={Boolean(imageErrors.target)}>
@@ -942,7 +964,7 @@ function ServiceEditor({
                     className="font-mono"
                   />
                   {imageErrors.target && (
-                    <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
+                    <FieldError id="image-target-feedback">{t(imageErrors.target)}</FieldError>
                   )}
                 </Field>
                 <SectionActions revert={revert} disabled={busy || !imageDirty} />
@@ -1009,14 +1031,20 @@ function ServiceEditor({
                         ])
                       }
                     >
-                      <Plus data-icon="inline-start" />{t("workspace.addPort")}</Button>
+                      <Plus data-icon="inline-start" />
+                      {t("workspace.addPort")}
+                    </Button>
                   </ListFieldHeader>
                   {(ports ?? []).map((port, index) => (
                     <FieldSet key={index}>
-                      <FieldLegend className="sr-only">{t("workspace.portMappingNumber", { number: index + 1 })}</FieldLegend>
+                      <FieldLegend className="sr-only">
+                        {t("workspace.portMappingNumber", { number: index + 1 })}
+                      </FieldLegend>
                       <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
                         <Field>
-                          <FieldLabel htmlFor={"external-" + index}>{t("help.hostPort")}</FieldLabel>
+                          <FieldLabel htmlFor={"external-" + index}>
+                            {t("help.hostPort")}
+                          </FieldLabel>
                           <Input
                             id={"external-" + index}
                             type="number"
@@ -1036,7 +1064,9 @@ function ServiceEditor({
                           />
                         </Field>
                         <Field>
-                          <FieldLabel htmlFor={"internal-" + index}>{t("help.containerPort")}</FieldLabel>
+                          <FieldLabel htmlFor={"internal-" + index}>
+                            {t("help.containerPort")}
+                          </FieldLabel>
                           <Input
                             id={"internal-" + index}
                             type="number"
@@ -1082,11 +1112,13 @@ function ServiceEditor({
                           size="sm"
                           variant="ghost"
                           onClick={() => setPorts(ports?.filter((_, i) => i !== index))}
-                        >{t("workspace.removePort")}</Button>
+                        >
+                          {t("workspace.removePort")}
+                        </Button>
                       </div>
                     </FieldSet>
                   ))}
-                  <Issue error={portError} />
+                  <Issue error={portError && t(portError)} />
                   <SectionActions revert={revert} disabled={busy || !networkDirty} />
                 </FieldGroup>
               </form>
@@ -1130,7 +1162,7 @@ function NewService({
       const image = readImage(values);
       if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
         throw new MessageError("workspace.enterAnUnusedServiceName");
-      if (!validImage(image)) throw new MessageError("workspace.enterAPinnedImageSourceAndASeparate");
+      if (!validImage(image)) throw new MessageError("workspace.invalidImage");
       await edit(id, { image, compose: { networks } });
     },
     onSuccess: () => setOpen(false),
@@ -1148,7 +1180,9 @@ function NewService({
       }}
     >
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <Plus data-icon="inline-start" />{t("workspace.addService")}</DialogTrigger>
+        <Plus data-icon="inline-start" />
+        {t("workspace.addService")}
+      </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("workspace.addService")}</DialogTitle>
@@ -1177,7 +1211,9 @@ function NewService({
             <Issue error={add.error} />
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={!networks.length || add.isPending}>{t("workspace.stageNewService")}</Button>
+            <Button type="submit" disabled={!networks.length || add.isPending}>
+              {t("workspace.stageNewService")}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

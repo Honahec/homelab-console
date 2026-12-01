@@ -34,23 +34,29 @@ const project = "https://github.com/Honahec/homelab-console";
 function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
   const { t } = useTranslation();
   const message = {
-    waiting: t("updates.waitingForCloudflareToReportTheBuildStatus"),
+    waiting: t("updates.buildWaiting"),
     queued: t("updates.theCloudflareBuildIsQueued"),
-    building: t("updates.cloudflareIsBuildingAndDeployingTheConsole"),
-    built: t("updates.theBuildPassedWaitingForTheUpdatedConsole"),
-    failed: t("updates.theBuildFailedCheckTheLogsAndRetry"),
-    cancelled: t("updates.theBuildDidNotFinishCheckOrRetry"),
-    noAccess: t("updates.couldNotReadTheBuildStatusCheckThe"),
-    unavailable: t("updates.cloudflareBuildStatusIsTemporarilyUnavailableTheConsole"),
+    building: t("updates.buildInProgress"),
+    built: t("updates.buildPassed"),
+    failed: t("updates.buildFailed"),
+    cancelled: t("updates.buildCancelled"),
+    noAccess: t("updates.buildPermissionDenied"),
+    unavailable: t("updates.buildUnavailable"),
   }[deployment.state];
   return (
     <div className="grid gap-2 rounded-lg border p-3 text-sm">
-      <p className="font-medium">{t("updates.deploymentProgressForTag", { tag: deployment.tag })}</p>
+      <p className="font-medium">
+        {t("updates.deploymentProgressForTag", { tag: deployment.tag })}
+      </p>
       <p role="status">{message}</p>
       <div className="flex flex-wrap gap-4">
-        <a className="underline" href={deployment.commit} target="_blank" rel="noreferrer">{t("updates.viewUpdateCommit")}</a>
+        <a className="underline" href={deployment.commit} target="_blank" rel="noreferrer">
+          {t("updates.viewUpdateCommit")}
+        </a>
         {deployment.details && (
-          <a className="underline" href={deployment.details} target="_blank" rel="noreferrer">{t("updates.viewCloudflareBuild")}</a>
+          <a className="underline" href={deployment.details} target="_blank" rel="noreferrer">
+            {t("updates.viewCloudflareBuild")}
+          </a>
         )}
       </div>
     </div>
@@ -81,7 +87,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
     mutationFn: async (tag: string) => {
       const { data } = await status.refetch({ throwOnError: true });
       if (data?.deploymentError || data?.deployment || data?.current !== "v" + version) return;
-      if (data.latest !== tag) throw new MessageError("updates.theTargetVersionChangedReviewTheReleaseNotes");
+      if (data.latest !== tag) throw new MessageError("updates.targetChanged");
       if (data.deploymentFiles && includeStarter) await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
@@ -120,7 +126,9 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
         {info?.deployment || reload ? (
           <span>{reload ? t("updates.refreshToUseUpdate") : t("updates.deploymentProgress")}</span>
         ) : (
-          <span className="sr-only">{available ? t("updates.updateAvailableViewDetails") : t("updates.checkForUpdates")}</span>
+          <span className="sr-only">
+            {available ? t("updates.updateAvailableViewDetails") : t("updates.checkForUpdates")}
+          </span>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
@@ -128,20 +136,33 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
           <DialogTitle>{t("updates.consoleUpdate")}</DialogTitle>
         </DialogHeader>
         {status.isPending && <p role="status">{t("updates.checkingForUpdates")}</p>}
-        <Issue error={status.error || (info?.deploymentErrorCode ? t("errors." + info.deploymentErrorCode, {defaultValue: info.deploymentError}) : info?.deploymentError) || update.error || starter.error} />
+        <Issue
+          error={
+            status.error ||
+            (info?.deploymentErrorCode
+              ? t("errors." + info.deploymentErrorCode, { defaultValue: info.deploymentError })
+              : info?.deploymentError) ||
+            update.error ||
+            starter.error
+          }
+        />
         {info?.deploymentFiles && starter.data && (
           <p role="status">
             {starter.data.pull ? (
-              <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">{t("updates.viewDeploymentFilePrForProjectname", { projectName })}</a>
+              <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">
+                {t("updates.viewProjectPR", { projectName })}
+              </a>
             ) : (
-              t("updates.thisRepositorySDeploymentFilesAlreadyMatchThe")
+              t("updates.deploymentFilesCurrent")
             )}
           </p>
         )}
         {reload && (
           <div className="grid justify-items-start gap-2">
             <p role="status">{t("updates.currentIsLive", { current: info.current })}</p>
-            <Button onClick={() => window.location.reload()}>{t("updates.refreshToUseTheNewVersion")}</Button>
+            <Button onClick={() => window.location.reload()}>
+              {t("updates.refreshToUseTheNewVersion")}
+            </Button>
           </div>
         )}
         {!reload && info?.deployment && <DeploymentProgress deployment={info.deployment} />}
@@ -154,7 +175,8 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
               target="_blank"
               rel="noreferrer"
             >
-              {t("updates.releaseNotesForTag", { tag })}</a>
+              {t("updates.releaseNotesForTag", { tag })}
+            </a>
             <ul className="grid list-disc gap-1 pl-5">
               {releaseNotes(notes, i18n.language)
                 .trim()
@@ -174,12 +196,12 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
           <>
             {info.deploymentFiles && (
               <p>
-                <strong>{t("updates.thisUpdateChangesDeploymentFilesInThePrivate")}</strong>
+                <strong>{t("updates.deploymentFilesChanged")}</strong>
               </p>
             )}
             {info.breaking && (
               <Alert>
-                <AlertDescription>{t("updates.thisUpgradeIncludesBreakingChangesReadTheMigration")}</AlertDescription>
+                <AlertDescription>{t("updates.breakingChanges")}</AlertDescription>
               </Alert>
             )}
             {info.managed ? (
@@ -194,11 +216,13 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                         checked={includeStarter}
                         disabled={update.isPending}
                         onChange={(e) => setIncludeStarter(e.target.checked)}
-                      />{t("updates.createAPullRequestInProjectname", { projectName })}</label>
+                      />
+                      {t("updates.createAPullRequestInProjectname", { projectName })}
+                    </label>
                     <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
                       {includeStarter
-                        ? t("updates.onConfirmationTheConsoleCreatesOrReusesA")
-                        : t("updates.afterUpgradingOpenTheOriginalProjectAndChoose")}
+                        ? t("updates.migrationBeforeUpgrade")
+                        : t("updates.migrationAfterUpgrade")}
                     </p>
                   </div>
                 )}
@@ -208,7 +232,9 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                       type="checkbox"
                       checked={acknowledged === info.latest}
                       onChange={(e) => setAcknowledged(e.target.checked ? info.latest : "")}
-                    />{t("updates.iHaveReadTheMigrationStepsAndAm")}</label>
+                    />
+                    {t("updates.iHaveReadTheMigrationStepsAndAm")}
+                  </label>
                 )}
                 <Button
                   disabled={
@@ -221,7 +247,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                   onClick={() => update.mutate(info.latest)}
                 >
                   {starter.isPending
-                    ? t("updates.checkingPrivateRepositoryChanges")
+                    ? t("updates.checkingPrivateChanges")
                     : update.isPending
                       ? t("updates.updatingDeploymentBranch")
                       : t("updates.confirmUpdateToLatest", { latest: info.latest })}
@@ -230,8 +256,15 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
             ) : (
               <a
                 className="underline"
-                href={project + (i18n.language === "zh-CN" ? "/blob/latest/docs/setup.zh.md#更新已安装的控制台" : "/blob/latest/docs/setup.md#update-an-installed-console")}
-              >{t("updates.viewUpdateInstructionsForThisDeploymentMethod")}</a>
+                href={
+                  project +
+                  (i18n.language === "zh-CN"
+                    ? "/blob/latest/docs/setup.zh.md#更新已安装的控制台"
+                    : "/blob/latest/docs/setup.md#update-an-installed-console")
+                }
+              >
+                {t("updates.updateInstructions")}
+              </a>
             )}
           </>
         )}

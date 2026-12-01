@@ -67,13 +67,13 @@ export function useEnvironmentWrite(
   async function encrypt(form: HTMLFormElement, file: string, key: string) {
     const value = String(new FormData(form).get("value") ?? "");
 
-    if (!recipient) throw new MessageError("environment.thisHostHasNoRegisteredEnvironmentEncryptionKeyDetail");
+    if (!recipient) throw new MessageError("environment.missingRecipient");
     if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
-      throw new MessageError("environment.enterASingleLineEnvironmentValueOfUp");
+      throw new MessageError("environment.invalidValue");
     if (retry) {
       if (file !== retry.file || key !== retry.key || recipient !== retry.recipient ||
           revision !== retry.revision || Date.now() >= retry.expiresAt)
-        throw new MessageError("environment.theEncryptedRequestExpiredEnterTheNewValue");
+        throw new MessageError("environment.expiredRequest");
       return retry.payload;
     }
     const expiresAt = Date.now() + 900_000;

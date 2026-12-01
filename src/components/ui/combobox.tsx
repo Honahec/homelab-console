@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { cn } from "cn"
@@ -22,8 +23,10 @@ function ComboboxTrigger({
   children,
   ...props
 }: ComboboxPrimitive.Trigger.Props) {
+  const { t } = useTranslation();
   return (
     <ComboboxPrimitive.Trigger
+      aria-label={t("controls.showOptions")}
       data-slot="combobox-trigger"
       className={cn("[&_svg:not([class*='size-'])]:size-4", className)}
       {...props}
@@ -35,8 +38,10 @@ function ComboboxTrigger({
 }
 
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
+  const { t } = useTranslation();
   return (
     <ComboboxPrimitive.Clear
+      aria-label={t("controls.clearSelection")}
       data-slot="combobox-clear"
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
       className={cn(className)}

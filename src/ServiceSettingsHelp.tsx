@@ -16,93 +16,98 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-function useSettings() {
-  const { t } = useTranslation();
- return {
+const settings = {
   image: {
-    title: t("help.image"),
+    title: "help.image",
     fields: {
-      imageSource: { name: t("help.imageSource"), description: t("help.theHostPullsTheImageFromThisAddress") },
-      deploymentTag: { name: t("help.deploymentTag"), description: t("help.theHostTagsThePulledImageForCompose") },
+      imageSource: { name: "help.imageSource", description: "help.imageSourceHelp" },
+      deploymentTag: { name: "help.deploymentTag", description: "help.deploymentTagHelp" },
     },
   },
   network: {
-    title: t("help.networkAndPorts"),
+    title: "help.networkAndPorts",
     fields: {
-      networkMode: { name: t("help.networkMode"), description: t("help.containersUseContainerNetworkingByDefaultUseHost") },
-      networks: { name: t("controls.containerNetworks"), description: t("help.aServiceCanJoinMultipleNetworksServicesOn") },
-      hostPort: { name: t("help.hostPort"), description: t("help.clientsConnectToThisPortOnTheHost") },
-      containerPort: { name: t("help.containerPort"), description: t("help.thePortTheApplicationListensOnInsideThe") },
-      protocol: { name: t("help.protocol"), description: t("help.selectTheTransportProtocolTheApplicationUsesTcp") },
-      exposure: { name: t("help.listenScope"), description: t("help.loopbackAcceptsLocalConnectionsOnlyPublicListensOn") },
+      networkMode: { name: "help.networkMode", description: "help.networkModeHelp" },
+      networks: { name: "controls.containerNetworks", description: "help.networksHelp" },
+      hostPort: { name: "help.hostPort", description: "help.hostPortHelp" },
+      containerPort: { name: "help.containerPort", description: "help.containerPortHelp" },
+      protocol: { name: "help.protocol", description: "help.protocolHelp" },
+      exposure: { name: "help.listenScope", description: "help.exposureHelp" },
     },
   },
   environment: {
-    title: t("environment.environmentVariables"),
+    title: "environment.environmentVariables",
     fields: {
-      serviceVariable: { name: t("environment.serviceVariable"), description: t("help.theValueComesFromAServiceEnvironmentFile") },
-      hostVariable: { name: t("environment.hostVariable"), description: t("help.multipleServicesCanReferenceThisVariableReviewThe") },
-      composeValue: { name: t("environment.composeLiteral"), description: t("help.thisValueIsStoredInThePrivateRepository") },
-      undeclared: { name: t("environment.undeclaredHostVariable"), description: t("help.theServiceReferencesAVariableTheHostHas") },
-      newValue: { name: t("environment.newValue"), description: t("help.yourBrowserEncryptsTheValueBeforeSubmissionAfter") },
+      serviceVariable: {
+        name: "environment.serviceVariable",
+        description: "help.serviceVariableHelp",
+      },
+      hostVariable: { name: "environment.hostVariable", description: "help.hostVariableHelp" },
+      composeValue: { name: "environment.composeLiteral", description: "help.composeValueHelp" },
+      undeclared: {
+        name: "environment.undeclaredHostVariable",
+        description: "help.undeclaredHelp",
+      },
+      newValue: { name: "environment.newValue", description: "help.newValueHelp" },
     },
   },
   startup: {
-    title: t("help.startupAndHealth"),
+    title: "help.startupAndHealth",
     fields: {
-      dependsOn: { name: t("forms.dependency"), description: t("help.selectServicesOnTheSameHostAndThe") },
-      condition: { name: t("help.dependencyCondition"), description: t("help.serviceStartedWaitsForStartupServiceHealthyWaits") },
-      healthMethod: { name: t("forms.healthCheckMethod"), description: t("help.defaultsToTheImageSSettingsCmdRuns") },
-      args: { name: t("forms.commandAndArguments"), description: t("help.forCmdEnterTheProgramOnTheFirst") },
-      shell: { name: t("forms.shellCommand"), description: t("help.cmdShellRunsOneShellCommandExitCode") },
-      interval: { name: t("forms.interval"), description: t("help.timeBetweenChecksSuchAs30s") },
-      timeout: { name: t("forms.timeout"), description: t("help.maximumDurationOfOneCheckSuchAs5s") },
-      grace: { name: t("forms.startPeriod"), description: t("help.gracePeriodBeforeFailuresCountDuringStartupSuch") },
-      retries: { name: t("forms.retries"), description: t("help.consecutiveFailuresBeforeTheContainerIsMarkedUnhealthy") },
+      dependsOn: { name: "forms.dependency", description: "help.dependsOnHelp" },
+      condition: { name: "help.dependencyCondition", description: "help.conditionHelp" },
+      healthMethod: { name: "forms.healthCheckMethod", description: "help.healthMethodHelp" },
+      args: { name: "forms.commandAndArguments", description: "help.argsHelp" },
+      shell: { name: "forms.shellCommand", description: "help.shellHelp" },
+      interval: { name: "forms.interval", description: "help.intervalHelp" },
+      timeout: { name: "forms.timeout", description: "help.timeoutHelp" },
+      grace: { name: "forms.startPeriod", description: "help.graceHelp" },
+      retries: { name: "forms.retries", description: "help.retriesHelp" },
     },
   },
   resources: {
-    title: t("help.resourcesAndPermissions"),
+    title: "help.resourcesAndPermissions",
     fields: {
-      memory: { name: t("forms.memoryLimit"), description: t("help.maximumContainerMemorySuchAs256mOr1g") },
-      pids: { name: t("forms.processLimit"), description: t("help.maximumNumberOfConcurrentProcessesAndThreadsIn") },
-      logSize: { name: t("forms.maxLogFileSize"), description: t("help.rotateEachLogFileWhenItReachesThis") },
-      logs: { name: t("forms.logFilesToKeep"), description: t("help.maximumNumberOfLogFilesToKeepIncluding") },
-      capabilities: { name: t("forms.linuxCapabilities"), description: t("help.netAdminAllowsManagingNetworkInterfacesAndRoutes") },
-      readOnly: { name: t("forms.readOnlyRootFilesystem"), description: t("help.preventsWritesToTheContainerSRootFilesystem") },
+      memory: { name: "forms.memoryLimit", description: "help.memoryHelp" },
+      pids: { name: "forms.processLimit", description: "help.pidsHelp" },
+      logSize: { name: "forms.maxLogFileSize", description: "help.logSizeHelp" },
+      logs: { name: "forms.logFilesToKeep", description: "help.logsHelp" },
+      capabilities: { name: "forms.linuxCapabilities", description: "help.capabilitiesHelp" },
+      readOnly: { name: "forms.readOnlyRootFilesystem", description: "help.readOnlyHelp" },
     },
   },
   mounts: {
-    title: t("help.storageMounts"),
+    title: "help.storageMounts",
     fields: {
-      mountType: { name: t("forms.mountType"), description: t("help.bindMountsAFileOrDirectoryFromThe") },
-      access: { name: t("forms.accessMode"), description: t("help.roAllowsReadingRwAllowsBothReadingAnd") },
-      hostPath: { name: t("forms.hostPath"), description: t("help.forBindMountsEnterThePathOfA") },
-      volume: { name: t("forms.namedVolume"), description: t("help.forVolumeMountsSelectAVolumeDeclaredIn") },
-      containerPath: { name: t("forms.containerPath"), description: t("help.absolutePathWhereTheApplicationAccessesTheMounted") },
+      mountType: { name: "forms.mountType", description: "help.mountTypeHelp" },
+      access: { name: "forms.accessMode", description: "help.accessHelp" },
+      hostPath: { name: "forms.hostPath", description: "help.hostPathHelp" },
+      volume: { name: "forms.namedVolume", description: "help.volumeHelp" },
+      containerPath: { name: "forms.containerPath", description: "help.containerPathHelp" },
     },
   },
-};
-}
+} as const;
 
-export type SettingsSection = keyof ReturnType<typeof useSettings>;
+export type SettingsSection = keyof typeof settings;
 
 export function ServiceSettingsHelp({ section }: { section: SettingsSection }) {
   const { t } = useTranslation();
-  const { title, fields } = useSettings()[section];
+  const { title, fields } = settings[section];
   return (
     <Dialog>
       <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>
-        <CircleHelp data-icon="inline-start" />{t("help.settingsHelp")}</DialogTrigger>
+        <CircleHelp data-icon="inline-start" />
+        {t("help.settingsHelp")}
+      </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("help.titleSettingsHelp", { title })}</DialogTitle>
+          <DialogTitle>{t("help.titleSettingsHelp", { title: t(title) })}</DialogTitle>
         </DialogHeader>
         <dl className="grid gap-4">
-          {Object.entries(fields).map(([key, {name, description}]) => (
+          {Object.entries(fields).map(([key, { name, description }]) => (
             <div key={key} className="grid gap-1">
-              <dt className="text-sm font-medium">{name}</dt>
-              <dd className="wrap-anywhere text-sm text-muted-foreground">{description}</dd>
+              <dt className="text-sm font-medium">{t(name)}</dt>
+              <dd className="wrap-anywhere text-sm text-muted-foreground">{t(description)}</dd>
             </div>
           ))}
         </dl>
@@ -113,19 +118,28 @@ export function ServiceSettingsHelp({ section }: { section: SettingsSection }) {
 
 export function FieldHelp({ field }: { field: "capabilities" | "healthMethod" }) {
   const { t } = useTranslation();
-  const settings = useSettings();
+
   const { name, description } =
-    field === "capabilities" ? settings.resources.fields.capabilities : settings.startup.fields.healthMethod;
+    field === "capabilities"
+      ? settings.resources.fields.capabilities
+      : settings.startup.fields.healthMethod;
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("help.aboutName", { name })} />}
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("help.aboutName", { name: t(name) })}
+          />
+        }
       >
         <CircleHelp />
       </PopoverTrigger>
       <PopoverContent align="start">
-        <PopoverTitle>{name}</PopoverTitle>
-        <PopoverDescription>{description}</PopoverDescription>
+        <PopoverTitle>{t(name)}</PopoverTitle>
+        <PopoverDescription>{t(description)}</PopoverDescription>
       </PopoverContent>
     </Popover>
   );

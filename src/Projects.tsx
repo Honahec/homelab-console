@@ -4,13 +4,7 @@ import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -30,12 +24,12 @@ export function Projects({
 }) {
   const { t } = useTranslation();
   const [pending, setPending] = useState(project?.pending ? project : null);
+  const [mode, setMode] = useState("bind");
   const [existing, setExisting] = useState("");
   const [name, setName] = useState("homelab");
   const task = useMutation({
     mutationFn: async (action: "bind" | "create" | "initialize") => {
-      if (action === "bind")
-        return api<{ id: string }>("projects/bind", { name: existing.trim() });
+      if (action === "bind") return api<{ id: string }>("projects/bind", { name: existing.trim() });
       let target = pending;
       if (action === "create") {
         const { id } = await api<{ id: string }>("projects/create", {
@@ -51,37 +45,51 @@ export function Projects({
   });
 
   const logoutButton = (
-    <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>{t("projects.signOut")}</Button>
+    <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>
+      {t("projects.signOut")}
+    </Button>
   );
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center p-5">
       <Card>
         <CardHeader>
-            <div className="justify-self-end"><LanguageSelect /></div>
+          <div className="justify-self-end">
+            <LanguageSelect />
+          </div>
           <CardTitle>{t("projects.homelabProjects")}</CardTitle>
           <CardDescription>{t("projects.signedInToGithubAsLogin", { login })}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {pending ? (
-            <Button
-              disabled={task.isPending}
-              onClick={() => task.mutate("initialize")}
-            >{t("projects.continueInitializingName", { name: pending.name })}
+            <Button disabled={task.isPending} onClick={() => task.mutate("initialize")}>
+              {t("projects.continueInitializingName", { name: pending.name })}
             </Button>
           ) : (
             project && (
               <Button
                 disabled={task.isPending}
                 onClick={() => location.assign("/?project=" + project.id)}
-              >{t("projects.openName", { name: project.name })}
+              >
+                {t("projects.openName", { name: project.name })}
               </Button>
             )
           )}
-          <Tabs defaultValue="bind" onValueChange={()=>{if (!task.isPending) task.reset();}}>
+          <Tabs
+            value={mode}
+            onValueChange={(next) => {
+              if (task.isPending || (next !== "bind" && next !== "create")) return;
+              setMode(next);
+              task.reset();
+            }}
+          >
             <TabsList>
-              <TabsTrigger disabled={task.isPending} value="bind">{t("projects.bindExistingProject")}</TabsTrigger>
-              <TabsTrigger disabled={task.isPending} value="create">{t("projects.createPrivateProject")}</TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="bind">
+                {t("projects.bindExistingProject")}
+              </TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="create">
+                {t("projects.createPrivateProject")}
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="bind">
               <form
@@ -103,7 +111,9 @@ export function Projects({
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
                     {logoutButton}
-                    <Button type="submit" disabled={task.isPending}>{t("projects.bindRepository")}</Button>
+                    <Button type="submit" disabled={task.isPending}>
+                      {t("projects.bindRepository")}
+                    </Button>
                   </div>
                 </FieldGroup>
               </form>
@@ -117,7 +127,9 @@ export function Projects({
               >
                 <FieldGroup>
                   <Field>
-                    <FieldLabel htmlFor="new">{t("projects.createPrivateRepositoryUnderLogin", { login })}</FieldLabel>
+                    <FieldLabel htmlFor="new">
+                      {t("projects.createUnderOwner", { login })}
+                    </FieldLabel>
                     <Input
                       id="new"
                       value={name}
@@ -127,7 +139,9 @@ export function Projects({
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
                     {logoutButton}
-                    <Button type="submit" disabled={task.isPending}>{t("projects.createAndInitialize")}</Button>
+                    <Button type="submit" disabled={task.isPending}>
+                      {t("projects.createAndInitialize")}
+                    </Button>
                   </div>
                 </FieldGroup>
               </form>
@@ -135,9 +149,7 @@ export function Projects({
           </Tabs>
           {task.isPending && <p role="status">{t("projects.connectingToGithub")}</p>}
           <Issue error={task.error || logoutError} />
-          {task.isError && pending && (
-            <p>{t("projects.grantTheGithubAppAccessToThisRepository")}</p>
-          )}
+          {task.isError && pending && <p>{t("projects.grantAccess")}</p>}
         </CardContent>
       </Card>
     </main>

@@ -101,7 +101,8 @@ export default function App() {
   const params = useLocationParams();
   const page = navigation.find((item) => item.key === params.get("page"))?.key ?? "servers";
   const pull = positiveId(params.get("pull"));
-  const setPull = (number?: number) => navigate({ page: "changes", pull: number, run: undefined, historyPage: undefined });
+  const setPull = (number?: number) =>
+    navigate({ page: "changes", pull: number, run: undefined, historyPage: undefined });
   const pageLabel = t((navigation.find((item) => item.key === page) ?? navigation[0]).label);
   const showingChange = page === "changes" && pull !== undefined;
   const session = useQuery({
@@ -144,7 +145,9 @@ export default function App() {
       <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center p-5">
         <Card>
           <CardHeader>
-            <div className="justify-self-end"><LanguageSelect /></div>
+            <div className="justify-self-end">
+              <LanguageSelect />
+            </div>
             <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
             <CardTitle className="text-2xl">{t("app.name")}</CardTitle>
           </CardHeader>
@@ -152,12 +155,14 @@ export default function App() {
             {session.isPending && <Spinner aria-label={t("app.checkingSignInStatus")} />}
             {session.data?.configured && (
               <Button render={<a href="/api/auth/login" />} nativeButton={false}>
-                <LogIn data-icon="inline-start" />{t("app.signInWithGithub")}</Button>
+                <LogIn data-icon="inline-start" />
+                {t("app.signInWithGithub")}
+              </Button>
             )}
             <Issue error={session.error} />
             {session.data && !session.data.configured && (
               <Alert>
-                <AlertDescription>{t("app.configureGithubAppOauthAndASessionSecret")}</AlertDescription>
+                <AlertDescription>{t("app.setupRequired")}</AlertDescription>
               </Alert>
             )}
             {new URLSearchParams(location.search).has("auth") && (
@@ -204,7 +209,10 @@ export default function App() {
           <SidebarFooter>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton onClick={() => location.assign("/")} tooltip={t("app.switchProject")}>
+                <SidebarMenuButton
+                  onClick={() => location.assign("/")}
+                  tooltip={t("app.switchProject")}
+                >
                   <FolderGit2 />
                   <span>{t("app.switchProject")}</span>
                 </SidebarMenuButton>
@@ -271,7 +279,9 @@ export default function App() {
               <>
                 {config.isPending && (
                   <div className="flex items-center gap-2 text-sm">
-                    <Spinner />{t("app.loadingConfigurationFromGithub")}</div>
+                    <Spinner />
+                    {t("app.loadingConfigurationFromGithub")}
+                  </div>
                 )}
                 <Issue error={config.error} />
                 {config.data && (

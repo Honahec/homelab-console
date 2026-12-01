@@ -2,50 +2,46 @@ import { useTranslation } from "react-i18next";
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
 
-function useStatuses() {
-  const { t } = useTranslation();
 const status: Record<string, { label: string; variant: ComponentProps<typeof Badge>["variant"] }> =
   {
-    success: { label: t("status.success"), variant: "success" },
-    failure: { label: t("status.failed"), variant: "destructive" },
-    timed_out: { label: t("status.timedOut"), variant: "destructive" },
-    startup_failure: { label: t("status.startupFailed"), variant: "destructive" },
-    cancelled: { label: t("status.cancelled"), variant: "secondary" },
-    skipped: { label: t("status.skipped"), variant: "secondary" },
-    neutral: { label: t("status.neutral"), variant: "secondary" },
-    superseded: { label: t("status.superseded"), variant: "secondary" },
-    stale: { label: t("status.stale"), variant: "secondary" },
-    completed: { label: t("status.conclusionUnavailable"), variant: "secondary" },
-    in_progress: { label: t("status.inProgress"), variant: "info" },
-    queued: { label: t("status.queued"), variant: "info" },
-    requested: { label: t("status.requested"), variant: "info" },
-    pending: { label: t("status.pending"), variant: "info" },
-    waiting: { label: t("status.waiting"), variant: "warning" },
-    action_required: { label: t("status.actionRequired"), variant: "warning" },
-    verified: { label: t("status.hostVerified"), variant: "success" },
-    missing_env: { label: t("status.waitingForEnvironmentVariables"), variant: "warning" },
-    failed: { label: t("status.failed"), variant: "destructive" },
-    merged: { label: t("status.merged"), variant: "success" },
-    open: { label: t("status.awaitingReview"), variant: "warning" },
-    draft: { label: t("status.draft"), variant: "secondary" },
-    closed: { label: t("status.closed"), variant: "secondary" },
-    awaiting_check: { label: t("status.awaitingValidation"), variant: "info" },
-    image_review: { label: t("status.imageUpdate"), variant: "info" },
-    APPROVED: { label: t("status.approved"), variant: "success" },
-    CHANGES_REQUESTED: { label: t("status.changesRequested"), variant: "warning" },
-    COMMENTED: { label: t("status.commented"), variant: "secondary" },
-    DISMISSED: { label: t("status.dismissed"), variant: "secondary" },
+    success: { label: "status.success", variant: "success" },
+    failure: { label: "status.failed", variant: "destructive" },
+    timed_out: { label: "status.timedOut", variant: "destructive" },
+    startup_failure: { label: "status.startupFailed", variant: "destructive" },
+    cancelled: { label: "status.cancelled", variant: "secondary" },
+    skipped: { label: "status.skipped", variant: "secondary" },
+    neutral: { label: "status.neutral", variant: "secondary" },
+    superseded: { label: "status.superseded", variant: "secondary" },
+    stale: { label: "status.stale", variant: "secondary" },
+    completed: { label: "status.conclusionUnavailable", variant: "secondary" },
+    in_progress: { label: "status.inProgress", variant: "info" },
+    queued: { label: "status.queued", variant: "info" },
+    requested: { label: "status.requested", variant: "info" },
+    pending: { label: "status.pending", variant: "info" },
+    waiting: { label: "status.waiting", variant: "warning" },
+    action_required: { label: "status.actionRequired", variant: "warning" },
+    verified: { label: "status.hostVerified", variant: "success" },
+    missing_env: { label: "status.waitingForEnvironmentVariables", variant: "warning" },
+    failed: { label: "status.failed", variant: "destructive" },
+    merged: { label: "status.merged", variant: "success" },
+    open: { label: "status.awaitingReview", variant: "warning" },
+    draft: { label: "status.draft", variant: "secondary" },
+    closed: { label: "status.closed", variant: "secondary" },
+    awaiting_check: { label: "status.awaitingValidation", variant: "info" },
+    image_review: { label: "status.imageUpdate", variant: "info" },
+    APPROVED: { label: "status.approved", variant: "success" },
+    CHANGES_REQUESTED: { label: "status.changesRequested", variant: "warning" },
+    COMMENTED: { label: "status.commented", variant: "secondary" },
+    DISMISSED: { label: "status.dismissed", variant: "secondary" },
   };
 
-return status;
-}
-
 export function Status({ value, prefix = "" }: { value: string; prefix?: string }) {
-  const presentation = useStatuses()[value];
+  const { t } = useTranslation();
+  const presentation = status[value];
   return (
     <Badge className="h-auto text-sm/5" variant={presentation?.variant ?? "secondary"}>
-      {prefix}
-      {presentation?.label ?? value}
+      {prefix && <span>{prefix}</span>}
+      {presentation ? t(presentation.label) : value}
     </Badge>
   );
 }

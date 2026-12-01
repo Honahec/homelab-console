@@ -33,7 +33,7 @@ export function ServiceEnvironment({
   configureHost: () => void;
   redeploy: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const variables = serviceEnvironment(host, hostId, serviceId);
   const managed = host.metadata.credentials === "managed" && host.metadata.lifecycle === "active";
   const hasFile = [...variables.values()].some((sources) => sources.some((source) => source.file));
@@ -53,7 +53,7 @@ export function ServiceEnvironment({
   return (
     <section className="flex flex-col gap-3" aria-label={t("environment.environmentVariables")}>
       {variables.size === 0 && (
-        <p className="text-sm text-muted-foreground">{t("environment.thisServiceDeclaresNoEnvironmentVariables")}</p>
+        <p className="text-sm text-muted-foreground">{t("environment.empty")}</p>
       )}
       {hasFile && !ready && !operations.error && (
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
@@ -63,10 +63,10 @@ export function ServiceEnvironment({
             <>
               <span>
                 {host.metadata.credentials !== "managed"
-                  ? t("environment.thisHostUsesRepositoryLevelSshCredentials")
+                  ? t("environment.repositoryCredentials")
                   : host.metadata.lifecycle !== "active"
-                    ? t("environment.environmentWritesAreNotEnabledForThisHost")
-                    : t("environment.thisHostHasNoRegisteredEnvironmentEncryptionKey")}
+                    ? t("environment.writesDisabled")
+                    : t("environment.noRecipient")}
               </span>
               <Button
                 variant="link"
@@ -74,7 +74,9 @@ export function ServiceEnvironment({
                 className="h-auto p-0 underline"
                 onClick={configureHost}
               >
-                {host.metadata.credentials !== "managed" ? t("environment.configureSshCredentials") : t("environment.viewHostSettings")}
+                {host.metadata.credentials !== "managed"
+                  ? t("environment.configureSshCredentials")
+                  : t("environment.viewHostSettings")}
               </Button>
             </>
           )}
@@ -88,7 +90,11 @@ export function ServiceEnvironment({
             let sourceLabel = t("environment.composeLiteral");
             if (bindings.length) {
               if (!writable.length) sourceLabel = t("environment.undeclaredHostVariable");
-              else sourceLabel = writable[0].file === hostId ? t("environment.hostVariable") : t("environment.serviceVariable");
+              else
+                sourceLabel =
+                  writable[0].file === hostId
+                    ? t("environment.hostVariable")
+                    : t("environment.serviceVariable");
             }
             return (
               <li
@@ -110,7 +116,9 @@ export function ServiceEnvironment({
                       write.reset();
                       select({ name, key: bindings.length === 1 ? writable[0].key : undefined });
                     }}
-                  >{t("environment.setNewValue")}</Button>
+                  >
+                    {t("environment.setNewValue")}
+                  </Button>
                 )}
               </li>
             );
@@ -120,10 +128,10 @@ export function ServiceEnvironment({
       {runId !== undefined && (
         <p role="status" className="text-sm">
           {run?.status !== "completed"
-            ? t("environment.writeJobRunidSubmittedWaitingForTheResult", { runId })
+            ? t("environment.writeSubmitted", { runId })
             : run.conclusion === "success"
-              ? t("environment.jobRunidUpdatedTheEnvironmentFileRedeployTo", { runId })
-              : t("environment.jobRunidDidNotSucceedCheckTheHost", { runId })}
+              ? t("environment.writeSucceeded", { runId })
+              : t("environment.writeFailed", { runId })}
         </p>
       )}
       {run?.status === "completed" && run.conclusion === "success" && redeploy}
@@ -142,13 +150,15 @@ export function ServiceEnvironment({
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           >
             <DialogHeader>
-              <DialogTitle className="break-all pr-6">{t("environment.setANewValueForName", { name: selected.name })}</DialogTitle>
+              <DialogTitle className="break-all pr-6">
+                {t("environment.setANewValueForName", { name: selected.name })}
+              </DialogTitle>
               <DialogDescription className="wrap-anywhere">
                 {sources.length > 1
                   ? t("environment.selectTheHostVariableToUpdate")
                   : target?.file === hostId
                     ? t("environment.updateHostVariableKey", { key: target.key })
-                    : t("environment.yourBrowserEncryptsTheValueTheHostDecrypts")}
+                    : t("environment.encryptionHelp")}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -177,7 +187,9 @@ export function ServiceEnvironment({
                       <RadioGroupItem value={source.key} disabled={!source.file} />
                       <code className="wrap-anywhere">{source.key}</code>
                       {!source.file && (
-                        <span className="text-sm text-muted-foreground">{t("environment.undeclared")}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {t("environment.undeclared")}
+                        </span>
                       )}
                     </label>
                   ))}
@@ -193,24 +205,32 @@ export function ServiceEnvironment({
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  onChange={() => { if (write.isError) write.reset(); }}
+                  onChange={() => {
+                    if (write.isError) write.reset();
+                  }}
                   maxLength={8192}
                   disabled={!target?.file || write.isPending}
                 />
                 {sources.some((source) => source.file === hostId) && (
-                  <FieldDescription>{t("environment.yourBrowserEncryptsTheValueTheHostDecrypts")}</FieldDescription>
+                  <FieldDescription>{t("environment.encryptionHelp")}</FieldDescription>
                 )}
               </Field>
               {affectedServices.length > 0 && (
                 <div aria-live="polite" className="flex flex-col gap-1 text-sm">
                   <span className="text-muted-foreground">{t("environment.affectedServices")}</span>
-                  <span className="wrap-anywhere font-mono">{affectedServices.join("、")}</span>
+                  <span className="wrap-anywhere font-mono">
+                    {new Intl.ListFormat(i18n.language).format(affectedServices)}
+                  </span>
                 </div>
               )}
               <Issue error={write.error} />
               <DialogFooter>
                 <Button type="submit" disabled={!target?.file || !ready || write.isPending}>
-                  {write.isPending ? t("environment.submitting") : write.canRetry ? t("environment.retryWrite") : t("environment.encryptAndWrite")}
+                  {write.isPending
+                    ? t("environment.submitting")
+                    : write.canRetry
+                      ? t("environment.retryWrite")
+                      : t("environment.encryptAndWrite")}
                 </Button>
               </DialogFooter>
             </form>

@@ -52,7 +52,8 @@ function ImageReview({ body }: { body: string }) {
     return <p className="wrap-anywhere whitespace-pre-wrap">{body}</p>;
   }
 
-  const links = /^https:\/\/github\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\/(releases(?:\/tag\/[a-zA-Z0-9.+-]+)?|compare\/[a-f0-9.]+)$/;
+  const links =
+    /^https:\/\/github\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\/(releases(?:\/tag\/[a-zA-Z0-9.+-]+)?|compare\/[a-f0-9.]+)$/;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="font-medium">{summary.split("\n").filter(Boolean).at(1)}</p>
@@ -67,17 +68,28 @@ function ImageReview({ body }: { body: string }) {
               {notes.map((line, index) => (
                 <span key={index}>
                   {links.test(line) ? (
-                    <a href={line} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                      {line.includes("/compare/") ? t("activity.compareUpstreamCommits") : t("activity.viewUpstreamReleaseNotes")}
+                    <a
+                      href={line}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-4"
+                    >
+                      {line.includes("/compare/")
+                        ? t("activity.compareUpstreamCommits")
+                        : t("activity.viewUpstreamReleaseNotes")}
                     </a>
-                  ) : line}
+                  ) : (
+                    line
+                  )}
                   {"\n"}
                 </span>
               ))}
             </p>
             {inspection >= 0 && (
               <details className="rounded-md border px-3 py-2">
-                <summary className="cursor-pointer font-medium">{t("activity.imageVerificationDetails")}</summary>
+                <summary className="cursor-pointer font-medium">
+                  {t("activity.imageVerificationDetails")}
+                </summary>
                 <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-sm text-muted-foreground">
                   {lines.slice(inspection + 1).join("\n")}
                 </p>
@@ -126,8 +138,12 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.changes")}</h1>
-      <Issue error={(number === undefined ? list.error : detail.error) || action.error || rollback.error} />
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+        {t("app.changes")}
+      </h1>
+      <Issue
+        error={(number === undefined ? list.error : detail.error) || action.error || rollback.error}
+      />
       {detail.isFetching && !detail.data && number !== undefined && (
         <Spinner aria-label={t("activity.loadingChanges")} />
       )}
@@ -139,7 +155,9 @@ export function Changes({
           </CardHeader>
           <CardContent className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => onSelect(undefined)}>{t("activity.backToList")}</Button>
+              <Button size="sm" variant="outline" onClick={() => onSelect(undefined)}>
+                {t("activity.backToList")}
+              </Button>
               <ChangeStatus change={detail.data} />
               {isOpen && (
                 <Status
@@ -153,7 +171,9 @@ export function Changes({
                   variant="outline"
                   disabled={!revision || rollback.isPending}
                   onClick={() => rollback.mutate()}
-                >{t("activity.createRollbackRequest")}</Button>
+                >
+                  {t("activity.createRollbackRequest")}
+                </Button>
               )}
               {isOpen && !detail.data.draft && (
                 <>
@@ -163,13 +183,17 @@ export function Changes({
                       variant="outline"
                       onClick={() => action.mutate("approve")}
                       disabled={action.isPending}
-                    >{t("activity.approve")}</Button>
+                    >
+                      {t("activity.approve")}
+                    </Button>
                   )}
                   <Button
                     size="sm"
                     onClick={() => action.mutate("merge")}
                     disabled={detail.data.check !== "success" || action.isPending}
-                  >{t("activity.mergeIntoMain")}</Button>
+                  >
+                    {t("activity.mergeIntoMain")}
+                  </Button>
                 </>
               )}
               {isOpen && (
@@ -180,11 +204,17 @@ export function Changes({
                 >
                   <AlertDialogTrigger
                     render={<Button size="sm" variant="outline" disabled={action.isPending} />}
-                  >{t("activity.cancelChange")}</AlertDialogTrigger>
+                  >
+                    {t("activity.cancelChange")}
+                  </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>{t("activity.cancelChangeNumber", { number })}</AlertDialogTitle>
-                      <AlertDialogDescription>{t("activity.thisClosesThePullRequestItsReviewHistory")}</AlertDialogDescription>
+                      <AlertDialogTitle>
+                        {t("activity.cancelChangeNumber", { number })}
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t("activity.cancelDescription")}
+                      </AlertDialogDescription>
                     </AlertDialogHeader>
                     {action.variables === "cancel" && <Issue error={action.error} />}
                     <AlertDialogFooter>
@@ -194,7 +224,9 @@ export function Changes({
                         disabled={action.isPending}
                         onClick={() => action.mutate("cancel")}
                       >
-                        {action.isPending ? t("activity.cancelling") : t("activity.confirmCancellation")}
+                        {action.isPending
+                          ? t("activity.cancelling")
+                          : t("activity.confirmCancellation")}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -219,14 +251,19 @@ export function Changes({
                               {review.revision.slice(0, 7)}
                             </span>
                           )}
-                          <time dateTime={review.submittedAt} className="text-sm text-muted-foreground">
+                          <time
+                            dateTime={review.submittedAt}
+                            className="text-sm text-muted-foreground"
+                          >
                             {new Date(review.submittedAt).toLocaleString(i18n.language)}
                           </time>
                         </div>
                         {imageReview ? (
                           <ImageReview body={review.body} />
                         ) : (
-                          review.body && <p className="wrap-anywhere whitespace-pre-wrap">{review.body}</p>
+                          review.body && (
+                            <p className="wrap-anywhere whitespace-pre-wrap">{review.body}</p>
+                          )
                         )}
                       </li>
                     );
@@ -248,13 +285,23 @@ export function Changes({
         </Card>
       ) : number !== undefined ? (
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onSelect(undefined)}>{t("activity.backToList")}</Button>
-          {detail.isError && <Button onClick={() => void detail.refetch()}>{t("activity.retryLoadingChanges")}</Button>}
+          <Button variant="outline" onClick={() => onSelect(undefined)}>
+            {t("activity.backToList")}
+          </Button>
+          {detail.isError && (
+            <Button onClick={() => void detail.refetch()}>
+              {t("activity.retryLoadingChanges")}
+            </Button>
+          )}
         </div>
       ) : (
         <Card>
           <CardContent>
-            {list.isError && !list.data ? <Button variant="outline" onClick={()=>void list.refetch()}>{t("activity.retryLoadingChanges")}</Button> : list.isPending ? (
+            {list.isError && !list.data ? (
+              <Button variant="outline" onClick={() => void list.refetch()}>
+                {t("activity.retryLoadingChanges")}
+              </Button>
+            ) : list.isPending ? (
               <Spinner aria-label={t("activity.loadingChanges")} />
             ) : list.data?.changes.length ? (
               <Table>
@@ -268,7 +315,11 @@ export function Changes({
                   {list.data.changes.map((pull) => (
                     <TableRow key={pull.number}>
                       <TableCell className="whitespace-normal">
-                        <Button variant="ghost" className="h-auto max-w-full justify-start py-1.5 text-left text-base/6 wrap-anywhere whitespace-normal" onClick={() => onSelect(pull.number)}>
+                        <Button
+                          variant="ghost"
+                          className="h-auto max-w-full justify-start py-1.5 text-left text-base/6 wrap-anywhere whitespace-normal"
+                          onClick={() => onSelect(pull.number)}
+                        >
                           #{pull.number} {pull.title}
                         </Button>
                       </TableCell>
@@ -280,7 +331,7 @@ export function Changes({
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">{t("activity.noChangesHaveBeenSubmittedThroughTheConsole")}</p>
+              <p className="text-sm text-muted-foreground">{t("activity.emptyChanges")}</p>
             )}
           </CardContent>
         </Card>
@@ -304,10 +355,15 @@ export function Deployments({
     navigate({ historyPage: next === 1 ? undefined : next });
   }
   function openRun(run: number) {
-    navigate({ page: "deployments", run }, {
-      replace: selected !== undefined,
-      state: { fromDeploymentList: selected === undefined || history.state?.fromDeploymentList === true },
-    });
+    navigate(
+      { page: "deployments", run },
+      {
+        replace: selected !== undefined,
+        state: {
+          fromDeploymentList: selected === undefined || history.state?.fromDeploymentList === true,
+        },
+      },
+    );
   }
   function closeRun() {
     if (history.state?.fromDeploymentList) history.back();
@@ -321,35 +377,67 @@ export function Deployments({
   });
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.deployments")}</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+        {t("app.deployments")}
+      </h1>
       <Issue error={runs.error} />
-      <Dialog open={selected !== undefined} onOpenChange={(open) => { if (!open && selected !== undefined) closeRun(); }}>
+      <Dialog
+        open={selected !== undefined}
+        onOpenChange={(open) => {
+          if (!open && selected !== undefined) closeRun();
+        }}
+      >
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>GitHub Actions</CardTitle>
             {(page > 1 || runs.data?.hasNextPage) && (
-              <nav aria-label={t("activity.deploymentPagination")} className="flex items-center gap-2">
-                <Button size="sm" variant="outline" disabled={page === 1} onClick={() => goToPage(page - 1)}>
+              <nav
+                aria-label={t("activity.deploymentPagination")}
+                className="flex items-center gap-2"
+              >
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page === 1}
+                  onClick={() => goToPage(page - 1)}
+                >
                   {t("activity.previousPage")}
                 </Button>
-                <span aria-live="polite" className="text-sm tabular-nums">{t("activity.pageNumber", { page })}</span>
-                <Button size="sm" variant="outline" disabled={!runs.data?.hasNextPage} onClick={() => goToPage(page + 1)}>
+                <span aria-live="polite" className="text-sm tabular-nums">
+                  {t("activity.pageNumber", { page })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!runs.data?.hasNextPage}
+                  onClick={() => goToPage(page + 1)}
+                >
                   {t("activity.nextPage")}
                 </Button>
               </nav>
             )}
           </CardHeader>
           <CardContent className="@container">
-            {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>{t("activity.retryLoadingDeployments")}</Button> : runs.isPending ? (
+            {runs.isError && !runs.data ? (
+              <Button variant="outline" onClick={() => void runs.refetch()}>
+                {t("activity.retryLoadingDeployments")}
+              </Button>
+            ) : runs.isPending ? (
               <Spinner aria-label={t("activity.loadingDeployments")} />
-            ) : !runs.data?.runs.length ? <p>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</p> : (
+            ) : !runs.data?.runs.length ? (
+              <p>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</p>
+            ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("activity.deployment")}</TableHead>
-                    <TableHead className="hidden @2xl:table-cell">{t("activity.revision")}</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">
+                      {t("activity.revision")}
+                    </TableHead>
                     <TableHead>{t("activity.status")}</TableHead>
-                    <TableHead className="hidden @2xl:table-cell">{t("activity.started")}</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">
+                      {t("activity.started")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -379,20 +467,28 @@ export function Deployments({
                           <span className="wrap-anywhere">{run.source.title}</span>
                           <span className="text-sm font-normal text-muted-foreground">
                             {run.source.pull && <span>PR #{run.source.pull} · </span>}
-                            {run.source.manual && <span>{t("activity.manualDeployment")}</span>}
-                            #{run.id}
+                            {run.source.manual && <span>{t("activity.manualDeployment")}</span>}#
+                            {run.id}
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
                           <span className="font-mono">{run.revision.slice(0, 7)}</span>
-                          <time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString(i18n.language)}</time>
+                          <time dateTime={run.createdAt}>
+                            {new Date(run.createdAt).toLocaleString(i18n.language)}
+                          </time>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden font-mono @2xl:table-cell">{run.revision.slice(0, 7)}</TableCell>
+                      <TableCell className="hidden font-mono @2xl:table-cell">
+                        {run.revision.slice(0, 7)}
+                      </TableCell>
                       <TableCell>
                         <Status value={run.conclusion ?? run.status} />
                       </TableCell>
-                      <TableCell className="hidden @2xl:table-cell"><time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString(i18n.language)}</time></TableCell>
+                      <TableCell className="hidden @2xl:table-cell">
+                        <time dateTime={run.createdAt}>
+                          {new Date(run.createdAt).toLocaleString(i18n.language)}
+                        </time>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -408,14 +504,19 @@ export function Deployments({
           >
             <DialogHeader className="pr-8">
               <DialogTitle>{t("activity.runSelected", { selected })}</DialogTitle>
-              <DialogDescription className="sr-only">{t("activity.hostDeploymentResultsAndJobLogs")}</DialogDescription>
+              <DialogDescription className="sr-only">
+                {t("activity.hostDeploymentResultsAndJobLogs")}
+              </DialogDescription>
             </DialogHeader>
             <DeploymentDetail
               key={selected}
               id={selected}
               revision={revision}
               onChange={onChange}
-              onDispatch={(next) => { if (Number(new URLSearchParams(location.search).get("run")) === selected) openRun(next); }}
+              onDispatch={(next) => {
+                if (Number(new URLSearchParams(location.search).get("run")) === selected)
+                  openRun(next);
+              }}
             />
           </DialogContent>
         )}
@@ -468,10 +569,13 @@ function DeploymentDetail({
     queryFn: () => api<RunDetail>("deployments/" + id),
     refetchInterval: (entry) => (entry.state.data?.status === "completed" ? false : 8000),
   });
-  const cleanupHosts = run.data?.status === "completed"
-    ? run.data.results.filter((result) => result.managed && result.state === "verified")
-        .map((result) => result.host).sort()
-    : [];
+  const cleanupHosts =
+    run.data?.status === "completed"
+      ? run.data.results
+          .filter((result) => result.managed && result.state === "verified")
+          .map((result) => result.host)
+          .sort()
+      : [];
   const entries = useQuery({
     queryKey: ["legacy-entries", projectId, cleanupHosts],
     queryFn: () => {
@@ -484,9 +588,12 @@ function DeploymentDetail({
   });
   const rows = (run.data?.results ?? []).map((result) => ({
     result,
-    canRetry: run.data?.status === "completed" && result.state !== "verified" &&
-      result.state !== "superseded" && revision === result.revision,
-    legacyCount: entries.isSuccess && !entries.isFetching ? entries.data[result.host] ?? 0 : 0,
+    canRetry:
+      run.data?.status === "completed" &&
+      result.state !== "verified" &&
+      result.state !== "superseded" &&
+      revision === result.revision,
+    legacyCount: entries.isSuccess && !entries.isFetching ? (entries.data[result.host] ?? 0) : 0,
   }));
   const showActions = rows.some(({ canRetry, legacyCount }) => canRetry || legacyCount > 0);
   const log = useQuery({
@@ -495,7 +602,10 @@ function DeploymentDetail({
     enabled: job !== undefined,
   });
   const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
-  const awaiting = dispatchedHost && !run.data && (!run.error || (run.error instanceof ApiError && run.error.status === 404));
+  const awaiting =
+    dispatchedHost &&
+    !run.data &&
+    (!run.error || (run.error instanceof ApiError && run.error.status === 404));
   const source = run.data?.source;
   const consolePull = source?.consoleChange ? source.pull : undefined;
   return (
@@ -506,18 +616,23 @@ function DeploymentDetail({
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
       <Issue error={(!awaiting && run.error) || log.error || retry.error} />
-      {awaiting && <p role="status">{t("activity.deploymentSubmittedForDispatchedhostWaitingForGithubActions", { dispatchedHost })}</p>}
+      {awaiting && <p role="status">{t("activity.dispatchPending", { dispatchedHost })}</p>}
       {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
-      {run.data?.superseded && <p role="status">{t("activity.aNewerConfigurationSupersededThisDeploymentTheServer")}</p>}
+      {run.data?.superseded && <p role="status">{t("activity.supersededDescription")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
           <p className="wrap-anywhere text-base/6 font-medium">{source.title}</p>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {consolePull ? (
-              <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>{t("activity.viewChangeConsolepull", { consolePull })}
+              <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>
+                {t("activity.viewChangeConsolepull", { consolePull })}
               </Button>
-            ) : source.pull && <span>PR #{source.pull}</span>}
-            {source.manual && <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>}
+            ) : (
+              source.pull && <span>PR #{source.pull}</span>
+            )}
+            {source.manual && (
+              <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>
+            )}
             <span className="font-mono">{run.data.revision.slice(0, 7)}</span>
           </div>
         </div>
@@ -525,9 +640,11 @@ function DeploymentDetail({
       {entries.isError && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
           {entries.error instanceof ApiError && entries.error.status === 403
-            ? t("activity.checkTheGithubAppSRepositoryVariablesAnd")
-            : t("activity.couldNotReadLegacyRepositoryActionsEntries")}
-          <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>{t("activity.checkAgain")}</Button>
+            ? t("activity.legacyPermissions")
+            : t("activity.legacyUnavailable")}
+          <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>
+            {t("activity.checkAgain")}
+          </Button>
         </div>
       )}
       {rows.length > 0 && (
@@ -557,10 +674,10 @@ function DeploymentDetail({
                   )}
                 </TableCell>
                 <TableCell className="font-mono">
-                  {(result.state === "verified"
-                    ? result.revision
-                    : result.previousRevision
-                  )?.slice(0, 7) ?? "—"}
+                  {(result.state === "verified" ? result.revision : result.previousRevision)?.slice(
+                    0,
+                    7,
+                  ) ?? "—"}
                 </TableCell>
                 {showActions && (
                   <TableCell>
@@ -569,8 +686,12 @@ function DeploymentDetail({
                         size="sm"
                         variant="outline"
                         disabled={retry.isPending}
-                        onClick={() => retry.mutate({ host: result.host, revision: result.revision })}
-                      >{t("activity.retryDeployment")}</Button>
+                        onClick={() =>
+                          retry.mutate({ host: result.host, revision: result.revision })
+                        }
+                      >
+                        {t("activity.retryDeployment")}
+                      </Button>
                     )}
                     {legacyCount > 0 && (
                       <LegacyCleanupDialog
@@ -597,7 +718,8 @@ function DeploymentDetail({
             disabled={entry.status !== "completed"}
             onClick={() => selectJob(entry.id)}
           >
-            {t("activity.nameLogs", { name: entry.name })}</Button>
+            {t("activity.nameLogs", { name: entry.name })}
+          </Button>
         ))}
       </div>
       {job !== undefined &&
@@ -612,7 +734,12 @@ function DeploymentDetail({
   );
 }
 
-function LegacyCleanupDialog({ host, run, count, onCleaned }: {
+function LegacyCleanupDialog({
+  host,
+  run,
+  count,
+  onCleaned,
+}: {
   host: string;
   run: number;
   count: number;
@@ -639,11 +766,13 @@ function LegacyCleanupDialog({ host, run, count, onCleaned }: {
         setOpen(nextOpen);
       }}
     >
-      <AlertDialogTrigger render={<Button size="sm" variant="ghost" />}>{t("activity.cleanUpLegacyEntriesCount", { count })}</AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button size="sm" variant="ghost" />}>
+        {t("activity.cleanUpLegacyEntriesCount", { count })}
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("activity.cleanUpLegacyEntriesForHost", { host })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("activity.removeThisHostSRemainingRepositoryLevelActions")}</AlertDialogDescription>
+          <AlertDialogDescription>{t("activity.cleanupDescription")}</AlertDialogDescription>
         </AlertDialogHeader>
         <Issue error={cleanup.error} />
         <AlertDialogFooter>

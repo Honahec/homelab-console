@@ -27,7 +27,9 @@ export function SectionActions({ revert, disabled }: { revert: ReactNode; disabl
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-      <Button type="submit" disabled={disabled}>{t("controls.stageChanges")}</Button>
+      <Button type="submit" disabled={disabled}>
+        {t("controls.stageChanges")}
+      </Button>
       {revert}
     </div>
   );
@@ -60,7 +62,9 @@ export function Issue({ error }: { error: unknown }) {
       <AlertDescription className="wrap-anywhere">
         {error instanceof MessageError && error.key
           ? t(error.key, { ...error.values, defaultValue: error.message })
-          : error instanceof Error ? error.message : String(error)}
+          : error instanceof Error
+            ? error.message
+            : String(error)}
       </AlertDescription>
     </Alert>
   ) : null;

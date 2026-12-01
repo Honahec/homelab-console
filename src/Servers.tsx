@@ -1,5 +1,5 @@
 import { MessageError } from "@/i18n/message-error";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Plus, KeyRound, ServerOff } from "lucide-react";
@@ -101,11 +101,13 @@ export function AddHost({
   return (
     <Sheet>
       <SheetTrigger render={<Button />}>
-        <Plus data-icon="inline-start" />{t("hosts.addServer")}</SheetTrigger>
+        <Plus data-icon="inline-start" />
+        {t("hosts.addServer")}
+      </SheetTrigger>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{t("hosts.addServer")}</SheetTitle>
-          <SheetDescription>{t("hosts.afterMergingTheInventoryChangeConnectAndInitialize")}</SheetDescription>
+          <SheetDescription>{t("hosts.addHostDescription")}</SheetDescription>
         </SheetHeader>
         <form
           className="p-4"
@@ -140,7 +142,9 @@ export function AddHost({
               <Input id="new-host-email" name="email" type="email" required />
             </Field>
             <Issue error={add.error} />
-            <Button type="submit" disabled={add.isPending}>{t("hosts.createInventoryChange")}</Button>
+            <Button type="submit" disabled={add.isPending}>
+              {t("hosts.createInventoryChange")}
+            </Button>
           </FieldGroup>
         </form>
       </SheetContent>
@@ -159,7 +163,7 @@ export function HostOperations({
   snapshot: Snapshot;
   onChange: (number: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
   const [form, setForm] = useState<"adopt" | "bootstrap">();
@@ -218,7 +222,7 @@ export function HostOperations({
         !suppliedKey.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----") ||
         !suppliedKey.endsWith("-----END OPENSSH PRIVATE KEY-----")
       ) {
-        throw new MessageError("hosts.enterAOneTimePrivateKeyInOpenssh");
+        throw new MessageError("hosts.invalidBootstrapKey");
       }
       const [bootstrapKey, deployKey] = await actionSecrets(
         suppliedKey,
@@ -263,9 +267,7 @@ export function HostOperations({
   const submission = busy && (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Spinner aria-hidden="true" />
-      {waiting
-        ? t("hosts.jobRunidSubmittedWaitingForGithubActions", { runId })
-        : t("hosts.submittingJobToGithubActions")}
+      {waiting ? t("hosts.jobSubmitted", { runId }) : t("hosts.submittingJobToGithubActions")}
     </p>
   );
   const progress = operations.data?.progress;
@@ -277,21 +279,20 @@ export function HostOperations({
   const newestAdopted = operations.data?.runs.find((run) => run.title === "adopt · " + hostId);
 
   const lifecycle = host.metadata.lifecycle;
-  let connection = t("hosts.deploymentsUseThisHostSDedicatedSshCredentials");
+  let connection = t("hosts.managedConnection");
   if (!managed) {
-    if (ready) connection = t("hosts.dedicatedSshCredentialsAreReadyMergeTheMigration");
-    else if (newestAdopted?.conclusion === "success")
-      connection = t("hosts.newSshKeyVerifiedAwaitingConfirmation");
-    else connection = t("hosts.deploymentsUseRepositoryLevelSshCredentials");
+    if (ready) connection = t("hosts.migrationReady");
+    else if (newestAdopted?.conclusion === "success") connection = t("hosts.keyVerified");
+    else connection = t("hosts.repositoryConnection");
   } else if (lifecycle === "pending") {
-    if (ready) connection = t("hosts.deploymentCredentialsAreReadyTheHostIsAwaiting");
+    if (ready) connection = t("hosts.activationPending");
     else if (newestBootstrapped?.conclusion === "success")
-      connection = t("hosts.initializationFinishedVerifyTheDeploymentCredentials");
-    else connection = t("hosts.initializeTheServerAndConfigureDeploymentCredentials");
+      connection = t("hosts.verifyCredentials");
+    else connection = t("hosts.bootstrapPending");
   } else if (lifecycle === "retiring") {
     connection =
       newestRetired?.conclusion === "success"
-        ? t("hosts.servicesHaveStoppedCleanUpTheCredentialsAnd")
+        ? t("hosts.retirementCleanup")
         : t("hosts.thisHostIsBeingRetired");
   }
   const operation = current?.title.split(" · ")[0];
@@ -307,7 +308,7 @@ export function HostOperations({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("hosts.deploymentConnectionAndOperations")}</CardTitle>
+        <CardTitle>{t("hosts.operations")}</CardTitle>
         <CardDescription>{connection}</CardDescription>
         {runUrl && !busy && (
           <CardAction>
@@ -338,8 +339,10 @@ export function HostOperations({
             </div>
             {progress?.id === current.id && progress.ageMissing && (
               <Alert>
-                <AlertTitle>{t("hosts.hostidNeedsAgeForEnvironmentEncryption", { hostId })}</AlertTitle>
-                <AlertDescription>{t("hosts.theNewSshKeyPassedVerificationInstallAge", { hostId })}<AgeInstall />
+                <AlertTitle>{t("hosts.missingAgeTitle", { hostId })}</AlertTitle>
+                <AlertDescription>
+                  {t("hosts.missingAgeDescription", { hostId })}
+                  <AgeInstall />
                 </AlertDescription>
               </Alert>
             )}
@@ -371,7 +374,9 @@ export function HostOperations({
         {!managed &&
           (ready ? (
             <div>
-              <Button onClick={() => propose.mutate("managed")} disabled={propose.isPending}>{t("hosts.submitCredentialMigrationChange")}</Button>
+              <Button onClick={() => propose.mutate("managed")} disabled={propose.isPending}>
+                {t("hosts.submitCredentialMigrationChange")}
+              </Button>
             </div>
           ) : newestAdopted?.conclusion === "success" && !busy ? (
             <div>
@@ -383,7 +388,9 @@ export function HostOperations({
                   })
                 }
                 disabled={action.isPending}
-              >{t("hosts.confirmSshVerification")}</Button>
+              >
+                {t("hosts.confirmSshVerification")}
+              </Button>
             </div>
           ) : (
             <div>
@@ -394,12 +401,16 @@ export function HostOperations({
                 <DialogTrigger
                   render={<Button variant="outline" disabled={pending || operations.isLoading} />}
                 >
-                  {newestAdopted?.conclusion === "failure" ? t("hosts.retryCredentialMigration") : t("hosts.migrateSshCredentials")}
+                  {newestAdopted?.conclusion === "failure"
+                    ? t("hosts.retryCredentialMigration")
+                    : t("hosts.migrateSshCredentials")}
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
                   <DialogHeader className="pr-8">
-                    <DialogTitle>{t("hosts.migrateSshCredentialsForHostid", { hostId })}</DialogTitle>
-                    <DialogDescription>{t("hosts.connectUsingTheExistingDeploymentCredentialsToVerify")}</DialogDescription>
+                    <DialogTitle>
+                      {t("hosts.migrateSshCredentialsForHostid", { hostId })}
+                    </DialogTitle>
+                    <DialogDescription>{t("hosts.migrationDescription")}</DialogDescription>
                   </DialogHeader>
                   <form
                     className="flex flex-col gap-4"
@@ -414,15 +425,21 @@ export function HostOperations({
                     <FieldGroup>
                       <HostFingerprintField id="adopt-fingerprint" />
                       <details className="rounded-md border px-3 py-2 text-sm">
-                        <summary className="cursor-pointer">{t("hosts.beforeMigratingInstallAgeOnTheServer")}</summary>
-                        <div className="mt-2 text-muted-foreground">{t("hosts.theMigrationScriptUsesAgeToEncryptEnvironment", { hostId })}<AgeInstall />
+                        <summary className="cursor-pointer">
+                          {t("hosts.migrationPrerequisites")}
+                        </summary>
+                        <div className="mt-2 text-muted-foreground">
+                          {t("hosts.installAgeBeforeMigration", { hostId })}
+                          <AgeInstall />
                         </div>
                       </details>
                       <Issue error={adoption.error || (waiting && operations.error)} />
                       {submission}
                     </FieldGroup>
                     <DialogFooter>
-                      <Button type="submit" disabled={busy}>{t("hosts.verifyAndRegisterNewKey")}</Button>
+                      <Button type="submit" disabled={busy}>
+                        {t("hosts.verifyAndRegisterNewKey")}
+                      </Button>
                     </DialogFooter>
                   </form>
                 </DialogContent>
@@ -442,7 +459,9 @@ export function HostOperations({
                     body: { operation: "bootstrap", run: newestBootstrapped.id },
                   })
                 }
-              >{t("hosts.verifyAndCleanUpBootstrapCredentials")}</Button>
+              >
+                {t("hosts.verifyAndCleanUp")}
+              </Button>
             </div>
           ) : (
             <Sheet
@@ -454,7 +473,9 @@ export function HostOperations({
                   <Button disabled={bootstrap.isPending || pending || operations.isLoading} />
                 }
               >
-                <KeyRound data-icon="inline-start" />{t("hosts.initializeServer")}</SheetTrigger>
+                <KeyRound data-icon="inline-start" />
+                {t("hosts.initializeServer")}
+              </SheetTrigger>
               <SheetContent className="overflow-y-auto">
                 <SheetHeader>
                   <SheetTitle>{t("hosts.initializeHostid", { hostId })}</SheetTitle>
@@ -496,7 +517,9 @@ export function HostOperations({
                     </Field>
                     <HostFingerprintField id="ssh-fingerprint" />
                     <Field>
-                      <FieldLabel htmlFor="bootstrap-key">{t("hosts.oneTimeAdministratorPrivateKey")}</FieldLabel>
+                      <FieldLabel htmlFor="bootstrap-key">
+                        {t("hosts.oneTimeAdministratorPrivateKey")}
+                      </FieldLabel>
                       <Textarea
                         id="bootstrap-key"
                         aria-describedby="bootstrap-key-help"
@@ -506,36 +529,59 @@ export function HostOperations({
                         spellCheck={false}
                         required
                       />
-                      <FieldDescription id="bootstrap-key-help">{t("hosts.pasteTheCompleteOpensshPrivateKeyForThis")}</FieldDescription>
+                      <FieldDescription id="bootstrap-key-help">
+                        {t("hosts.bootstrapKeyHelp")}
+                      </FieldDescription>
                       <details className="rounded-md border px-3 py-2 text-sm">
-                        <summary className="cursor-pointer">{t("hosts.howDoIGenerateAuthorizeAndRevokeThe")}</summary>
+                        <summary className="cursor-pointer">{t("hosts.bootstrapGuide")}</summary>
                         <div className="mt-3 grid gap-3 text-muted-foreground">
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">{t("hosts.generateTheKeyOnYourComputer")}</strong>
-                            <p>{t("hosts.runThisInAnEmptyDirectoryTheCommand")}</p>
+                            <strong className="font-medium text-foreground">
+                              {t("hosts.generateTheKeyOnYourComputer")}
+                            </strong>
+                            <p>{t("hosts.generateKeyHelp")}</p>
                             <code className="select-all rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
                               {`ssh-keygen -t ed25519 -N '' -f ./bootstrap-${hostId}`}
                             </code>
                           </div>
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">{t("hosts.authorizeTheKeyOnTheServer")}</strong>
-                            <p>{t("hosts.signInAsAnExistingAdministratorAndAppend")}<code>bootstrap-{hostId}.pub</code>{t("hosts.toTheAdministratorAccountS")}<code>~/.ssh/authorized_keys</code>{t("hosts.thenPasteTheContentsOf")}<code>bootstrap-{hostId}</code>{t("hosts.hereIncludingTheFirstAndLastLines")}</p>
+                            <strong className="font-medium text-foreground">
+                              {t("hosts.authorizeTheKeyOnTheServer")}
+                            </strong>
+                            <p>
+                              <Trans
+                                i18nKey="hosts.authorizeKey"
+                                values={{ hostId }}
+                                components={{ file: <code /> }}
+                              />
+                            </p>
                           </div>
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">{t("hosts.cleanUpAfterInitialization")}</strong>
-                            <p>{t("hosts.afterSuccessSelectVerifyAndCleanUpBootstrap")}</p>
-                            <p>{t("hosts.ifYouAbandonAnInterruptedInitializationUseYour")}
-                              <code>authorized_keys</code>{t("hosts.theLineMatchingThe")}<code>.pub</code>{t("hosts.fileInThePrivateRepositoryS")}<code>production</code>{t("hosts.environmentDelete")}
-                              <code className="wrap-anywhere">
-                                HOMELAB_{hostId.toUpperCase().replaceAll("-", "_")}_BOOTSTRAP_KEY
-                              </code>{t("hosts.ifItWasSaved")}</p>
+                            <strong className="font-medium text-foreground">
+                              {t("hosts.cleanUpAfterInitialization")}
+                            </strong>
+                            <p>{t("hosts.cleanupKeyHelp")}</p>
+                            <p>
+                              <Trans
+                                i18nKey="hosts.abandonBootstrap"
+                                values={{
+                                  secret:
+                                    "HOMELAB_" +
+                                    hostId.toUpperCase().replaceAll("-", "_") +
+                                    "_BOOTSTRAP_KEY",
+                                }}
+                                components={{ file: <code className="wrap-anywhere" /> }}
+                              />
+                            </p>
                           </div>
                         </div>
                       </details>
                     </Field>
                     <Issue error={bootstrap.error || (waiting && operations.error)} />
                     {submission}
-                    <Button type="submit" disabled={busy}>{t("hosts.connectAndInitialize")}</Button>
+                    <Button type="submit" disabled={busy}>
+                      {t("hosts.connectAndInitialize")}
+                    </Button>
                   </FieldGroup>
                 </form>
               </SheetContent>
@@ -546,22 +592,28 @@ export function HostOperations({
             <Button
               disabled={propose.isPending || Object.keys(host.services).length === 0}
               onClick={() => propose.mutate("active")}
-            >{t("hosts.submitActivationChange")}</Button>
+            >
+              {t("hosts.submitActivationChange")}
+            </Button>
           </div>
         )}
         {managed && host.metadata.lifecycle === "active" && (
           <div className="flex flex-wrap gap-2">
             <AlertDialog>
               <AlertDialogTrigger render={<Button variant="outline" />}>
-                <ServerOff data-icon="inline-start" />{t("hosts.retireServer")}</AlertDialogTrigger>
+                <ServerOff data-icon="inline-start" />
+                {t("hosts.retireServer")}
+              </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle>{t("hosts.retireHostid", { hostId })}</AlertDialogTitle>
-                  <AlertDialogDescription>{t("hosts.mergingStopsFurtherDeploymentsToThisHostThen")}</AlertDialogDescription>
+                  <AlertDialogDescription>{t("hosts.retireDescription")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => propose.mutate("retiring")}>{t("hosts.createRetirementChange")}</AlertDialogAction>
+                  <AlertDialogAction onClick={() => propose.mutate("retiring")}>
+                    {t("hosts.createRetirementChange")}
+                  </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -578,14 +630,43 @@ export function HostOperations({
                     body: { operation: "retire", run: newestRetired.id },
                   })
                 }
-              >{t("hosts.deleteActionsCredentialsAndSubmitRemoval")}</Button>
+              >
+                {t("hosts.removeCredentials")}
+              </Button>
             ) : (
               <AlertDialog>
-                <AlertDialogTrigger render={<Button variant="destructive" disabled={action.isPending || pending} />}>{t("hosts.stopServicesAndRevokeKey")}</AlertDialogTrigger>
+                <AlertDialogTrigger
+                  render={<Button variant="destructive" disabled={action.isPending || pending} />}
+                >
+                  {t("hosts.stopServicesAndRevokeKey")}
+                </AlertDialogTrigger>
                 <AlertDialogContent>
-                  <AlertDialogHeader><AlertDialogTitle>{t("hosts.stopServicesOnHostidNow", { hostId })}</AlertDialogTitle>
-                    <AlertDialogDescription>{t("hosts.thisStopsTheHostSComposeServicesValue", { value: Object.keys(host.services).length ? "（" + Object.keys(host.services).join("、") + "）" : "" })}</AlertDialogDescription></AlertDialogHeader>
-                  <AlertDialogFooter><AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>action.mutate({path:"retire",body:{}})}>{t("hosts.confirmStopAndRevoke")}</AlertDialogAction></AlertDialogFooter>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      {t("hosts.stopServicesOnHostidNow", { hostId })}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {t(
+                        Object.keys(host.services).length
+                          ? "hosts.stopNamedServices"
+                          : "hosts.stopAllServices",
+                        {
+                          services: new Intl.ListFormat(i18n.language).format(
+                            Object.keys(host.services),
+                          ),
+                        },
+                      )}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
+                    <AlertDialogAction
+                      variant="destructive"
+                      onClick={() => action.mutate({ path: "retire", body: {} })}
+                    >
+                      {t("hosts.confirmStopAndRevoke")}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             )}
@@ -593,14 +674,22 @@ export function HostOperations({
               current?.title === "retire · " + hostId &&
               !pending && (
                 <AlertDialog>
-                  <AlertDialogTrigger render={<Button variant="outline" />}>{t("hosts.removeUnreachableHost")}</AlertDialogTrigger>
+                  <AlertDialogTrigger render={<Button variant="outline" />}>
+                    {t("hosts.removeUnreachableHost")}
+                  </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>{t("hosts.removeHostidFromInventory", { hostId })}</AlertDialogTitle>
-                      <AlertDialogDescription>{t("hosts.thisClearsTheGithubActionsSettingsTheState")}</AlertDialogDescription>
+                      <AlertDialogTitle>
+                        {t("hosts.removeHostidFromInventory", { hostId })}
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t("hosts.unreachableDescription")}
+                      </AlertDialogDescription>
                     </AlertDialogHeader>
                     <Field>
-                      <FieldLabel htmlFor="confirm-retire">{t("hosts.enterTheHostIdHostid", { hostId })}</FieldLabel>
+                      <FieldLabel htmlFor="confirm-retire">
+                        {t("hosts.enterTheHostIdHostid", { hostId })}
+                      </FieldLabel>
                       <Input
                         id="confirm-retire"
                         value={retirementConfirmation}
@@ -617,7 +706,9 @@ export function HostOperations({
                             body: { run: current.id, confirmation: retirementConfirmation },
                           })
                         }
-                      >{t("hosts.deleteActionsSettingsAndSubmitChange")}</AlertDialogAction>
+                      >
+                        {t("hosts.removeSettings")}
+                      </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -633,11 +724,12 @@ function AgeInstall() {
   const { t } = useTranslation();
   return (
     <div className="mt-2 grid gap-1.5">
-      <span>{t("hosts.onDebianOrUbuntuRunAsAnAdministrator")}</span>
+      <span>{t("hosts.debianInstall")}</span>
       <code className="rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
         sudo apt-get update &amp;&amp; sudo apt-get install -y age
       </code>
-      <span>{t("hosts.onOtherSystemsInstallAgeWithTheSystem")}<code>age-keygen --version</code>。
+      <span>
+        <Trans i18nKey="hosts.verifyAge" components={{ command: <code /> }} />
       </span>
     </div>
   );
@@ -657,7 +749,7 @@ function HostFingerprintField({ id }: { id: string }) {
         required
       />
       <FieldDescription id={id + "-help"} className="flex flex-col gap-2">
-        <span>{t("hosts.actionsUsesThisFingerprintToVerifyTheServer")}</span>
+        <span>{t("hosts.fingerprintHelp")}</span>
         <code className="wrap-anywhere">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
       </FieldDescription>
     </Field>
