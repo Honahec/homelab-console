@@ -516,12 +516,58 @@ export function HostOperations({
                       <FieldLabel htmlFor="bootstrap-key">一次性管理员私钥</FieldLabel>
                       <Textarea
                         id="bootstrap-key"
+                        aria-describedby="bootstrap-key-help"
                         name="key"
                         rows={5}
                         autoComplete="off"
                         spellCheck={false}
                         required
                       />
+                      <FieldDescription id="bootstrap-key-help">
+                        粘贴本次初始化专用的 OpenSSH
+                        私钥全文。部署密钥验证通过后，工作流会自动撤销服务器上的临时公钥。
+                      </FieldDescription>
+                      <details className="rounded-md border px-3 py-2 text-sm">
+                        <summary className="cursor-pointer">如何生成、授权和撤销密钥？</summary>
+                        <div className="mt-3 grid gap-3 text-muted-foreground">
+                          <div className="grid gap-1">
+                            <strong className="font-medium text-foreground">
+                              在自己的电脑上生成
+                            </strong>
+                            <p>
+                              在空目录中运行。此密钥专供无人值守初始化使用，命令会将口令设为空。
+                            </p>
+                            <code className="select-all rounded bg-muted px-2 py-1.5 text-xs wrap-anywhere">
+                              {`ssh-keygen -t ed25519 -N '' -f ./bootstrap-${hostId}`}
+                            </code>
+                          </div>
+                          <div className="grid gap-1">
+                            <strong className="font-medium text-foreground">在服务器上授权</strong>
+                            <p>
+                              通过已有的管理员登录方式，将 <code>bootstrap-{hostId}.pub</code>{" "}
+                              的完整一行追加到上方管理员账号的 <code>~/.ssh/authorized_keys</code>
+                              。回到这里，粘贴 <code>bootstrap-{hostId}</code>{" "}
+                              的全文，包含首尾两行。
+                            </p>
+                          </div>
+                          <div className="grid gap-1">
+                            <strong className="font-medium text-foreground">初始化后清理</strong>
+                            <p>
+                              成功后点击「验证并清理初始化凭据」，删除 GitHub Actions
+                              中的临时私钥，再删除本地生成的密钥对。
+                            </p>
+                            <p>
+                              如果中断并决定放弃，请用原有管理员登录方式，从{" "}
+                              <code>authorized_keys</code> 删除与本次 <code>.pub</code>{" "}
+                              文件匹配的那一行，并从私库的 <code>production</code> 环境删除{" "}
+                              <code className="wrap-anywhere">
+                                HOMELAB_{hostId.toUpperCase().replaceAll("-", "_")}_BOOTSTRAP_KEY
+                              </code>
+                              （若已保存）。
+                            </p>
+                          </div>
+                        </div>
+                      </details>
                     </Field>
                     <Issue error={bootstrap.error || (waiting && operations.error)} />
                     {submission}
