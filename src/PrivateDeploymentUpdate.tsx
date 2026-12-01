@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Issue } from "./Controls";
 type Status = { state: "current" | "required" | "open"; pull: string | null };
 
 export function PrivateDeploymentUpdate({ project }: { project: string }) {
+  const { t } = useTranslation();
   const key = ["private-deployment-status", project];
   const client = useQueryClient();
   const status = useQuery({
@@ -29,13 +31,13 @@ export function PrivateDeploymentUpdate({ project }: { project: string }) {
   const pull = status.data.pull;
   return (
     <Alert>
-      <AlertTitle>私库部署文件需要更新</AlertTitle>
+      <AlertTitle>{t("migration.privateDeploymentFilesNeedAnUpdate")}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center gap-2">
         {pull ? (
-          <a className="underline" href={pull} target="_blank" rel="noreferrer">查看迁移 PR ↗</a>
+          <a className="underline" href={pull} target="_blank" rel="noreferrer">{t("migration.viewMigrationPr")}</a>
         ) : (
           <Button size="sm" variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>
-            {create.isPending ? "正在创建…" : "创建迁移 PR"}
+            {create.isPending ? t("migration.creating") : t("migration.createMigrationPr")}
           </Button>
         )}
         <Issue error={create.error} />

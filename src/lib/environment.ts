@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/lib/api";
@@ -46,6 +47,7 @@ export function useEnvironmentWrite(
   receipt: string,
   recipient?: string,
 ) {
+  const { t } = useTranslation();
   const client = useQueryClient();
   const [retry, setRetry] = useState<{
     file: string; key: string; revision: string; recipient: string; payload: string; expiresAt: number;
@@ -66,13 +68,13 @@ export function useEnvironmentWrite(
   async function encrypt(form: HTMLFormElement, file: string, key: string) {
     const value = String(new FormData(form).get("value") ?? "");
 
-    if (!recipient) throw new Error("该主机未登记环境加密密钥。");
+    if (!recipient) throw new Error(t("environment.thisHostHasNoRegisteredEnvironmentEncryptionKeyDetail"));
     if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
-      throw new Error("请输入最多 8192 字节的单行环境变量值。");
+      throw new Error(t("environment.enterASingleLineEnvironmentValueOfUp"));
     if (retry) {
       if (file !== retry.file || key !== retry.key || recipient !== retry.recipient ||
           revision !== retry.revision || Date.now() >= retry.expiresAt)
-        throw new Error("加密请求已失效，请重新输入新值。");
+        throw new Error(t("environment.theEncryptedRequestExpiredEnterTheNewValue"));
       return retry.payload;
     }
     const expiresAt = Date.now() + 900_000;

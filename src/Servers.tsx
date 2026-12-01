@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Plus, KeyRound, ServerOff } from "lucide-react";
@@ -59,6 +60,7 @@ export function AddHost({
   snapshot: Snapshot;
   onChange: (number: number) => void;
 }) {
+  const { t } = useTranslation();
   const [profile, setProfile] = useState(
     options.bootstrap.find((value) => value !== "existing") ?? "",
   );
@@ -69,7 +71,7 @@ export function AddHost({
       const email = String(data.get("email") ?? "").trim();
       const path = "config/" + host + ".cue";
       if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(host) || host.length > 32 || snapshot.files[path]) {
-        throw new Error("请使用有效的唯一主机标识，最多 32 个字符。");
+        throw new Error(t("hosts.enterAUniqueValidHostIdOfUp"));
       }
       const config = {
         metadata: { name, lifecycle: "pending", credentials: "managed", bootstrap: profile },
@@ -98,13 +100,11 @@ export function AddHost({
   return (
     <Sheet>
       <SheetTrigger render={<Button />}>
-        <Plus data-icon="inline-start" />
-        添加服务器
-      </SheetTrigger>
+        <Plus data-icon="inline-start" />{t("hosts.addServer")}</SheetTrigger>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>添加服务器</SheetTitle>
-          <SheetDescription>清单变更合并后，即可连接已有 VPS 并初始化。</SheetDescription>
+          <SheetTitle>{t("hosts.addServer")}</SheetTitle>
+          <SheetDescription>{t("hosts.afterMergingTheInventoryChangeConnectAndInitialize")}</SheetDescription>
         </SheetHeader>
         <form
           className="p-4"
@@ -115,33 +115,31 @@ export function AddHost({
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="new-host-id">主机标识</FieldLabel>
+              <FieldLabel htmlFor="new-host-id">{t("hosts.hostId")}</FieldLabel>
               <Input
                 id="new-host-id"
                 name="id"
                 required
                 maxLength={32}
-                placeholder="例如 tokyo-2"
+                placeholder={t("hosts.eGTokyo2")}
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="new-host-name">显示名称</FieldLabel>
+              <FieldLabel htmlFor="new-host-name">{t("hosts.displayName")}</FieldLabel>
               <Input id="new-host-name" name="name" required />
             </Field>
             <EnumField
-              label="系统"
+              label={t("hosts.operatingSystem")}
               value={profile}
               values={options.bootstrap.filter((value) => value !== "existing")}
               change={setProfile}
             />
             <Field>
-              <FieldLabel htmlFor="new-host-email">Caddy 证书邮箱</FieldLabel>
+              <FieldLabel htmlFor="new-host-email">{t("hosts.caddyCertificateEmail")}</FieldLabel>
               <Input id="new-host-email" name="email" type="email" required />
             </Field>
             <Issue error={add.error} />
-            <Button type="submit" disabled={add.isPending}>
-              创建清单变更
-            </Button>
+            <Button type="submit" disabled={add.isPending}>{t("hosts.createInventoryChange")}</Button>
           </FieldGroup>
         </form>
       </SheetContent>
@@ -160,6 +158,7 @@ export function HostOperations({
   snapshot: Snapshot;
   onChange: (number: number) => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
   const [form, setForm] = useState<"adopt" | "bootstrap">();
@@ -218,7 +217,7 @@ export function HostOperations({
         !suppliedKey.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----") ||
         !suppliedKey.endsWith("-----END OPENSSH PRIVATE KEY-----")
       ) {
-        throw new Error("请输入 OpenSSH 格式的一次性私钥。");
+        throw new Error(t("hosts.enterAOneTimePrivateKeyInOpenssh"));
       }
       const [bootstrapKey, deployKey] = await actionSecrets(
         suppliedKey,
@@ -264,8 +263,8 @@ export function HostOperations({
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Spinner aria-hidden="true" />
       {waiting
-        ? "任务 #" + runId + " 已提交，等待 GitHub Actions 确认…"
-        : "正在向 GitHub Actions 提交任务…"}
+        ? t("hosts.jobRunidSubmittedWaitingForGithubActions", { runId })
+        : t("hosts.submittingJobToGithubActions")}
     </p>
   );
   const progress = operations.data?.progress;
@@ -277,29 +276,29 @@ export function HostOperations({
   const newestAdopted = operations.data?.runs.find((run) => run.title === "adopt · " + hostId);
 
   const lifecycle = host.metadata.lifecycle;
-  let connection = "部署使用此主机的专用 SSH 凭据。";
+  let connection = t("hosts.deploymentsUseThisHostSDedicatedSshCredentials");
   if (!managed) {
-    if (ready) connection = "专用 SSH 凭据已就绪，合并迁移变更后生效。";
+    if (ready) connection = t("hosts.dedicatedSshCredentialsAreReadyMergeTheMigration");
     else if (newestAdopted?.conclusion === "success")
-      connection = "新 SSH 密钥已通过验证，等待确认。";
-    else connection = "部署使用仓库级 SSH 凭据。";
+      connection = t("hosts.newSshKeyVerifiedAwaitingConfirmation");
+    else connection = t("hosts.deploymentsUseRepositoryLevelSshCredentials");
   } else if (lifecycle === "pending") {
-    if (ready) connection = "部署凭据已就绪，等待启用主机。";
+    if (ready) connection = t("hosts.deploymentCredentialsAreReadyTheHostIsAwaiting");
     else if (newestBootstrapped?.conclusion === "success")
-      connection = "初始化已完成，等待验证部署凭据。";
-    else connection = "等待初始化服务器并配置部署凭据。";
+      connection = t("hosts.initializationFinishedVerifyTheDeploymentCredentials");
+    else connection = t("hosts.initializeTheServerAndConfigureDeploymentCredentials");
   } else if (lifecycle === "retiring") {
     connection =
       newestRetired?.conclusion === "success"
-        ? "服务已停止，等待清理凭据并移除主机。"
-        : "主机正在退役。";
+        ? t("hosts.servicesHaveStoppedCleanUpTheCredentialsAnd")
+        : t("hosts.thisHostIsBeingRetired");
   }
   const operation = current?.title.split(" · ")[0];
   const operationNames: Record<string, string> = {
-    adopt: "迁移 SSH 凭据",
-    bootstrap: "初始化服务器",
-    retire: "退役服务器",
-    environment: "更新环境变量",
+    adopt: t("hosts.migrateSshCredentials"),
+    bootstrap: t("hosts.initializeServer"),
+    retire: t("hosts.retireServer"),
+    environment: t("hosts.updateEnvironmentVariables"),
   };
   const showTask = current && !busy && current.conclusion !== "success";
   const runUrl = current?.url ?? progress?.url;
@@ -307,7 +306,7 @@ export function HostOperations({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>部署连接与运维</CardTitle>
+        <CardTitle>{t("hosts.deploymentConnectionAndOperations")}</CardTitle>
         <CardDescription>{connection}</CardDescription>
         {runUrl && !busy && (
           <CardAction>
@@ -317,7 +316,7 @@ export function HostOperations({
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
             >
-              {showTask ? "查看任务" : "最近运行"}
+              {showTask ? t("hosts.viewJob") : t("hosts.recentRuns")}
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </a>
           </CardAction>
@@ -333,15 +332,13 @@ export function HostOperations({
         {showTask && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm">
-              {operationNames[operation ?? ""] ?? "主机任务"}{" "}
+              {operationNames[operation ?? ""] ?? t("hosts.hostJob")}{" "}
               <Status value={current.conclusion ?? current.status} />
             </div>
             {progress?.id === current.id && progress.ageMissing && (
               <Alert>
-                <AlertTitle>{hostId} 缺少环境加密工具 age</AlertTitle>
-                <AlertDescription>
-                  新 SSH 密钥已通过验证。请在 {hostId} 上安装 age，再点击「重试凭据迁移」。
-                  <AgeInstall />
+                <AlertTitle>{t("hosts.hostidNeedsAgeForEnvironmentEncryption", { hostId })}</AlertTitle>
+                <AlertDescription>{t("hosts.theNewSshKeyPassedVerificationInstallAge", { hostId })}<AgeInstall />
                 </AlertDescription>
               </Alert>
             )}
@@ -373,9 +370,7 @@ export function HostOperations({
         {!managed &&
           (ready ? (
             <div>
-              <Button onClick={() => propose.mutate("managed")} disabled={propose.isPending}>
-                提交凭据迁移变更
-              </Button>
+              <Button onClick={() => propose.mutate("managed")} disabled={propose.isPending}>{t("hosts.submitCredentialMigrationChange")}</Button>
             </div>
           ) : newestAdopted?.conclusion === "success" && !busy ? (
             <div>
@@ -387,9 +382,7 @@ export function HostOperations({
                   })
                 }
                 disabled={action.isPending}
-              >
-                确认 SSH 验证结果
-              </Button>
+              >{t("hosts.confirmSshVerification")}</Button>
             </div>
           ) : (
             <div>
@@ -400,14 +393,12 @@ export function HostOperations({
                 <DialogTrigger
                   render={<Button variant="outline" disabled={pending || operations.isLoading} />}
                 >
-                  {newestAdopted?.conclusion === "failure" ? "重试凭据迁移" : "迁移 SSH 凭据"}
+                  {newestAdopted?.conclusion === "failure" ? t("hosts.retryCredentialMigration") : t("hosts.migrateSshCredentials")}
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
                   <DialogHeader className="pr-8">
-                    <DialogTitle>迁移 {hostId} 的 SSH 凭据</DialogTitle>
-                    <DialogDescription>
-                      使用现有部署凭据连接服务器，验证新的专用部署密钥。验证通过后，再提交变更切换凭据。
-                    </DialogDescription>
+                    <DialogTitle>{t("hosts.migrateSshCredentialsForHostid", { hostId })}</DialogTitle>
+                    <DialogDescription>{t("hosts.connectUsingTheExistingDeploymentCredentialsToVerify")}</DialogDescription>
                   </DialogHeader>
                   <form
                     className="flex flex-col gap-4"
@@ -422,20 +413,15 @@ export function HostOperations({
                     <FieldGroup>
                       <HostFingerprintField id="adopt-fingerprint" />
                       <details className="rounded-md border px-3 py-2 text-sm">
-                        <summary className="cursor-pointer">迁移前准备：服务器需要 age</summary>
-                        <div className="mt-2 text-muted-foreground">
-                          age 用于加密环境变量。迁移脚本以 root 运行且可用 apt-get
-                          时会自动安装，否则请先在 {hostId} 上安装。
-                          <AgeInstall />
+                        <summary className="cursor-pointer">{t("hosts.beforeMigratingInstallAgeOnTheServer")}</summary>
+                        <div className="mt-2 text-muted-foreground">{t("hosts.theMigrationScriptUsesAgeToEncryptEnvironment", { hostId })}<AgeInstall />
                         </div>
                       </details>
                       <Issue error={adoption.error || (waiting && operations.error)} />
                       {submission}
                     </FieldGroup>
                     <DialogFooter>
-                      <Button type="submit" disabled={busy}>
-                        验证并登记新密钥
-                      </Button>
+                      <Button type="submit" disabled={busy}>{t("hosts.verifyAndRegisterNewKey")}</Button>
                     </DialogFooter>
                   </form>
                 </DialogContent>
@@ -455,9 +441,7 @@ export function HostOperations({
                     body: { operation: "bootstrap", run: newestBootstrapped.id },
                   })
                 }
-              >
-                验证并清理初始化凭据
-              </Button>
+              >{t("hosts.verifyAndCleanUpBootstrapCredentials")}</Button>
             </div>
           ) : (
             <Sheet
@@ -469,12 +453,10 @@ export function HostOperations({
                   <Button disabled={bootstrap.isPending || pending || operations.isLoading} />
                 }
               >
-                <KeyRound data-icon="inline-start" />
-                初始化服务器
-              </SheetTrigger>
+                <KeyRound data-icon="inline-start" />{t("hosts.initializeServer")}</SheetTrigger>
               <SheetContent className="overflow-y-auto">
                 <SheetHeader>
-                  <SheetTitle>初始化 {hostId}</SheetTitle>
+                  <SheetTitle>{t("hosts.initializeHostid", { hostId })}</SheetTitle>
                 </SheetHeader>
                 <form
                   className="p-4"
@@ -492,11 +474,11 @@ export function HostOperations({
                 >
                   <FieldGroup>
                     <Field>
-                      <FieldLabel htmlFor="ssh-host">SSH 地址</FieldLabel>
+                      <FieldLabel htmlFor="ssh-host">{t("hosts.sshAddress")}</FieldLabel>
                       <Input id="ssh-host" name="endpoint" required />
                     </Field>
                     <Field>
-                      <FieldLabel htmlFor="ssh-port">端口</FieldLabel>
+                      <FieldLabel htmlFor="ssh-port">{t("hosts.port")}</FieldLabel>
                       <Input
                         id="ssh-port"
                         name="port"
@@ -508,12 +490,12 @@ export function HostOperations({
                       />
                     </Field>
                     <Field>
-                      <FieldLabel htmlFor="ssh-user">管理员账号</FieldLabel>
+                      <FieldLabel htmlFor="ssh-user">{t("hosts.administratorAccount")}</FieldLabel>
                       <Input id="ssh-user" name="user" defaultValue="root" required />
                     </Field>
                     <HostFingerprintField id="ssh-fingerprint" />
                     <Field>
-                      <FieldLabel htmlFor="bootstrap-key">一次性管理员私钥</FieldLabel>
+                      <FieldLabel htmlFor="bootstrap-key">{t("hosts.oneTimeAdministratorPrivateKey")}</FieldLabel>
                       <Textarea
                         id="bootstrap-key"
                         aria-describedby="bootstrap-key-help"
@@ -523,57 +505,36 @@ export function HostOperations({
                         spellCheck={false}
                         required
                       />
-                      <FieldDescription id="bootstrap-key-help">
-                        粘贴本次初始化专用的 OpenSSH
-                        私钥全文。部署密钥验证通过后，工作流会自动撤销服务器上的临时公钥。
-                      </FieldDescription>
+                      <FieldDescription id="bootstrap-key-help">{t("hosts.pasteTheCompleteOpensshPrivateKeyForThis")}</FieldDescription>
                       <details className="rounded-md border px-3 py-2 text-sm">
-                        <summary className="cursor-pointer">如何生成、授权和撤销密钥？</summary>
+                        <summary className="cursor-pointer">{t("hosts.howDoIGenerateAuthorizeAndRevokeThe")}</summary>
                         <div className="mt-3 grid gap-3 text-muted-foreground">
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">
-                              在自己的电脑上生成
-                            </strong>
-                            <p>
-                              在空目录中运行。此密钥专供无人值守初始化使用，命令会将口令设为空。
-                            </p>
+                            <strong className="font-medium text-foreground">{t("hosts.generateTheKeyOnYourComputer")}</strong>
+                            <p>{t("hosts.runThisInAnEmptyDirectoryTheCommand")}</p>
                             <code className="select-all rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
                               {`ssh-keygen -t ed25519 -N '' -f ./bootstrap-${hostId}`}
                             </code>
                           </div>
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">在服务器上授权</strong>
-                            <p>
-                              通过已有的管理员登录方式，将 <code>bootstrap-{hostId}.pub</code>{" "}
-                              的完整一行追加到上方管理员账号的 <code>~/.ssh/authorized_keys</code>
-                              。回到这里，粘贴 <code>bootstrap-{hostId}</code>{" "}
-                              的全文，包含首尾两行。
-                            </p>
+                            <strong className="font-medium text-foreground">{t("hosts.authorizeTheKeyOnTheServer")}</strong>
+                            <p>{t("hosts.signInAsAnExistingAdministratorAndAppend")}<code>bootstrap-{hostId}.pub</code>{t("hosts.toTheAdministratorAccountS")}<code>~/.ssh/authorized_keys</code>{t("hosts.thenPasteTheContentsOf")}<code>bootstrap-{hostId}</code>{t("hosts.hereIncludingTheFirstAndLastLines")}</p>
                           </div>
                           <div className="grid gap-1">
-                            <strong className="font-medium text-foreground">初始化后清理</strong>
-                            <p>
-                              成功后点击「验证并清理初始化凭据」，删除 GitHub Actions
-                              中的临时私钥，再删除本地生成的密钥对。
-                            </p>
-                            <p>
-                              如果中断并决定放弃，请用原有管理员登录方式，从{" "}
-                              <code>authorized_keys</code> 删除与本次 <code>.pub</code>{" "}
-                              文件匹配的那一行，并从私库的 <code>production</code> 环境删除{" "}
+                            <strong className="font-medium text-foreground">{t("hosts.cleanUpAfterInitialization")}</strong>
+                            <p>{t("hosts.afterSuccessSelectVerifyAndCleanUpBootstrap")}</p>
+                            <p>{t("hosts.ifYouAbandonAnInterruptedInitializationUseYour")}
+                              <code>authorized_keys</code>{t("hosts.theLineMatchingThe")}<code>.pub</code>{t("hosts.fileInThePrivateRepositoryS")}<code>production</code>{t("hosts.environmentDelete")}
                               <code className="wrap-anywhere">
                                 HOMELAB_{hostId.toUpperCase().replaceAll("-", "_")}_BOOTSTRAP_KEY
-                              </code>
-                              （若已保存）。
-                            </p>
+                              </code>{t("hosts.ifItWasSaved")}</p>
                           </div>
                         </div>
                       </details>
                     </Field>
                     <Issue error={bootstrap.error || (waiting && operations.error)} />
                     {submission}
-                    <Button type="submit" disabled={busy}>
-                      连接并初始化
-                    </Button>
+                    <Button type="submit" disabled={busy}>{t("hosts.connectAndInitialize")}</Button>
                   </FieldGroup>
                 </form>
               </SheetContent>
@@ -584,30 +545,22 @@ export function HostOperations({
             <Button
               disabled={propose.isPending || Object.keys(host.services).length === 0}
               onClick={() => propose.mutate("active")}
-            >
-              提交启用变更
-            </Button>
+            >{t("hosts.submitActivationChange")}</Button>
           </div>
         )}
         {managed && host.metadata.lifecycle === "active" && (
           <div className="flex flex-wrap gap-2">
             <AlertDialog>
               <AlertDialogTrigger render={<Button variant="outline" />}>
-                <ServerOff data-icon="inline-start" />
-                退役服务器
-              </AlertDialogTrigger>
+                <ServerOff data-icon="inline-start" />{t("hosts.retireServer")}</AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>退役 {hostId}？</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    合并后停止向此主机发布，再执行停止 Compose 服务和撤销密钥。数据卷和备份保留。
-                  </AlertDialogDescription>
+                  <AlertDialogTitle>{t("hosts.retireHostid", { hostId })}</AlertDialogTitle>
+                  <AlertDialogDescription>{t("hosts.mergingStopsFurtherDeploymentsToThisHostThen")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>取消</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => propose.mutate("retiring")}>
-                    创建退役变更
-                  </AlertDialogAction>
+                  <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => propose.mutate("retiring")}>{t("hosts.createRetirementChange")}</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -624,16 +577,14 @@ export function HostOperations({
                     body: { operation: "retire", run: newestRetired.id },
                   })
                 }
-              >
-                删除 Actions 凭据并提交移除
-              </Button>
+              >{t("hosts.deleteActionsCredentialsAndSubmitRemoval")}</Button>
             ) : (
               <AlertDialog>
-                <AlertDialogTrigger render={<Button variant="destructive" disabled={action.isPending || pending} />}>停止服务并撤销密钥</AlertDialogTrigger>
+                <AlertDialogTrigger render={<Button variant="destructive" disabled={action.isPending || pending} />}>{t("hosts.stopServicesAndRevokeKey")}</AlertDialogTrigger>
                 <AlertDialogContent>
-                  <AlertDialogHeader><AlertDialogTitle>立即停止 {hostId} 的服务？</AlertDialogTitle>
-                    <AlertDialogDescription>将停止此主机的 Compose 服务{Object.keys(host.services).length ? "（" + Object.keys(host.services).join("、") + "）" : ""}，并撤销部署密钥。数据卷和备份保留。</AlertDialogDescription></AlertDialogHeader>
-                  <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>action.mutate({path:"retire",body:{}})}>确认停止并撤销</AlertDialogAction></AlertDialogFooter>
+                  <AlertDialogHeader><AlertDialogTitle>{t("hosts.stopServicesOnHostidNow", { hostId })}</AlertDialogTitle>
+                    <AlertDialogDescription>{t("hosts.thisStopsTheHostSComposeServicesValue", { value: Object.keys(host.services).length ? "（" + Object.keys(host.services).join("、") + "）" : "" })}</AlertDialogDescription></AlertDialogHeader>
+                  <AlertDialogFooter><AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>action.mutate({path:"retire",body:{}})}>{t("hosts.confirmStopAndRevoke")}</AlertDialogAction></AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             )}
@@ -641,18 +592,14 @@ export function HostOperations({
               current?.title === "retire · " + hostId &&
               !pending && (
                 <AlertDialog>
-                  <AlertDialogTrigger render={<Button variant="outline" />}>
-                    移除不可达主机
-                  </AlertDialogTrigger>
+                  <AlertDialogTrigger render={<Button variant="outline" />}>{t("hosts.removeUnreachableHost")}</AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>移除清单中的 {hostId}？</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        此操作会清理 GitHub Actions 设置。远端容器和密钥的状态仍待确认。
-                      </AlertDialogDescription>
+                      <AlertDialogTitle>{t("hosts.removeHostidFromInventory", { hostId })}</AlertDialogTitle>
+                      <AlertDialogDescription>{t("hosts.thisClearsTheGithubActionsSettingsTheState")}</AlertDialogDescription>
                     </AlertDialogHeader>
                     <Field>
-                      <FieldLabel htmlFor="confirm-retire">输入主机标识 {hostId}</FieldLabel>
+                      <FieldLabel htmlFor="confirm-retire">{t("hosts.enterTheHostIdHostid", { hostId })}</FieldLabel>
                       <Input
                         id="confirm-retire"
                         value={retirementConfirmation}
@@ -660,7 +607,7 @@ export function HostOperations({
                       />
                     </Field>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
                       <AlertDialogAction
                         disabled={retirementConfirmation !== hostId || action.isPending}
                         onClick={() =>
@@ -669,9 +616,7 @@ export function HostOperations({
                             body: { run: current.id, confirmation: retirementConfirmation },
                           })
                         }
-                      >
-                        删除 Actions 设置并提交变更
-                      </AlertDialogAction>
+                      >{t("hosts.deleteActionsSettingsAndSubmitChange")}</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -684,23 +629,24 @@ export function HostOperations({
 }
 
 function AgeInstall() {
+  const { t } = useTranslation();
   return (
     <div className="mt-2 grid gap-1.5">
-      <span>Debian / Ubuntu 可用管理员账号执行</span>
+      <span>{t("hosts.onDebianOrUbuntuRunAsAnAdministrator")}</span>
       <code className="rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
         sudo apt-get update &amp;&amp; sudo apt-get install -y age
       </code>
-      <span>
-        其他系统请用系统包管理器安装 age，确保部署账号可以运行 <code>age-keygen --version</code>。
+      <span>{t("hosts.onOtherSystemsInstallAgeWithTheSystem")}<code>age-keygen --version</code>。
       </span>
     </div>
   );
 }
 
 function HostFingerprintField({ id }: { id: string }) {
+  const { t } = useTranslation();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>SSH 主机指纹</FieldLabel>
+      <FieldLabel htmlFor={id}>{t("hosts.sshHostFingerprint")}</FieldLabel>
       <Input
         id={id}
         name="fingerprint"
@@ -710,9 +656,7 @@ function HostFingerprintField({ id }: { id: string }) {
         required
       />
       <FieldDescription id={id + "-help"} className="flex flex-col gap-2">
-        <span>
-          Actions 用它核对服务器身份。请在云厂商控制台的终端运行下面的命令，复制输出中的 SHA256 值。
-        </span>
+        <span>{t("hosts.actionsUsesThisFingerprintToVerifyTheServer")}</span>
         <code className="wrap-anywhere">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
       </FieldDescription>
     </Field>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { EditMark, editState } from "./EditMark";
 import { useContext, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -86,6 +87,7 @@ export function Workspace({
   onDeploy: (host: string) => void;
   deploying: boolean;
 }) {
+  const { t } = useTranslation();
   const selectedHost = useLocationParams().get("host") ?? "";
   const selectHost = (host: string) =>
     navigate({ host, service: undefined, tab: undefined, section: undefined });
@@ -94,9 +96,7 @@ export function Workspace({
   if (!host)
     return (
       <Card>
-        <CardContent className="flex justify-between gap-3">
-          当前没有已登记的服务器。
-          <AddHost snapshot={snapshot} onChange={onChange} />
+        <CardContent className="flex justify-between gap-3">{t("workspace.noServersRegistered")}<AddHost snapshot={snapshot} onChange={onChange} />
         </CardContent>
       </Card>
     );
@@ -104,9 +104,7 @@ export function Workspace({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
-          服务器
-        </h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.servers")}</h1>
         <div className="flex flex-wrap gap-2">
           <AddHost snapshot={snapshot} onChange={onChange} />
           <Button
@@ -114,13 +112,11 @@ export function Workspace({
             onClick={() => onDeploy(hostId)}
             disabled={deploying || host.metadata.lifecycle !== "active"}
           >
-            <Terminal data-icon="inline-start" />
-            重新部署已合并配置
-          </Button>
+            <Terminal data-icon="inline-start" />{t("workspace.redeployMergedConfiguration")}</Button>
         </div>
       </div>
       <RadioGroup
-        aria-label="选择服务器"
+        aria-label={t("workspace.selectServer")}
         className="gap-3 sm:grid-cols-3"
         value={hostId}
         onValueChange={(id: string) => selectHost(id)}
@@ -137,11 +133,10 @@ export function Workspace({
                   {item.metadata.name}
                 </FieldTitle>
                 <FieldDescription>
-                  {id} · {Object.keys(item.services).length} 个服务
-                </FieldDescription>
+                  {t("workspace.idCountServices", { id, count: Object.keys(item.services).length })}</FieldDescription>
                 {["pending", "retiring"].includes(item.metadata.lifecycle) && (
                   <Badge variant="secondary">
-                    {item.metadata.lifecycle === "pending" ? "待初始化" : "退役中"}
+                    {item.metadata.lifecycle === "pending" ? t("workspace.awaitingInitialization") : t("workspace.retiring")}
                   </Badge>
                 )}
               </FieldContent>
@@ -163,9 +158,7 @@ export function Workspace({
                 className="self-start"
                 disabled={deploying}
                 onClick={() => onDeploy(hostId)}
-              >
-                重新部署此主机
-              </Button>
+              >{t("workspace.redeployThisHost")}</Button>
             }
             path={path}
             hostId={hostId}
@@ -211,6 +204,7 @@ function HostEditor({
   snapshot: Snapshot;
   onChange: (n: number) => void;
 }) {
+  const { t } = useTranslation();
   const client = useQueryClient();
   const params = useLocationParams();
   const requestedTab = params.get("tab") ?? "services";
@@ -284,8 +278,8 @@ function HostEditor({
   });
 
   async function stage(updated: string, restoring = false) {
-    if (stale) throw new Error("主机配置已更新。请先核对旧草稿。");
-    if (updated === effective) throw new Error("配置没有变更。");
+    if (stale) throw new Error(t("workspace.theHostConfigurationChangedReviewYourEarlierDraft"));
+    if (updated === effective) throw new Error(t("workspace.theConfigurationHasNoChanges"));
     const inspected = await cue<Record<string, Host>>({
       action: "inspect",
       files: { ...snapshot.files, [path]: updated },
@@ -299,19 +293,19 @@ function HostEditor({
     if (updated === original) {
       sessionStorage.removeItem(key);
       setDraft(undefined);
-      setNotice("草稿已恢复为当前主机配置。");
+      setNotice(t("workspace.draftRestoredToTheCurrentHostConfiguration"));
     } else {
       sessionStorage.setItem(key, JSON.stringify(change));
       setDraft(change);
-      setNotice(restoring ? "当前页签已恢复。" : "已暂存到 " + hostId + " 的草稿。");
+      setNotice(restoring ? t("workspace.tabRestored") : t("workspace.stagedInTheDraftForHostid", { hostId }));
     }
     if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
     submit.reset();
   }
   async function previewEdit(...[, fieldPath, values, remove, next]: Parameters<Edit>) {
-    if (staging.current) throw new Error("正在暂存，请稍后重试。");
+    if (staging.current) throw new Error(t("workspace.stagingInProgressTryAgainShortly"));
     if (sourceEdit && sourceEdit.text !== effective)
-      throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
+      throw new Error(t("workspace.theCueSourceHasUnstagedEditsStageThe"));
     staging.current = true;
     setIsStaging(true);
     try {
@@ -349,7 +343,7 @@ function HostEditor({
     setIsStaging(true);
     try {
       if (sourceEdit && sourceEdit.text !== effective)
-        throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
+        throw new Error(t("workspace.theCueSourceHasUnstagedEditsStageThe"));
       await stage(updated, true);
       setError(undefined);
       return true;
@@ -370,7 +364,7 @@ function HostEditor({
     setError(undefined);
     try {
       if (sourceEdit && sourceEdit.base !== effective)
-        throw new Error("源文件的基线已变化。请复制需要的修改，还原输入后重新编辑。");
+        throw new Error(t("workspace.theSourceBaselineChangedCopyAnyEditsYou"));
       const updated = await cue<string>({ action: "format", source });
       await stage(updated);
       setSourceEdit(undefined);
@@ -387,15 +381,11 @@ function HostEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{host.metadata.name}</h2>
         {draft && (
-          <Button disabled={isStaging} onClick={() => setPreviewOpen(true)}>
-            审阅主机草稿
-          </Button>
+          <Button disabled={isStaging} onClick={() => setPreviewOpen(true)}>{t("workspace.reviewHostDraft")}</Button>
         )}
       </div>
       {stale && (
-        <p role="alert">
-          主机配置已更新，草稿基线已过期。可在审阅窗口查看原差异，复制需要的修改后重新暂存。
-        </p>
+        <p role="alert">{t("workspace.theHostConfigurationChangedSinceThisDraftWas")}</p>
       )}
       <Issue error={parsed.error} />
       {notice && (
@@ -404,7 +394,7 @@ function HostEditor({
         </p>
       )}
       {effective !== original && parsed.isPending ? (
-        <p role="status">正在恢复主机草稿…</p>
+        <p role="status">{t("workspace.restoringHostDraft")}</p>
       ) : (
         <Tabs
           value={tab}
@@ -413,17 +403,17 @@ function HostEditor({
             setTab(value);
           }}
         >
-          <TabsList aria-label="服务器配置" className="h-auto flex-wrap">
-            <TabsTrigger value="services">服务</TabsTrigger>
-            <TabsTrigger value="sites">站点</TabsTrigger>
-            <TabsTrigger value="settings">主机设置</TabsTrigger>
+          <TabsList aria-label={t("workspace.serverConfiguration")} className="h-auto flex-wrap">
+            <TabsTrigger value="services">{t("workspace.services")}</TabsTrigger>
+            <TabsTrigger value="sites">{t("forms.sites")}</TabsTrigger>
+            <TabsTrigger value="settings">{t("workspace.hostSettings")}</TabsTrigger>
             <TabsTrigger value="source">CUE</TabsTrigger>
           </TabsList>
           <TabsContent value="services" className="pt-2">
             <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(220px,0.8fr)_minmax(0,2fr)]">
               <Card className="min-w-0">
                 <CardHeader>
-                  <CardTitle>服务</CardTitle>
+                  <CardTitle>{t("workspace.services")}</CardTitle>
                   <CardAction>
                     <NewService
                       host={host}
@@ -435,7 +425,7 @@ function HostEditor({
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 px-2">
                   {services.length === 0 ? (
-                    <p className="px-2 text-sm text-muted-foreground">暂无服务。</p>
+                    <p className="px-2 text-sm text-muted-foreground">{t("workspace.noServices")}</p>
                   ) : (
                     <>
                       <div className="px-2 xl:hidden">
@@ -448,7 +438,7 @@ function HostEditor({
                             }
                           }}
                         >
-                          <SelectTrigger aria-label="选择服务" className="w-full">
+                          <SelectTrigger aria-label={t("workspace.selectService")} className="w-full">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -464,8 +454,8 @@ function HostEditor({
                         <Table>
                           <TableHeader>
                             <TableRow>
-                              <TableHead>名称</TableHead>
-                              <TableHead>网络</TableHead>
+                              <TableHead>{t("workspace.name")}</TableHead>
+                              <TableHead>{t("workspace.network")}</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -487,7 +477,7 @@ function HostEditor({
                                 <TableCell className="text-muted-foreground">
                                   {host.services[id].compose.networks?.join(" · ") ??
                                     host.services[id].compose.network_mode ??
-                                    "默认"}
+                                    t("controls.default")}
                                 </TableCell>
                               </TableRow>
                             ))}
@@ -522,7 +512,7 @@ function HostEditor({
                           redeploy={redeploy}
                         />
                       ) : (
-                        <p>合并服务配置后即可写入环境变量。</p>
+                        <p>{t("workspace.mergeTheServiceConfigurationToEnableEnvironmentWrites")}</p>
                       )
                     }
                     serviceId={serviceId}
@@ -540,7 +530,7 @@ function HostEditor({
           <TabsContent value="settings" className="flex flex-col gap-4 pt-2">
             <Card>
               <CardHeader>
-                <CardTitle>主机设置</CardTitle>
+                <CardTitle>{t("workspace.hostSettings")}</CardTitle>
               </CardHeader>
               <CardContent>
                 <form
@@ -553,21 +543,21 @@ function HostEditor({
                 >
                   <FieldGroup>
                     <EnumField
-                      label="重启策略"
+                      label={t("workspace.restartPolicy")}
                       state={editState(committedHost.restart, host.restart, restart)}
                       value={restart}
                       values={options.restart}
                       change={(next) => setRestart(next === host.restart ? undefined : next)}
                     />
                     <div>
-                      <Button type="submit">暂存变更</Button>
+                      <Button type="submit">{t("controls.stageChanges")}</Button>
                     </div>
                   </FieldGroup>
                 </form>
               </CardContent>
             </Card>
             <section
-              aria-label="部署连接与运维"
+              aria-label={t("hosts.deploymentConnectionAndOperations")}
               tabIndex={-1}
               ref={(node) => {
                 if (node && focusOperations.current) {
@@ -588,7 +578,7 @@ function HostEditor({
           <TabsContent value="source" className="pt-2">
             <Card>
               <CardHeader>
-                <CardTitle>CUE 源文件</CardTitle>
+                <CardTitle>{t("workspace.cueSource")}</CardTitle>
                 <CardDescription className="font-mono">{path}</CardDescription>
               </CardHeader>
               <CardContent>
@@ -596,7 +586,7 @@ function HostEditor({
                   <FieldGroup>
                     <Field>
                       <div className="flex items-center gap-1">
-                        <FieldLabel htmlFor="cue-source">主机配置</FieldLabel>
+                        <FieldLabel htmlFor="cue-source">{t("workspace.hostConfiguration")}</FieldLabel>
                         <EditMark state={editState(original, effective, source)} />
                       </div>
                       <Textarea
@@ -609,15 +599,13 @@ function HostEditor({
                       />
                     </Field>
                     <div>
-                      <Button type="submit">格式化并暂存</Button>
+                      <Button type="submit">{t("workspace.formatAndStage")}</Button>
                       {source !== effective && (
                         <Button
                           type="button"
                           variant="ghost"
                           onClick={() => setSourceEdit(undefined)}
-                        >
-                          还原输入
-                        </Button>
+                        >{t("workspace.revertInput")}</Button>
                       )}
                     </div>
                   </FieldGroup>
@@ -644,14 +632,14 @@ function HostEditor({
             className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-4xl"
           >
             <DialogHeader className="pr-8">
-              <DialogTitle>{hostId} 的主机草稿</DialogTitle>
-              <DialogDescription>合并后会自动部署。</DialogDescription>
+              <DialogTitle>{t("workspace.draftForHostid", { hostId })}</DialogTitle>
+              <DialogDescription>{t("workspace.mergingAutomaticallyTriggersDeployment")}</DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
               <pre
                 role="region"
-                aria-label="配置差异"
+                aria-label={t("workspace.configurationDiff")}
                 tabIndex={0}
                 className="min-h-0 overflow-auto overscroll-contain rounded-lg bg-muted p-3 text-sm/6"
               >
@@ -663,16 +651,14 @@ function HostEditor({
                 variant="outline"
                 disabled={submit.isPending}
                 onClick={() => {
-                  if (window.confirm("丢弃此主机的暂存草稿？")) discard();
+                  if (window.confirm(t("workspace.discardTheStagedDraftForThisHost"))) discard();
                 }}
-              >
-                丢弃草稿
-              </Button>
+              >{t("workspace.discardDraft")}</Button>
               <Button
                 onClick={() => submit.mutate(draft)}
                 disabled={submit.isPending || Boolean(stale) || parsed.isError || parsed.isPending}
               >
-                {submit.isPending ? "正在创建…" : "创建变更请求"}
+                {submit.isPending ? t("migration.creating") : t("workspace.createChangeRequest")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -729,6 +715,7 @@ function ServiceEditor({
   host: Host;
   edit: Edit;
 }) {
+  const { t } = useTranslation();
   const service = host.services[serviceId];
   const sectionParam = useLocationParams().get("section");
   const section = (
@@ -779,9 +766,9 @@ function ServiceEditor({
       variant="ghost"
       onClick={restoreSection}
       disabled={busy || (compareFile && !restored.isSuccess) || (!hasStaged && !hasInput)}
-      title={section === "environment" ? "恢复配置文件中的变量声明" : undefined}
+      title={section === "environment" ? t("workspace.restoreVariableDeclarationsFromTheConfigurationFile") : undefined}
     >
-      {!original ? "还原输入" : section === "environment" ? "恢复变量声明" : "恢复配置"}
+      {!original ? t("workspace.revertInput") : section === "environment" ? t("workspace.restoreDeclarations") : t("workspace.restoreConfiguration")}
     </Button>
   );
   function scopedEdit(form: string): Edit {
@@ -816,16 +803,16 @@ function ServiceEditor({
       const invalidFields = validImage.errors?.map((error) => error.instancePath);
       setImageErrors({
         source: invalidFields?.includes("/source")
-          ? "请输入带完整 @sha256: 摘要或 :sha- 提交标签的镜像地址。"
+          ? t("workspace.enterAnImageAddressPinnedWithAFull")
           : undefined,
         target: invalidFields?.includes("/target")
-          ? "请输入有效的镜像名:标签，使用半角字符，并指定 latest 以外的标签。"
+          ? t("workspace.enterAValidImageTagUsingAsciiCharacters")
           : undefined,
       });
       return;
     }
     if (updated.source !== service.image.source && updated.target === service.image.target) {
-      setImageErrors({ target: "更新镜像来源时，请使用新的部署标签。" });
+      setImageErrors({ target: t("workspace.chooseANewDeploymentTagWhenChangingThe") });
       return;
     }
     setImageErrors({});
@@ -846,7 +833,7 @@ function ServiceEditor({
     if (!networkDirty || busy) return;
     setPortError("");
     if (ports?.some((port) => !validPort(port))) {
-      setPortError("检查端口范围及协议。");
+      setPortError(t("workspace.checkThePortRangesAndProtocol"));
       return;
     }
     const path = ["services", serviceId];
@@ -902,22 +889,22 @@ function ServiceEditor({
           }}
         >
           <TabsList
-            aria-label="服务配置"
+            aria-label={t("workspace.serviceConfiguration")}
             className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto [&>button]:h-8 @md:inline-flex @md:w-fit @md:[&>button]:h-7"
           >
-            <TabsTrigger value="image">镜像</TabsTrigger>
-            <TabsTrigger value="network">网络和端口</TabsTrigger>
-            <TabsTrigger value="environment">环境变量</TabsTrigger>
-            <TabsTrigger value="startup">启动与健康</TabsTrigger>
-            <TabsTrigger value="resources">资源与权限</TabsTrigger>
-            <TabsTrigger value="mounts">存储挂载</TabsTrigger>
+            <TabsTrigger value="image">{t("help.image")}</TabsTrigger>
+            <TabsTrigger value="network">{t("help.networkAndPorts")}</TabsTrigger>
+            <TabsTrigger value="environment">{t("environment.environmentVariables")}</TabsTrigger>
+            <TabsTrigger value="startup">{t("help.startupAndHealth")}</TabsTrigger>
+            <TabsTrigger value="resources">{t("help.resourcesAndPermissions")}</TabsTrigger>
+            <TabsTrigger value="mounts">{t("help.storageMounts")}</TabsTrigger>
           </TabsList>
           <TabsContent value="image">
             <form onSubmit={reviewImage}>
               <FieldGroup>
                 <Field data-invalid={Boolean(imageErrors.source)}>
                   <div className="flex items-center gap-1">
-                    <FieldLabel htmlFor="image-source">镜像来源</FieldLabel>
+                    <FieldLabel htmlFor="image-source">{t("help.imageSource")}</FieldLabel>
                     <EditMark
                       state={editState(original?.image.source, service.image.source, image.source)}
                     />
@@ -938,7 +925,7 @@ function ServiceEditor({
                 </Field>
                 <Field data-invalid={Boolean(imageErrors.target)}>
                   <div className="flex items-center gap-1">
-                    <FieldLabel htmlFor="image-target">部署标签</FieldLabel>
+                    <FieldLabel htmlFor="image-target">{t("help.deploymentTag")}</FieldLabel>
                     <EditMark
                       state={editState(original?.image.target, service.image.target, image.target)}
                     />
@@ -966,7 +953,7 @@ function ServiceEditor({
               <form onSubmit={reviewNetwork}>
                 <FieldGroup>
                   <EnumField
-                    label="网络模式"
+                    label={t("help.networkMode")}
                     value={mode}
                     values={["", ...options.networkMode]}
                     change={setMode}
@@ -1002,7 +989,7 @@ function ServiceEditor({
 
                 <FieldGroup>
                   <ListFieldHeader
-                    title="端口映射"
+                    title={t("workspace.portMappings")}
                     state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
                   >
                     <Button
@@ -1021,16 +1008,14 @@ function ServiceEditor({
                         ])
                       }
                     >
-                      <Plus data-icon="inline-start" />
-                      添加端口
-                    </Button>
+                      <Plus data-icon="inline-start" />{t("workspace.addPort")}</Button>
                   </ListFieldHeader>
                   {(ports ?? []).map((port, index) => (
                     <FieldSet key={index}>
-                      <FieldLegend className="sr-only">端口映射 {index + 1}</FieldLegend>
+                      <FieldLegend className="sr-only">{t("workspace.portMappingNumber", { number: index + 1 })}</FieldLegend>
                       <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
                         <Field>
-                          <FieldLabel htmlFor={"external-" + index}>主机端口</FieldLabel>
+                          <FieldLabel htmlFor={"external-" + index}>{t("help.hostPort")}</FieldLabel>
                           <Input
                             id={"external-" + index}
                             type="number"
@@ -1050,7 +1035,7 @@ function ServiceEditor({
                           />
                         </Field>
                         <Field>
-                          <FieldLabel htmlFor={"internal-" + index}>容器端口</FieldLabel>
+                          <FieldLabel htmlFor={"internal-" + index}>{t("help.containerPort")}</FieldLabel>
                           <Input
                             id={"internal-" + index}
                             type="number"
@@ -1070,7 +1055,7 @@ function ServiceEditor({
                           />
                         </Field>
                         <EnumField
-                          label="协议"
+                          label={t("help.protocol")}
                           value={port.protocol}
                           values={options.protocols}
                           change={(protocol) =>
@@ -1080,7 +1065,7 @@ function ServiceEditor({
                           }
                         />
                         <EnumField
-                          label="监听范围"
+                          label={t("help.listenScope")}
                           value={port.exposure}
                           values={options.exposure}
                           change={(exposure) =>
@@ -1096,9 +1081,7 @@ function ServiceEditor({
                           size="sm"
                           variant="ghost"
                           onClick={() => setPorts(ports?.filter((_, i) => i !== index))}
-                        >
-                          移除此端口
-                        </Button>
+                        >{t("workspace.removePort")}</Button>
                       </div>
                     </FieldSet>
                   ))}
@@ -1137,6 +1120,7 @@ function NewService({
     value: { image: Service["image"]; compose: { networks: string[] } },
   ) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [networks, setNetworks] = useState([options.network[0]]);
   const add = useMutation({
@@ -1144,8 +1128,8 @@ function NewService({
       const id = String(values.get("service")).trim();
       const image = readImage(values);
       if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
-        throw new Error("请输入未使用的服务名。");
-      if (!validImage(image)) throw new Error("请输入固定的镜像来源和独立的部署标签。");
+        throw new Error(t("workspace.enterAnUnusedServiceName"));
+      if (!validImage(image)) throw new Error(t("workspace.enterAPinnedImageSourceAndASeparate"));
       await edit(id, { image, compose: { networks } });
     },
     onSuccess: () => setOpen(false),
@@ -1163,12 +1147,10 @@ function NewService({
       }}
     >
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <Plus data-icon="inline-start" />
-        添加服务
-      </DialogTrigger>
+        <Plus data-icon="inline-start" />{t("workspace.addService")}</DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>添加服务</DialogTitle>
+          <DialogTitle>{t("workspace.addService")}</DialogTitle>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
@@ -1179,24 +1161,22 @@ function NewService({
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="new-service">服务名</FieldLabel>
+              <FieldLabel htmlFor="new-service">{t("workspace.serviceName")}</FieldLabel>
               <Input id="new-service" name="service" required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="new-source">镜像来源</FieldLabel>
+              <FieldLabel htmlFor="new-source">{t("help.imageSource")}</FieldLabel>
               <Input id="new-source" name="source" required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="new-target">部署标签</FieldLabel>
+              <FieldLabel htmlFor="new-target">{t("help.deploymentTag")}</FieldLabel>
               <Input id="new-target" name="target" required />
             </Field>
             <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
             <Issue error={add.error} />
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={!networks.length || add.isPending}>
-              暂存新增服务
-            </Button>
+            <Button type="submit" disabled={!networks.length || add.isPending}>{t("workspace.stageNewService")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

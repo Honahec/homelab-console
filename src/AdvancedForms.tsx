@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { EditMark, editState } from "./EditMark";
 import { clearFormDrafts, DraftScope, useFormDraft } from "./lib/form-draft";
@@ -52,29 +53,24 @@ type ServiceFormProps = {
 };
 
 export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "serviceId" | "edit">) {
+  const { t } = useTranslation();
   const [removeOpen, setRemoveOpen] = useState(false);
   return (
     <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
-      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
-        移除服务
-      </AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>{t("forms.removeService")}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>移除 {serviceId}？</AlertDialogTitle>
-          <AlertDialogDescription>
-            合并后从 Compose 配置移除该服务。CUE 会检查站点和服务依赖。
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("forms.removeServiceid", { serviceId })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("forms.mergingThisChangeRemovesTheServiceFromCompose")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogCancel>{t("activity.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
               setRemoveOpen(false);
               void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
             }}
-          >
-            暂存移除
-          </AlertDialogAction>
+          >{t("forms.stageRemoval")}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -98,6 +94,7 @@ function previewCompose(
 }
 
 export function StartupSettings(props: ServiceFormProps) {
+  const { t } = useTranslation();
   const {
     host,
     serviceId,
@@ -169,8 +166,7 @@ export function StartupSettings(props: ServiceFormProps) {
     >
       <FieldGroup>
         <FieldSet>
-          <FieldLegend>
-            服务依赖{" "}
+          <FieldLegend>{t("forms.serviceDependencies")}
             <EditMark
               state={editState(
                 props.original?.compose.depends_on ?? {},
@@ -197,14 +193,12 @@ export function StartupSettings(props: ServiceFormProps) {
                     Object.fromEntries(Object.entries(depends).filter(([item]) => item !== name)),
                   )
                 }
-              >
-                移除依赖
-              </Button>
+              >{t("forms.removeDependency")}</Button>
             </div>
           ))}
           <div className="flex flex-wrap items-end gap-2">
             <ReferenceField
-              label="依赖服务"
+              label={t("forms.dependency")}
 
               value={dependency}
               values={Object.keys(host.services).filter(
@@ -221,17 +215,14 @@ export function StartupSettings(props: ServiceFormProps) {
                 setDepends({ ...depends, [dependency]: { condition: options.dependency[0] } });
                 setDependency("");
               }}
-            >
-              添加依赖
-            </Button>
+            >{t("forms.addDependency")}</Button>
           </div>
         </FieldSet>
         <FieldSet>
-          <FieldLegend>
-            健康检查 <FieldHelp name="健康检查方式" />
+          <FieldLegend>{t("forms.healthCheck")}<FieldHelp field="healthMethod" />
           </FieldLegend>
           <EnumField
-            label="健康检查方式"
+            label={t("forms.healthCheckMethod")}
             state={editState(
               props.original?.compose.healthcheck?.test[0] ?? "",
               compose.healthcheck?.test[0] ?? "",
@@ -250,7 +241,7 @@ export function StartupSettings(props: ServiceFormProps) {
                   compose.healthcheck?.test.slice(1).join("\n") ?? "",
                   command,
                 )}
-                label={healthType === "CMD" ? "命令和参数" : "Shell 命令"}
+                label={healthType === "CMD" ? t("forms.commandAndArguments") : t("forms.shellCommand")}
                 value={command}
                 change={setCommand}
                 multiline={healthType === "CMD"}
@@ -258,7 +249,7 @@ export function StartupSettings(props: ServiceFormProps) {
               />
               <div className="grid grid-cols-2 gap-3">
                 <TextField
-                  label="探测间隔"
+                  label={t("forms.interval")}
                   state={editState(
                     props.original?.compose.healthcheck?.interval ?? "30s",
                     compose.healthcheck?.interval ?? "30s",
@@ -270,7 +261,7 @@ export function StartupSettings(props: ServiceFormProps) {
                   required
                 />
                 <TextField
-                  label="超时时间"
+                  label={t("forms.timeout")}
                   state={editState(
                     props.original?.compose.healthcheck?.timeout ?? "5s",
                     compose.healthcheck?.timeout ?? "5s",
@@ -282,7 +273,7 @@ export function StartupSettings(props: ServiceFormProps) {
                   required
                 />
                 <TextField
-                  label="启动宽限"
+                  label={t("forms.startPeriod")}
                   state={editState(
                     props.original?.compose.healthcheck?.start_period ?? "",
                     compose.healthcheck?.start_period ?? "",
@@ -293,7 +284,7 @@ export function StartupSettings(props: ServiceFormProps) {
                   change={setStartPeriod}
                 />
                 <TextField
-                  label="重试次数"
+                  label={t("forms.retries")}
                   state={editState(
                     String(props.original?.compose.healthcheck?.retries ?? 3),
                     String(compose.healthcheck?.retries ?? 3),
@@ -317,6 +308,7 @@ export function StartupSettings(props: ServiceFormProps) {
 }
 
 export function ResourceSettings(props: ServiceFormProps) {
+  const { t } = useTranslation();
   const {
     service: { compose },
   } = props;
@@ -341,7 +333,7 @@ export function ResourceSettings(props: ServiceFormProps) {
     (processes ? Number(processes) : undefined) !== compose.pids_limit ||
     logSize !== logOptions["max-size"] ||
     logFiles !== logOptions["max-file"] ||
-    capState === "未暂存" ||
+    capState === "unstaged" ||
     readOnly !== Boolean(compose.read_only);
   const canStage = !props.busy && resourcesChanged;
   return (
@@ -352,7 +344,7 @@ export function ResourceSettings(props: ServiceFormProps) {
         void previewCompose(props, "update resources and permissions", {
           mem_limit: memory || undefined,
           pids_limit: processes ? Number(processes) : undefined,
-          cap_add: capState === "未暂存" ? (caps.length ? caps : undefined) : compose.cap_add,
+          cap_add: capState === "unstaged" ? (caps.length ? caps : undefined) : compose.cap_add,
           read_only: readOnly ? true : compose.read_only === undefined ? undefined : false,
           logging: {
             ...compose.logging,
@@ -364,7 +356,7 @@ export function ResourceSettings(props: ServiceFormProps) {
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="内存限制"
+            label={t("forms.memoryLimit")}
             state={editState(
               props.original?.compose.mem_limit ?? "",
               compose.mem_limit ?? "",
@@ -374,10 +366,10 @@ export function ResourceSettings(props: ServiceFormProps) {
 
             value={memory}
             change={setMemory}
-            placeholder="例如 256m"
+            placeholder={t("forms.eG256m")}
           />
           <TextField
-            label="进程数限制"
+            label={t("forms.processLimit")}
             state={editState(
               String(props.original?.compose.pids_limit ?? ""),
               String(compose.pids_limit ?? ""),
@@ -391,10 +383,10 @@ export function ResourceSettings(props: ServiceFormProps) {
           />
         </div>
         <FieldSet>
-          <FieldLegend>日志轮转</FieldLegend>
+          <FieldLegend>{t("forms.logRotation")}</FieldLegend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <TextField
-              label="单个日志大小"
+              label={t("forms.maxLogFileSize")}
               state={editState(
                 props.original?.compose.logging.options["max-size"],
                 logOptions["max-size"],
@@ -404,11 +396,11 @@ export function ResourceSettings(props: ServiceFormProps) {
               value={logSize}
               change={setLogSize}
               pattern={logSizePattern}
-              placeholder="例如 10m"
+              placeholder={t("forms.eG10m")}
               required
             />
             <TextField
-              label="保留日志数"
+              label={t("forms.logFilesToKeep")}
               state={editState(
                 props.original?.compose.logging.options["max-file"],
                 logOptions["max-file"],
@@ -425,16 +417,16 @@ export function ResourceSettings(props: ServiceFormProps) {
         </FieldSet>
         <Field>
           <div className="flex items-center gap-1">
-            <FieldLabel>运行权限</FieldLabel>
+            <FieldLabel>{t("forms.linuxCapabilities")}</FieldLabel>
             <EditMark state={capState} />
-            <FieldHelp name="运行权限" />
+            <FieldHelp field="capabilities" />
           </div>
           <ToggleGroup
             multiple
             variant="outline"
             value={caps}
             onValueChange={setCaps}
-            aria-label="运行权限"
+            aria-label={t("forms.linuxCapabilities")}
           >
             {options.capability.map((cap) => (
               <ToggleGroupItem key={cap} value={cap}>
@@ -445,7 +437,7 @@ export function ResourceSettings(props: ServiceFormProps) {
         </Field>
         <Field orientation="horizontal">
           <Switch id={readOnlyId} checked={readOnly} onCheckedChange={setReadOnly} />
-          <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
+          <FieldLabel htmlFor={readOnlyId}>{t("forms.readOnlyRootFilesystem")}</FieldLabel>
           <EditMark
             state={editState(
               Boolean(props.original?.compose.read_only),
@@ -465,13 +457,14 @@ function mountFields(mount: Mount) {
 }
 
 export function MountForm({ busy, revert, original, service, serviceId, host, edit }: ServiceFormProps) {
+  const { t } = useTranslation();
   const [mounts, setMounts] = useFormDraft("mounts/mounts", service.mounts ?? []);
   const mountState = editState(
     original?.mounts?.map(mountFields) ?? [],
     service.mounts?.map(mountFields) ?? [],
     mounts.map(mountFields),
   );
-  const canStage = !busy && mountState === "未暂存";
+  const canStage = !busy && mountState === "unstaged";
   const replace = (index: number, mount: Mount) =>
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
@@ -489,7 +482,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
     >
       <FieldGroup>
         <ListFieldHeader
-          title="挂载列表"
+          title={t("forms.mounts")}
           state={mountState}
         >
           <Button
@@ -500,15 +493,13 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
               setMounts([...mounts, { kind: "bind", path: "", target: "", access: "rw" }])
             }
           >
-            <Plus data-icon="inline-start" />
-            添加挂载
-          </Button>
+            <Plus data-icon="inline-start" />{t("forms.addMount")}</Button>
         </ListFieldHeader>
-        {mounts.length === 0 && <FieldDescription>暂无挂载。</FieldDescription>}
+        {mounts.length === 0 && <FieldDescription>{t("forms.noMounts")}</FieldDescription>}
         {mounts.map((mount, index) => (
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
             <EnumField
-              label="挂载类型"
+              label={t("forms.mountType")}
 
               value={mount.kind}
               values={options.mount}
@@ -523,7 +514,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
               }}
             />
             <EnumField
-              label="访问模式"
+              label={t("forms.accessMode")}
 
               value={mount.access}
               values={options.access}
@@ -531,7 +522,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
             />
             {mount.kind === "bind" ? (
               <TextField
-                label="主机路径"
+                label={t("forms.hostPath")}
 
                 value={mount.path}
                 change={(path) => replace(index, { ...mount, path })}
@@ -539,7 +530,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
               />
             ) : (
               <ReferenceField
-                label="命名卷"
+                label={t("forms.namedVolume")}
 
                 value={mount.name}
                 values={Object.keys(host.topLevel?.volumes ?? {})}
@@ -547,7 +538,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
               />
             )}
             <TextField
-              label="容器路径"
+              label={t("forms.containerPath")}
 
               value={mount.target}
               change={(target) => replace(index, { ...mount, target })}
@@ -559,9 +550,7 @@ export function MountForm({ busy, revert, original, service, serviceId, host, ed
                 size="sm"
                 variant="ghost"
                 onClick={() => setMounts(mounts.filter((_, i) => i !== index))}
-              >
-                移除此挂载
-              </Button>
+              >{t("forms.removeMount")}</Button>
             </div>
           </div>
         ))}
@@ -580,29 +569,28 @@ export function SiteSettings({
   committed: Host;
   edit: Edit;
 }) {
+  const { t } = useTranslation();
   const [selection, select] = useFormDraft<string | null>("sites/selection", null);
   const sites = Object.keys(host.caddy.sites);
   return (
     <Card>
       <CardHeader>
-        <CardTitle>站点</CardTitle>
+        <CardTitle>{t("forms.sites")}</CardTitle>
         <CardAction>
           <Button variant="outline" size="sm" onClick={() => select("")}>
-            <Plus data-icon="inline-start" />
-            添加站点
-          </Button>
+            <Plus data-icon="inline-start" />{t("forms.addSite")}</Button>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {sites.length ? (
           <ReferenceField
-            label="已有站点"
+            label={t("forms.existingSite")}
             value={selection ?? ""}
             values={sites}
             change={(value) => select(value || null)}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">暂无站点。</p>
+          <p className="text-sm text-muted-foreground">{t("forms.noSites")}</p>
         )}
         {selection !== null && (!selection || sites.includes(selection)) && (
           <SiteForm
@@ -632,6 +620,7 @@ function SiteForm({
   edit: Edit;
   select: (name: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const scope = useContext(DraftScope);
   const form = "sites/form/" + original;
   const [domain, setDomain] = useFormDraft(form + "/domain", original);
@@ -651,7 +640,7 @@ function SiteForm({
         const name = domain.trim();
         setError("");
         if (name !== original && Object.hasOwn(host.caddy.sites, name)) {
-          setError("这个域名已有站点，请从已有站点中选择它。");
+          setError(t("forms.aSiteAlreadyUsesThisDomainSelectIt"));
           return;
         }
         void edit(
@@ -669,14 +658,14 @@ function SiteForm({
     >
       <FieldGroup>
         <TextField
-          label="域名"
+          label={t("forms.domain")}
           state={editState(committed.caddy.sites[original] ? original : "", original, domain)}
           value={domain}
           change={setDomain}
           required
         />
         <EnumField
-          label="站点类型"
+          label={t("forms.siteType")}
           value={site.kind}
           values={options.site}
           change={(kind) => {
@@ -688,7 +677,7 @@ function SiteForm({
         />
         {site.kind === "respond" && (
           <TextField
-            label="响应内容"
+            label={t("forms.responseBody")}
             value={site.response}
             change={(response) => setSite({ ...site, response })}
             required
@@ -706,7 +695,7 @@ function SiteForm({
             {site.routes.map((route, index) => (
               <div key={index} className="flex flex-col gap-3 rounded-lg border p-3">
                 <TextField
-                  label="匹配路径"
+                  label={t("forms.matchPath")}
                   value={route.path}
                   change={(path) =>
                     setSite({
@@ -739,14 +728,12 @@ function SiteForm({
                     onClick={() =>
                       setSite({ ...site, routes: site.routes.filter((_, i) => i !== index) })
                     }
-                  >
-                    移除路由
-                  </Button>
+                  >{t("forms.removeRoute")}</Button>
                 </div>
               </div>
             ))}
             <TextField
-              label="未匹配时的响应码"
+              label={t("forms.fallbackStatusCode")}
               type="number"
               min={400}
               max={599}
@@ -761,14 +748,12 @@ function SiteForm({
                 onClick={() =>
                   setSite({ ...site, routes: [...site.routes, { path: "/", upstream: empty }] })
                 }
-              >
-                添加路由
-              </Button>
+              >{t("forms.addRoute")}</Button>
             </div>
           </>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit">{original ? "暂存站点变更" : "暂存新增站点"}</Button>
+          <Button type="submit">{original ? t("forms.stageSiteChanges") : t("forms.stageNewSite")}</Button>
           <EditMark
             state={editState(
               committed.caddy.sites[original],
@@ -796,9 +781,7 @@ function SiteForm({
                   }
                 })
               }
-            >
-              暂存移除站点
-            </Button>
+            >{t("forms.stageSiteRemoval")}</Button>
           )}
         </div>
         <Issue error={error} />
@@ -816,16 +799,17 @@ function Upstream({
   services: string[];
   change: (endpoint: Endpoint) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <ReferenceField
-        label="上游服务"
+        label={t("forms.upstreamService")}
         value={value.service}
         values={services}
         change={(service) => change({ ...value, service })}
       />
       <TextField
-        label="上游端口"
+        label={t("forms.upstreamPort")}
         type="number"
         min={1}
         max={65535}
@@ -857,6 +841,7 @@ function TextField({
   pattern?: string;
   required?: boolean;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <Field>
@@ -870,7 +855,7 @@ function TextField({
           value={value}
           required={props.required}
           onChange={(event) => change(event.target.value)}
-          placeholder="每行一个参数，首行为命令"
+          placeholder={t("forms.enterTheCommandOnTheFirstLineThen")}
         />
       ) : (
         <Input id={id} value={value} onChange={(event) => change(event.target.value)} {...props} />

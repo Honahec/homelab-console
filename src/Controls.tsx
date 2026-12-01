@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { EditMark, type editState } from "./EditMark";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type ReactNode, useId } from "react";
@@ -22,11 +23,10 @@ import {
 } from "@/components/ui/select";
 
 export function SectionActions({ revert, disabled }: { revert: ReactNode; disabled: boolean }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-      <Button type="submit" disabled={disabled}>
-        暂存变更
-      </Button>
+      <Button type="submit" disabled={disabled}>{t("controls.stageChanges")}</Button>
       {revert}
     </div>
   );
@@ -75,6 +75,7 @@ export function EnumField({
   values: string[];
   change: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <Field>
@@ -89,13 +90,13 @@ export function EnumField({
         }}
       >
         <SelectTrigger id={id} aria-label={label}>
-          <SelectValue>{value || "默认"}</SelectValue>
+          <SelectValue>{value || t("controls.default")}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {values.map((item) => (
               <SelectItem key={item} value={item}>
-                {item || "默认"}
+                {item || t("controls.default")}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -116,14 +117,15 @@ export function ReferenceField({
   values: string[];
   change: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Combobox items={values} value={value || null} onValueChange={(next) => change(next ?? "")}>
-        <ComboboxInput id={id} placeholder="搜索" showClear />
+        <ComboboxInput id={id} placeholder={t("controls.search")} showClear />
         <ComboboxContent>
-          <ComboboxEmpty>没有可用选项</ComboboxEmpty>
+          <ComboboxEmpty>{t("controls.noOptionsAvailable")}</ComboboxEmpty>
           <ComboboxList>
             {(item: string) => (
               <ComboboxItem key={item} value={item}>
@@ -148,10 +150,11 @@ export function NetworkField({
   value: string[];
   change: (networks: string[]) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Field>
       <div className="flex items-center gap-1">
-        <FieldLabel>容器网络</FieldLabel>
+        <FieldLabel>{t("controls.containerNetworks")}</FieldLabel>
         <EditMark state={state} />
       </div>
       <ToggleGroup
@@ -159,7 +162,7 @@ export function NetworkField({
         variant="outline"
         value={value}
         onValueChange={change}
-        aria-label="容器网络"
+        aria-label={t("controls.containerNetworks")}
       >
         {Object.keys(hostNetworks).map((network) => (
           <ToggleGroupItem key={network} value={network}>

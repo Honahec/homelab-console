@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "./LanguageSelect";
 import { lazy, Suspense } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,9 +58,9 @@ const Workspace = lazy(() =>
 );
 
 const navigation = [
-  { key: "servers", label: "服务器", icon: Server },
-  { key: "changes", label: "变更审阅", icon: GitPullRequest },
-  { key: "deployments", label: "部署记录", icon: Workflow },
+  { key: "servers", label: "app.servers", icon: Server },
+  { key: "changes", label: "app.changes", icon: GitPullRequest },
+  { key: "deployments", label: "app.deployments", icon: Workflow },
 ] as const;
 
 function NavButton({
@@ -69,10 +70,11 @@ function NavButton({
   page: (typeof navigation)[number];
   brand?: boolean;
 }) {
+  const { t } = useTranslation();
   const params = useLocationParams();
   const { isMobile, setOpenMobile } = useSidebar();
   const Icon = brand ? Layers3 : page.icon;
-  const label = brand ? "Homelab 控制台" : page.label;
+  const label = brand ? t("app.name") : t(page.label);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -80,7 +82,7 @@ function NavButton({
         isActive={!brand && (params.get("page") ?? "servers") === page.key}
         tooltip={label}
         onClick={() => {
-          navigate({ page: page.key, pull: undefined, run: undefined });
+          navigate({ page: page.key, pull: undefined, run: undefined, historyPage: undefined });
           if (isMobile) {
             setOpenMobile(false);
             requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus());
@@ -95,11 +97,12 @@ function NavButton({
 }
 
 export default function App() {
+  const { t } = useTranslation();
   const params = useLocationParams();
   const page = navigation.find((item) => item.key === params.get("page"))?.key ?? "servers";
   const pull = positiveId(params.get("pull"));
-  const setPull = (number?: number) => navigate({ page: "changes", pull: number, run: undefined });
-  const pageLabel = navigation.find((item) => item.key === page)?.label;
+  const setPull = (number?: number) => navigate({ page: "changes", pull: number, run: undefined, historyPage: undefined });
+  const pageLabel = t((navigation.find((item) => item.key === page) ?? navigation[0]).label);
   const showingChange = page === "changes" && pull !== undefined;
   const session = useQuery({
     queryKey: ["session"],
@@ -131,7 +134,7 @@ export default function App() {
       api<{ id: number }>("deployments", { host, revision: config.data?.snapshot.revision }),
     onSuccess: ({ id }, host) => {
       sessionStorage.setItem("deployment:" + projectId + ":" + id, host);
-      navigate({ page: "deployments", run: id, pull: undefined });
+      navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
       void queryClient.invalidateQueries({ queryKey: ["deployments"] });
     },
   });
@@ -143,25 +146,23 @@ export default function App() {
           <CardHeader>
             <div className="justify-self-end"><LanguageSelect /></div>
             <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
-            <CardTitle className="text-2xl">Homelab 控制台</CardTitle>
+            <CardTitle className="text-2xl">{t("app.name")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {session.isPending && <Spinner aria-label="正在检查登录状态" />}
+            {session.isPending && <Spinner aria-label={t("app.checkingSignInStatus")} />}
             {session.data?.configured && (
               <Button render={<a href="/api/auth/login" />} nativeButton={false}>
-                <LogIn data-icon="inline-start" />
-                使用 GitHub 登录
-              </Button>
+                <LogIn data-icon="inline-start" />{t("app.signInWithGithub")}</Button>
             )}
             <Issue error={session.error} />
             {session.data && !session.data.configured && (
               <Alert>
-                <AlertDescription>部署者需先配置 GitHub App OAuth 和会话密钥。</AlertDescription>
+                <AlertDescription>{t("app.configureGithubAppOauthAndASessionSecret")}</AlertDescription>
               </Alert>
             )}
             {new URLSearchParams(location.search).has("auth") && (
               <Alert variant="destructive">
-                <AlertDescription>登录未完成，请重新尝试。</AlertDescription>
+                <AlertDescription>{t("app.signInDidNotFinishTryAgain")}</AlertDescription>
               </Alert>
             )}
           </CardContent>
@@ -203,19 +204,19 @@ export default function App() {
           <SidebarFooter>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton onClick={() => location.assign("/")} tooltip="切换项目">
+                <SidebarMenuButton onClick={() => location.assign("/")} tooltip={t("app.switchProject")}>
                   <FolderGit2 />
-                  <span>切换项目</span>
+                  <span>{t("app.switchProject")}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   onClick={() => logout.mutate()}
                   disabled={logout.isPending}
-                  tooltip="退出"
+                  tooltip={t("app.signOut")}
                 >
                   <LogOut />
-                  <span>退出</span>
+                  <span>{t("app.signOut")}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -270,13 +271,11 @@ export default function App() {
               <>
                 {config.isPending && (
                   <div className="flex items-center gap-2 text-sm">
-                    <Spinner />
-                    正在读取 GitHub 配置…
-                  </div>
+                    <Spinner />{t("app.loadingConfigurationFromGithub")}</div>
                 )}
                 <Issue error={config.error} />
                 {config.data && (
-                  <Suspense fallback={<Spinner aria-label="正在加载编辑器" />}>
+                  <Suspense fallback={<Spinner aria-label={t("app.loadingEditor")} />}>
                     <Workspace
                       {...config.data}
                       onDeploy={(host) => deployment.mutate(host)}

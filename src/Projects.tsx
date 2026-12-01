@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ export function Projects({
   onLogout: () => void;
   logoutError: unknown;
 }) {
+  const { t } = useTranslation();
   const [pending, setPending] = useState(project?.pending ? project : null);
   const [existing, setExisting] = useState("");
   const [name, setName] = useState("homelab");
@@ -41,16 +43,14 @@ export function Projects({
         target = { id, name: login + "/" + name.trim(), pending: true };
         setPending(target);
       }
-      if (!target) throw new Error("请选择待初始化的仓库。");
+      if (!target) throw new Error(t("projects.selectARepositoryToInitialize"));
       return api<{ id: string }>("projects/initialize", { id: target.id });
     },
     onSuccess: ({ id }) => location.replace("/?project=" + id),
   });
 
   const logoutButton = (
-    <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>
-      退出登录
-    </Button>
+    <Button type="button" variant="ghost" onClick={onLogout} disabled={task.isPending}>{t("projects.signOut")}</Button>
   );
 
   return (
@@ -58,31 +58,29 @@ export function Projects({
       <Card>
         <CardHeader>
             <div className="justify-self-end"><LanguageSelect /></div>
-          <CardTitle>Homelab 项目</CardTitle>
-          <CardDescription>已使用 GitHub 账号 {login} 登录</CardDescription>
+          <CardTitle>{t("projects.homelabProjects")}</CardTitle>
+          <CardDescription>{t("projects.signedInToGithubAsLogin", { login })}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {pending ? (
             <Button
               disabled={task.isPending}
               onClick={() => task.mutate("initialize")}
-            >
-              继续初始化 {pending.name}
+            >{t("projects.continueInitializingName", { name: pending.name })}
             </Button>
           ) : (
             project && (
               <Button
                 disabled={task.isPending}
                 onClick={() => location.assign("/?project=" + project.id)}
-              >
-                打开 {project.name}
+              >{t("projects.openName", { name: project.name })}
               </Button>
             )
           )}
           <Tabs defaultValue="bind" onValueChange={()=>{if (!task.isPending) task.reset();}}>
             <TabsList>
-              <TabsTrigger disabled={task.isPending} value="bind">绑定已有项目</TabsTrigger>
-              <TabsTrigger disabled={task.isPending} value="create">新建私有项目</TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="bind">{t("projects.bindExistingProject")}</TabsTrigger>
+              <TabsTrigger disabled={task.isPending} value="create">{t("projects.createPrivateProject")}</TabsTrigger>
             </TabsList>
             <TabsContent value="bind">
               <form
@@ -93,7 +91,7 @@ export function Projects({
               >
                 <FieldGroup>
                   <Field>
-                    <FieldLabel htmlFor="existing">私有仓库</FieldLabel>
+                    <FieldLabel htmlFor="existing">{t("projects.privateRepository")}</FieldLabel>
                     <Input
                       id="existing"
                       placeholder="owner/repository"
@@ -104,9 +102,7 @@ export function Projects({
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
                     {logoutButton}
-                    <Button type="submit" disabled={task.isPending}>
-                      绑定仓库
-                    </Button>
+                    <Button type="submit" disabled={task.isPending}>{t("projects.bindRepository")}</Button>
                   </div>
                 </FieldGroup>
               </form>
@@ -120,9 +116,7 @@ export function Projects({
               >
                 <FieldGroup>
                   <Field>
-                    <FieldLabel htmlFor="new">
-                      在 {login} 下创建私有仓库
-                    </FieldLabel>
+                    <FieldLabel htmlFor="new">{t("projects.createPrivateRepositoryUnderLogin", { login })}</FieldLabel>
                     <Input
                       id="new"
                       value={name}
@@ -132,18 +126,16 @@ export function Projects({
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
                     {logoutButton}
-                    <Button type="submit" disabled={task.isPending}>
-                      创建并初始化
-                    </Button>
+                    <Button type="submit" disabled={task.isPending}>{t("projects.createAndInitialize")}</Button>
                   </div>
                 </FieldGroup>
               </form>
             </TabsContent>
           </Tabs>
-          {task.isPending && <p role="status">正在连接 GitHub…</p>}
+          {task.isPending && <p role="status">{t("projects.connectingToGithub")}</p>}
           <Issue error={task.error || logoutError} />
           {task.isError && pending && (
-            <p>请确认 GitHub App 已获此仓库的访问权，然后继续初始化。</p>
+            <p>{t("projects.grantTheGithubAppAccessToThisRepository")}</p>
           )}
         </CardContent>
       </Card>

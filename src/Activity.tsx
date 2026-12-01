@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
 import { projectId, ApiError } from "./lib/api";
 import { useRef, useState } from "react";
@@ -45,6 +46,7 @@ function ChangeStatus({ change }: { change: Change }) {
 }
 
 function ImageReview({ body }: { body: string }) {
+  const { t } = useTranslation();
   const [summary, ...services] = body.split("\n## ");
   if (services.length === 0) {
     return <p className="wrap-anywhere whitespace-pre-wrap">{body}</p>;
@@ -66,7 +68,7 @@ function ImageReview({ body }: { body: string }) {
                 <span key={index}>
                   {links.test(line) ? (
                     <a href={line} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                      {line.includes("/compare/") ? "查看上游提交差异" : "查看上游发布说明"}
+                      {line.includes("/compare/") ? t("activity.compareUpstreamCommits") : t("activity.viewUpstreamReleaseNotes")}
                     </a>
                   ) : line}
                   {"\n"}
@@ -75,7 +77,7 @@ function ImageReview({ body }: { body: string }) {
             </p>
             {inspection >= 0 && (
               <details className="rounded-md border px-3 py-2">
-                <summary className="cursor-pointer font-medium">镜像校验详情</summary>
+                <summary className="cursor-pointer font-medium">{t("activity.imageVerificationDetails")}</summary>
                 <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-sm text-muted-foreground">
                   {lines.slice(inspection + 1).join("\n")}
                 </p>
@@ -97,6 +99,7 @@ export function Changes({
   onSelect: (n?: number) => void;
   revision?: string;
 }) {
+  const { t, i18n } = useTranslation();
   const list = useQuery({
     queryKey: ["changes"],
     queryFn: () => api<{ changes: Change[] }>("changes"),
@@ -123,10 +126,10 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">变更审阅</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.changes")}</h1>
       <Issue error={(number === undefined ? list.error : detail.error) || action.error || rollback.error} />
       {detail.isFetching && !detail.data && number !== undefined && (
-        <Spinner aria-label="正在读取变更" />
+        <Spinner aria-label={t("activity.loadingChanges")} />
       )}
       {detail.data ? (
         <Card className="min-w-0">
@@ -136,14 +139,12 @@ export function Changes({
           </CardHeader>
           <CardContent className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => onSelect(undefined)}>
-                返回列表
-              </Button>
+              <Button size="sm" variant="outline" onClick={() => onSelect(undefined)}>{t("activity.backToList")}</Button>
               <ChangeStatus change={detail.data} />
               {isOpen && (
                 <Status
                   value={detail.data.check ?? "awaiting_check"}
-                  prefix={detail.data.check ? "校验" : undefined}
+                  prefix={detail.data.check ? t("activity.validation") : undefined}
                 />
               )}
               {detail.data.merged && (
@@ -152,9 +153,7 @@ export function Changes({
                   variant="outline"
                   disabled={!revision || rollback.isPending}
                   onClick={() => rollback.mutate()}
-                >
-                  创建回滚变更
-                </Button>
+                >{t("activity.createRollbackRequest")}</Button>
               )}
               {isOpen && !detail.data.draft && (
                 <>
@@ -164,17 +163,13 @@ export function Changes({
                       variant="outline"
                       onClick={() => action.mutate("approve")}
                       disabled={action.isPending}
-                    >
-                      批准
-                    </Button>
+                    >{t("activity.approve")}</Button>
                   )}
                   <Button
                     size="sm"
                     onClick={() => action.mutate("merge")}
                     disabled={detail.data.check !== "success" || action.isPending}
-                  >
-                    合并到 main
-                  </Button>
+                  >{t("activity.mergeIntoMain")}</Button>
                 </>
               )}
               {isOpen && (
@@ -185,33 +180,29 @@ export function Changes({
                 >
                   <AlertDialogTrigger
                     render={<Button size="sm" variant="outline" disabled={action.isPending} />}
-                  >
-                    取消变更
-                  </AlertDialogTrigger>
+                  >{t("activity.cancelChange")}</AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>取消变更 #{number}？</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        确认后将关闭此变更请求，审阅记录仍可查看。
-                      </AlertDialogDescription>
+                      <AlertDialogTitle>{t("activity.cancelChangeNumber", { number })}</AlertDialogTitle>
+                      <AlertDialogDescription>{t("activity.thisClosesThePullRequestItsReviewHistory")}</AlertDialogDescription>
                     </AlertDialogHeader>
                     {action.variables === "cancel" && <Issue error={action.error} />}
                     <AlertDialogFooter>
-                      <AlertDialogCancel>继续审阅</AlertDialogCancel>
+                      <AlertDialogCancel>{t("activity.continueReview")}</AlertDialogCancel>
                       <AlertDialogAction
                         variant="destructive"
                         disabled={action.isPending}
                         onClick={() => action.mutate("cancel")}
                       >
-                        {action.isPending ? "正在取消…" : "确认取消"}
+                        {action.isPending ? t("activity.cancelling") : t("activity.confirmCancellation")}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
               )}
             </div>
-            <section className="grid gap-2 border-t pt-3" aria-label="审阅记录">
-              <h2 className="text-sm font-semibold">审阅记录</h2>
+            <section className="grid gap-2 border-t pt-3" aria-label={t("activity.reviewHistory")}>
+              <h2 className="text-sm font-semibold">{t("activity.reviewHistory")}</h2>
               {detail.data.reviews.length > 0 ? (
                 <ul className="divide-y">
                   {detail.data.reviews.map((review) => {
@@ -229,7 +220,7 @@ export function Changes({
                             </span>
                           )}
                           <time dateTime={review.submittedAt} className="text-sm text-muted-foreground">
-                            {new Date(review.submittedAt).toLocaleString("zh-CN")}
+                            {new Date(review.submittedAt).toLocaleString(i18n.language)}
                           </time>
                         </div>
                         {imageReview ? (
@@ -242,7 +233,7 @@ export function Changes({
                   })}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">暂无审阅记录。</p>
+                <p className="text-sm text-muted-foreground">{t("activity.noReviewsYet")}</p>
               )}
             </section>
             {detail.data.files.map((file) => (
@@ -257,20 +248,20 @@ export function Changes({
         </Card>
       ) : number !== undefined ? (
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onSelect(undefined)}>返回列表</Button>
-          {detail.isError && <Button onClick={() => void detail.refetch()}>重试读取变更</Button>}
+          <Button variant="outline" onClick={() => onSelect(undefined)}>{t("activity.backToList")}</Button>
+          {detail.isError && <Button onClick={() => void detail.refetch()}>{t("activity.retryLoadingChanges")}</Button>}
         </div>
       ) : (
         <Card>
           <CardContent>
-            {list.isError && !list.data ? <Button variant="outline" onClick={()=>void list.refetch()}>重试读取变更</Button> : list.isPending ? (
-              <Spinner aria-label="正在读取变更" />
+            {list.isError && !list.data ? <Button variant="outline" onClick={()=>void list.refetch()}>{t("activity.retryLoadingChanges")}</Button> : list.isPending ? (
+              <Spinner aria-label={t("activity.loadingChanges")} />
             ) : list.data?.changes.length ? (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>变更</TableHead>
-                    <TableHead>状态</TableHead>
+                    <TableHead>{t("activity.change")}</TableHead>
+                    <TableHead>{t("activity.status")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -289,7 +280,7 @@ export function Changes({
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">暂无通过控制台提交的变更。</p>
+              <p className="text-sm text-muted-foreground">{t("activity.noChangesHaveBeenSubmittedThroughTheConsole")}</p>
             )}
           </CardContent>
         </Card>
@@ -305,6 +296,7 @@ export function Deployments({
   revision?: string;
   onChange: (pull: number) => void;
 }) {
+  const { t, i18n } = useTranslation();
   const selected = positiveId(useLocationParams().get("run"));
   function openRun(run: number) {
     navigate({ page: "deployments", run }, {
@@ -324,7 +316,7 @@ export function Deployments({
   });
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">部署记录</h1>
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.deployments")}</h1>
       <Issue error={runs.error} />
       <Dialog open={selected !== undefined} onOpenChange={(open) => { if (!open && selected !== undefined) closeRun(); }}>
         <Card>
@@ -332,16 +324,16 @@ export function Deployments({
             <CardTitle>GitHub Actions</CardTitle>
           </CardHeader>
           <CardContent className="@container">
-            {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>重试读取部署记录</Button> : runs.isPending ? (
-              <Spinner aria-label="正在读取部署记录" />
-            ) : !runs.data?.runs.length ? <p>暂无部署记录。</p> : (
+            {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>{t("activity.retryLoadingDeployments")}</Button> : runs.isPending ? (
+              <Spinner aria-label={t("activity.loadingDeployments")} />
+            ) : !runs.data?.runs.length ? <p>{t("activity.noDeploymentsYet")}</p> : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>部署内容</TableHead>
-                    <TableHead className="hidden @2xl:table-cell">版本</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead className="hidden @2xl:table-cell">开始时间</TableHead>
+                    <TableHead>{t("activity.deployment")}</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">{t("activity.revision")}</TableHead>
+                    <TableHead>{t("activity.status")}</TableHead>
+                    <TableHead className="hidden @2xl:table-cell">{t("activity.started")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -371,20 +363,20 @@ export function Deployments({
                           <span className="wrap-anywhere">{run.source.title}</span>
                           <span className="text-sm font-normal text-muted-foreground">
                             {run.source.pull && <span>PR #{run.source.pull} · </span>}
-                            {run.source.manual && <span>手动发布 · </span>}
+                            {run.source.manual && <span>{t("activity.manualDeployment")}</span>}
                             #{run.id}
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
                           <span className="font-mono">{run.revision.slice(0, 7)}</span>
-                          <time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString("zh-CN")}</time>
+                          <time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString(i18n.language)}</time>
                         </div>
                       </TableCell>
                       <TableCell className="hidden font-mono @2xl:table-cell">{run.revision.slice(0, 7)}</TableCell>
                       <TableCell>
                         <Status value={run.conclusion ?? run.status} />
                       </TableCell>
-                      <TableCell className="hidden @2xl:table-cell"><time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString("zh-CN")}</time></TableCell>
+                      <TableCell className="hidden @2xl:table-cell"><time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString(i18n.language)}</time></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -399,8 +391,8 @@ export function Deployments({
             className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-4xl"
           >
             <DialogHeader className="pr-8">
-              <DialogTitle>运行 #{selected}</DialogTitle>
-              <DialogDescription className="sr-only">主机部署结果和任务日志</DialogDescription>
+              <DialogTitle>{t("activity.runSelected", { selected })}</DialogTitle>
+              <DialogDescription className="sr-only">{t("activity.hostDeploymentResultsAndJobLogs")}</DialogDescription>
             </DialogHeader>
             <DeploymentDetail
               key={selected}
@@ -444,6 +436,7 @@ function DeploymentDetail({
   onDispatch: (id: number) => void;
   onChange: (pull: number) => void;
 }) {
+  const { t } = useTranslation();
   const [job, selectJob] = useState<number>();
   const client = useQueryClient();
   const retry = useMutation({
@@ -492,24 +485,23 @@ function DeploymentDetail({
   return (
     <div
       role="region"
-      aria-label="运行结果"
+      aria-label={t("activity.runResults")}
       tabIndex={0}
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
       <Issue error={(!awaiting && run.error) || log.error || retry.error} />
-      {awaiting && <p role="status">{dispatchedHost} 的部署任务已提交，等待 GitHub Actions 确认…</p>}
-      {run.isPending && <Spinner aria-label="正在读取发布结果" />}
-      {run.data?.superseded && <p role="status">部署配置已有更新，本次未操作服务器。</p>}
+      {awaiting && <p role="status">{t("activity.deploymentSubmittedForDispatchedhostWaitingForGithubActions", { dispatchedHost })}</p>}
+      {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
+      {run.data?.superseded && <p role="status">{t("activity.aNewerConfigurationSupersededThisDeploymentTheServer")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
           <p className="wrap-anywhere text-base/6 font-medium">{source.title}</p>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {consolePull ? (
-              <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>
-                查看变更 #{consolePull}
+              <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>{t("activity.viewChangeConsolepull", { consolePull })}
               </Button>
             ) : source.pull && <span>PR #{source.pull}</span>}
-            {source.manual && <Badge variant="secondary">手动发布</Badge>}
+            {source.manual && <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>}
             <span className="font-mono">{run.data.revision.slice(0, 7)}</span>
           </div>
         </div>
@@ -517,20 +509,20 @@ function DeploymentDetail({
       {entries.isError && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
           {entries.error instanceof ApiError && entries.error.status === 403
-            ? "无法检查旧条目，请检查 GitHub App 的仓库 Variables 和 Secrets 权限。"
-            : "无法读取仓库级 Actions 旧条目。"}
-          <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>重新检查</Button>
+            ? t("activity.checkTheGithubAppSRepositoryVariablesAnd")
+            : t("activity.couldNotReadLegacyRepositoryActionsEntries")}
+          <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>{t("activity.checkAgain")}</Button>
         </div>
       )}
       {rows.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>主机</TableHead>
-              <TableHead>本次版本</TableHead>
-              <TableHead>结果</TableHead>
-              <TableHead>最近验证</TableHead>
-              {showActions && <TableHead>操作</TableHead>}
+              <TableHead>{t("activity.host")}</TableHead>
+              <TableHead>{t("activity.deployedRevision")}</TableHead>
+              <TableHead>{t("activity.result")}</TableHead>
+              <TableHead>{t("activity.lastVerified")}</TableHead>
+              {showActions && <TableHead>{t("activity.actions")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -562,9 +554,7 @@ function DeploymentDetail({
                         variant="outline"
                         disabled={retry.isPending}
                         onClick={() => retry.mutate({ host: result.host, revision: result.revision })}
-                      >
-                        重试部署
-                      </Button>
+                      >{t("activity.retryDeployment")}</Button>
                     )}
                     {legacyCount > 0 && (
                       <LegacyCleanupDialog
@@ -591,8 +581,7 @@ function DeploymentDetail({
             disabled={entry.status !== "completed"}
             onClick={() => selectJob(entry.id)}
           >
-            {entry.name} 日志
-          </Button>
+            {t("activity.nameLogs", { name: entry.name })}</Button>
         ))}
       </div>
       {job !== undefined &&
@@ -601,7 +590,7 @@ function DeploymentDetail({
             {log.data.log}
           </pre>
         ) : (
-          log.isPending && <Spinner aria-label="正在读取日志" />
+          log.isPending && <Spinner aria-label={t("activity.loadingLogs")} />
         ))}
     </div>
   );
@@ -613,6 +602,7 @@ function LegacyCleanupDialog({ host, run, count, onCleaned }: {
   count: number;
   onCleaned: () => void;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const cleanup = useMutation({
     mutationFn: () => api("hosts/" + host + "/cleanup-legacy", { run }),
@@ -633,22 +623,18 @@ function LegacyCleanupDialog({ host, run, count, onCleaned }: {
         setOpen(nextOpen);
       }}
     >
-      <AlertDialogTrigger render={<Button size="sm" variant="ghost" />}>
-        清理旧条目（{count}）
-      </AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button size="sm" variant="ghost" />}>{t("activity.cleanUpLegacyEntriesCount", { count })}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>清理 {host} 的旧条目？</AlertDialogTitle>
-          <AlertDialogDescription>
-            删除此主机剩余的仓库级 Actions 旧条目。后续发布使用 production 中的新凭据。
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("activity.cleanUpLegacyEntriesForHost", { host })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("activity.removeThisHostSRemainingRepositoryLevelActions")}</AlertDialogDescription>
         </AlertDialogHeader>
         <Issue error={cleanup.error} />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={cleanup.isPending}>取消</AlertDialogCancel>
+          <AlertDialogCancel disabled={cleanup.isPending}>{t("activity.cancel")}</AlertDialogCancel>
           <AlertDialogAction disabled={cleanup.isPending} onClick={() => cleanup.mutate()}>
             {cleanup.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
-            {cleanup.isPending ? "正在清理…" : "清理"}
+            {cleanup.isPending ? t("activity.cleaningUp") : t("activity.cleanUp")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

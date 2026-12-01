@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { projectId } from "./lib/api";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function ServiceEnvironment({
   configureHost: () => void;
   redeploy: ReactNode;
 }) {
+  const { t } = useTranslation();
   const variables = serviceEnvironment(host, hostId, serviceId);
   const managed = host.metadata.credentials === "managed" && host.metadata.lifecycle === "active";
   const hasFile = [...variables.values()].some((sources) => sources.some((source) => source.file));
@@ -49,22 +51,22 @@ export function ServiceEnvironment({
   const write = useEnvironmentWrite(hostId, revision, receipt, operations.data?.recipient);
   const run = operations.data?.runs.find((item) => item.id === runId);
   return (
-    <section className="flex flex-col gap-3" aria-label="环境变量">
+    <section className="flex flex-col gap-3" aria-label={t("environment.environmentVariables")}>
       {variables.size === 0 && (
-        <p className="text-sm text-muted-foreground">此服务未声明环境变量。</p>
+        <p className="text-sm text-muted-foreground">{t("environment.thisServiceDeclaresNoEnvironmentVariables")}</p>
       )}
       {hasFile && !ready && !operations.error && (
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           {managed && operations.isLoading ? (
-            "正在检查主机加密密钥…"
+            t("environment.checkingHostEncryptionKey")
           ) : (
             <>
               <span>
                 {host.metadata.credentials !== "managed"
-                  ? "此主机正在使用仓库级 SSH 凭据。"
+                  ? t("environment.thisHostUsesRepositoryLevelSshCredentials")
                   : host.metadata.lifecycle !== "active"
-                    ? "此主机尚未启用环境变量写入。"
-                    : "此主机尚未登记环境加密密钥。"}
+                    ? t("environment.environmentWritesAreNotEnabledForThisHost")
+                    : t("environment.thisHostHasNoRegisteredEnvironmentEncryptionKey")}
               </span>
               <Button
                 variant="link"
@@ -72,7 +74,7 @@ export function ServiceEnvironment({
                 className="h-auto p-0 underline"
                 onClick={configureHost}
               >
-                {host.metadata.credentials !== "managed" ? "配置 SSH 凭据" : "查看主机配置"}
+                {host.metadata.credentials !== "managed" ? t("environment.configureSshCredentials") : t("environment.viewHostSettings")}
               </Button>
             </>
           )}
@@ -83,10 +85,10 @@ export function ServiceEnvironment({
         <ul className="@container divide-y rounded-lg border">
           {[...variables].map(([name, bindings]) => {
             const writable = bindings.filter((binding) => binding.file);
-            let sourceLabel = "Compose 固定值";
+            let sourceLabel = t("environment.composeLiteral");
             if (bindings.length) {
-              if (!writable.length) sourceLabel = "主机变量未声明";
-              else sourceLabel = writable[0].file === hostId ? "主机变量" : "服务变量";
+              if (!writable.length) sourceLabel = t("environment.undeclaredHostVariable");
+              else sourceLabel = writable[0].file === hostId ? t("environment.hostVariable") : t("environment.serviceVariable");
             }
             return (
               <li
@@ -103,14 +105,12 @@ export function ServiceEnvironment({
                     size="sm"
                     className="justify-self-end underline"
                     disabled={!ready}
-                    aria-label={"设置 " + name + " 的新值"}
+                    aria-label={t("environment.setANewValueForName", { name })}
                     onClick={() => {
                       write.reset();
                       select({ name, key: bindings.length === 1 ? writable[0].key : undefined });
                     }}
-                  >
-                    设置新值
-                  </Button>
+                  >{t("environment.setNewValue")}</Button>
                 )}
               </li>
             );
@@ -120,10 +120,10 @@ export function ServiceEnvironment({
       {runId !== undefined && (
         <p role="status" className="text-sm">
           {run?.status !== "completed"
-            ? "已提交写入任务 #" + runId + "，等待结果。"
+            ? t("environment.writeJobRunidSubmittedWaitingForTheResult", { runId })
             : run.conclusion === "success"
-              ? "任务 #" + runId + " 已写入环境文件。重新部署后，新值会应用到容器。"
-              : "任务 #" + runId + " 未成功，请检查主机运维记录后重试。"}
+              ? t("environment.jobRunidUpdatedTheEnvironmentFileRedeployTo", { runId })
+              : t("environment.jobRunidDidNotSucceedCheckTheHost", { runId })}
         </p>
       )}
       {run?.status === "completed" && run.conclusion === "success" && redeploy}
@@ -142,13 +142,13 @@ export function ServiceEnvironment({
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           >
             <DialogHeader>
-              <DialogTitle className="break-all pr-6">设置 {selected.name} 的新值</DialogTitle>
+              <DialogTitle className="break-all pr-6">{t("environment.setANewValueForName", { name: selected.name })}</DialogTitle>
               <DialogDescription className="wrap-anywhere">
                 {sources.length > 1
-                  ? "选择要更新的主机变量。"
+                  ? t("environment.selectTheHostVariableToUpdate")
                   : target?.file === hostId
-                    ? "更新主机变量 " + target.key
-                    : "新值在浏览器中加密，主机解密后写入环境文件。"}
+                    ? t("environment.updateHostVariableKey", { key: target.key })
+                    : t("environment.yourBrowserEncryptsTheValueTheHostDecrypts")}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -164,7 +164,7 @@ export function ServiceEnvironment({
             >
               {sources.length > 1 && (
                 <RadioGroup
-                  aria-label="要更新的主机变量"
+                  aria-label={t("environment.hostVariableToUpdate")}
                   value={selected.key ?? ""}
                   disabled={write.isPending}
                   onValueChange={(key) => {
@@ -177,14 +177,14 @@ export function ServiceEnvironment({
                       <RadioGroupItem value={source.key} disabled={!source.file} />
                       <code className="wrap-anywhere">{source.key}</code>
                       {!source.file && (
-                        <span className="text-sm text-muted-foreground">未声明</span>
+                        <span className="text-sm text-muted-foreground">{t("environment.undeclared")}</span>
                       )}
                     </label>
                   ))}
                 </RadioGroup>
               )}
               <Field>
-                <FieldLabel htmlFor="service-env-value">新值</FieldLabel>
+                <FieldLabel htmlFor="service-env-value">{t("environment.newValue")}</FieldLabel>
                 <Input
                   key={selected.key}
                   id="service-env-value"
@@ -198,19 +198,19 @@ export function ServiceEnvironment({
                   disabled={!target?.file || write.isPending}
                 />
                 {sources.some((source) => source.file === hostId) && (
-                  <FieldDescription>新值在浏览器中加密，主机解密后写入环境文件。</FieldDescription>
+                  <FieldDescription>{t("environment.yourBrowserEncryptsTheValueTheHostDecrypts")}</FieldDescription>
                 )}
               </Field>
               {affectedServices.length > 0 && (
                 <div aria-live="polite" className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted-foreground">受影响的服务</span>
+                  <span className="text-muted-foreground">{t("environment.affectedServices")}</span>
                   <span className="wrap-anywhere font-mono">{affectedServices.join("、")}</span>
                 </div>
               )}
               <Issue error={write.error} />
               <DialogFooter>
                 <Button type="submit" disabled={!target?.file || !ready || write.isPending}>
-                  {write.isPending ? "正在提交…" : write.canRetry ? "重试写入" : "加密并写入"}
+                  {write.isPending ? t("environment.submitting") : write.canRetry ? t("environment.retryWrite") : t("environment.encryptAndWrite")}
                 </Button>
               </DialogFooter>
             </form>

@@ -1,3 +1,5 @@
+import { releaseNotes } from "./i18n/release-notes";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/spinner";
@@ -28,28 +30,25 @@ type Status = {
 const project = "https://github.com/Honahec/homelab-console";
 
 function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
+  const { t } = useTranslation();
   const message = {
-    waiting: "等待 Cloudflare 报告构建状态。",
-    queued: "Cloudflare 构建已排队。",
-    building: "Cloudflare 正在构建并部署控制台。",
-    built: "Cloudflare 构建已通过，正在等待新版控制台响应。",
-    failed: "Cloudflare 构建失败。请查看日志并在 Cloudflare 重试。",
-    cancelled: "Cloudflare 构建未完成。请在 Cloudflare 检查或重试。",
-    noAccess: "无法读取构建状态。请检查 GitHub App 的 Checks 读取权限。",
-    unavailable: "暂时无法读取 Cloudflare 构建状态，稍后会自动检查。",
+    waiting: t("updates.waitingForCloudflareToReportTheBuildStatus"),
+    queued: t("updates.theCloudflareBuildIsQueued"),
+    building: t("updates.cloudflareIsBuildingAndDeployingTheConsole"),
+    built: t("updates.theBuildPassedWaitingForTheUpdatedConsole"),
+    failed: t("updates.theBuildFailedCheckTheLogsAndRetry"),
+    cancelled: t("updates.theBuildDidNotFinishCheckOrRetry"),
+    noAccess: t("updates.couldNotReadTheBuildStatusCheckThe"),
+    unavailable: t("updates.cloudflareBuildStatusIsTemporarilyUnavailableTheConsole"),
   }[deployment.state];
   return (
     <div className="grid gap-2 rounded-lg border p-3 text-sm">
-      <p className="font-medium">{deployment.tag} 部署进度</p>
+      <p className="font-medium">{t("updates.deploymentProgressForTag", { tag: deployment.tag })}</p>
       <p role="status">{message}</p>
       <div className="flex flex-wrap gap-4">
-        <a className="underline" href={deployment.commit} target="_blank" rel="noreferrer">
-          查看更新提交
-        </a>
+        <a className="underline" href={deployment.commit} target="_blank" rel="noreferrer">{t("updates.viewUpdateCommit")}</a>
         {deployment.details && (
-          <a className="underline" href={deployment.details} target="_blank" rel="noreferrer">
-            查看 Cloudflare 构建
-          </a>
+          <a className="underline" href={deployment.details} target="_blank" rel="noreferrer">{t("updates.viewCloudflareBuild")}</a>
         )}
       </div>
     </div>
@@ -57,6 +56,7 @@ function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
 }
 
 export function ConsoleUpdate({ projectName }: { projectName: string }) {
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [includeStarter, setIncludeStarter] = useState(true);
@@ -79,7 +79,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
     mutationFn: async (tag: string) => {
       const { data } = await status.refetch({ throwOnError: true });
       if (data?.deploymentError || data?.deployment || data?.current !== "v" + version) return;
-      if (data.latest !== tag) throw new Error("目标版本已变化，请重新查看发布说明。");
+      if (data.latest !== tag) throw new Error(t("updates.theTargetVersionChangedReviewTheReleaseNotes"));
       if (data.deploymentFiles && includeStarter) await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
@@ -116,36 +116,34 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>
         {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v{version}
         {info?.deployment || reload ? (
-          <span>{reload ? "刷新使用新版" : "部署进度"}</span>
+          <span>{reload ? t("updates.refreshToUseUpdate") : t("updates.deploymentProgress")}</span>
         ) : (
-          <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
+          <span className="sr-only">{available ? t("updates.updateAvailableViewDetails") : t("updates.checkForUpdates")}</span>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>控制台更新</DialogTitle>
+          <DialogTitle>{t("updates.consoleUpdate")}</DialogTitle>
         </DialogHeader>
-        {status.isPending && <p role="status">正在检查更新…</p>}
+        {status.isPending && <p role="status">{t("updates.checkingForUpdates")}</p>}
         <Issue error={status.error || info?.deploymentError || update.error || starter.error} />
         {info?.deploymentFiles && starter.data && (
           <p role="status">
             {starter.data.pull ? (
-              <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">
-                查看 {projectName} 的部署文件更新 PR ↗
-              </a>
+              <a href={starter.data.pull} className="underline" target="_blank" rel="noreferrer">{t("updates.viewDeploymentFilePrForProjectname", { projectName })}</a>
             ) : (
-              "该仓库的部署文件已是目标版本。"
+              t("updates.thisRepositorySDeploymentFilesAlreadyMatchThe")
             )}
           </p>
         )}
         {reload && (
           <div className="grid justify-items-start gap-2">
-            <p role="status">{info.current} 已上线。</p>
-            <Button onClick={() => window.location.reload()}>刷新并使用新版</Button>
+            <p role="status">{t("updates.currentIsLive", { current: info.current })}</p>
+            <Button onClick={() => window.location.reload()}>{t("updates.refreshToUseTheNewVersion")}</Button>
           </div>
         )}
         {!reload && info?.deployment && <DeploymentProgress deployment={info.deployment} />}
-        {!reload && info && !available && <p>当前没有可安装的更新。</p>}
+        {!reload && info && !available && <p>{t("updates.noUpdatesAvailable")}</p>}
         {info?.releases.map(({ tag, notes }) => (
           <section key={tag} className="grid gap-2 text-base/6">
             <a
@@ -154,10 +152,9 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
               target="_blank"
               rel="noreferrer"
             >
-              {tag} 发布说明 ↗
-            </a>
+              {t("updates.releaseNotesForTag", { tag })}</a>
             <ul className="grid list-disc gap-1 pl-5">
-              {(notes.split(/^### 中文\s*$/m)[1] ?? notes)
+              {releaseNotes(notes, i18n.language)
                 .trim()
                 .split(/\n(?=[-*] )/)
                 .map((line, i) => (
@@ -175,14 +172,12 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
           <>
             {info.deploymentFiles && (
               <p>
-                <strong>本次更新包含私库部署文件的变更。</strong>
+                <strong>{t("updates.thisUpdateChangesDeploymentFilesInThePrivate")}</strong>
               </p>
             )}
             {info.breaking && (
               <Alert>
-                <AlertDescription>
-                  此次升级包含破坏性变更。请先阅读上方的迁移步骤。
-                </AlertDescription>
+                <AlertDescription>{t("updates.thisUpgradeIncludesBreakingChangesReadTheMigration")}</AlertDescription>
               </Alert>
             )}
             {info.managed ? (
@@ -197,13 +192,11 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                         checked={includeStarter}
                         disabled={update.isPending}
                         onChange={(e) => setIncludeStarter(e.target.checked)}
-                      />
-                      在 {projectName} 创建 Pull Request
-                    </label>
+                      />{t("updates.createAPullRequestInProjectname", { projectName })}</label>
                     <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
                       {includeStarter
-                        ? "确认后会先创建或复用 PR，并在这里显示链接，然后更新控制台。"
-                        : "升级后打开原项目，点击部署文件提示中的「创建迁移 PR」。"}
+                        ? t("updates.onConfirmationTheConsoleCreatesOrReusesA")
+                        : t("updates.afterUpgradingOpenTheOriginalProjectAndChoose")}
                     </p>
                   </div>
                 )}
@@ -213,9 +206,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                       type="checkbox"
                       checked={acknowledged === info.latest}
                       onChange={(e) => setAcknowledged(e.target.checked ? info.latest : "")}
-                    />
-                    我已阅读迁移说明并准备好升级
-                  </label>
+                    />{t("updates.iHaveReadTheMigrationStepsAndAm")}</label>
                 )}
                 <Button
                   disabled={
@@ -228,19 +219,17 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                   onClick={() => update.mutate(info.latest)}
                 >
                   {starter.isPending
-                    ? "正在检查私库变更…"
+                    ? t("updates.checkingPrivateRepositoryChanges")
                     : update.isPending
-                      ? "正在更新部署分支…"
-                      : "确认更新到 " + info.latest}
+                      ? t("updates.updatingDeploymentBranch")
+                      : t("updates.confirmUpdateToLatest", { latest: info.latest })}
                 </Button>
               </>
             ) : (
               <a
                 className="underline"
                 href={project + "/blob/latest/docs/setup.md#update-an-installed-console"}
-              >
-                查看此部署方式的更新说明
-              </a>
+              >{t("updates.viewUpdateInstructionsForThisDeploymentMethod")}</a>
             )}
           </>
         )}
@@ -251,7 +240,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
           onClick={() => void status.refetch()}
         >
           {status.isFetching && <Spinner data-icon="inline-start" aria-hidden="true" />}
-          {status.isFetching ? "正在检查…" : "重新检查"}
+          {status.isFetching ? t("updates.checking") : t("activity.checkAgain")}
         </Button>
       </DialogContent>
     </Dialog>

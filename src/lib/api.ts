@@ -1,3 +1,4 @@
+import i18n from "i18next";
 // Capture the repository displayed by this document, including in older open tabs.
 export const projectId = new URLSearchParams(location.search).get("project");
 export interface Project {
@@ -21,7 +22,7 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  if (!response.ok) throw new ApiError(result.error || "请求失败", response.status);
+  if (!response.ok) throw new ApiError(result.error || i18n.t("api.requestFailed"), response.status);
   return result as T;
 }
 
