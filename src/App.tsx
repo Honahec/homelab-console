@@ -156,10 +156,10 @@ export default function App() {
       <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center p-5">
         <Card>
           <CardHeader>
-            <div className="justify-self-end">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <Layers3 className="size-7 text-primary" aria-hidden="true" />
               <LanguageSelect />
             </div>
-            <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
             <CardTitle className="text-2xl">{t("app.name")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
