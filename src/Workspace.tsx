@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation } from "@tanstack/react-query";
@@ -168,6 +168,8 @@ function HostEditor({
   snapshot: Snapshot;
   onChange: (n: number) => void;
 }) {
+  const [tab, setTab] = useState("services");
+  const focusOperations = useRef(false);
   const original = snapshot.files[path];
   const [source, setSource] = useState(original);
   const [restart, setRestart] = useState(host.restart);
@@ -225,7 +227,7 @@ function HostEditor({
   return (
     <section aria-label={host.metadata.name} className="flex min-w-0 flex-col gap-4">
       <h2 className="text-lg font-semibold">{host.metadata.name}</h2>
-      <Tabs defaultValue="services">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList aria-label="服务器配置" className="h-auto flex-wrap">
           <TabsTrigger value="services">服务</TabsTrigger>
           <TabsTrigger value="sites">站点</TabsTrigger>
@@ -291,6 +293,10 @@ function HostEditor({
                     revision={snapshot.revision}
                     host={host}
                     serviceId={serviceId}
+                    configureHost={() => {
+                      focusOperations.current = true;
+                      setTab("settings");
+                    }}
                     redeploy={redeploy}
                   />
                 }
@@ -330,7 +336,19 @@ function HostEditor({
               </form>
             </CardContent>
           </Card>
-          <HostOperations hostId={hostId} host={host} snapshot={snapshot} onChange={onChange} />
+          <section
+            aria-label="部署连接与运维"
+            tabIndex={-1}
+            ref={(node) => {
+              if (node && focusOperations.current) {
+                focusOperations.current = false;
+                node.focus();
+                node.scrollIntoView({ block: "start" });
+              }
+            }}
+          >
+            <HostOperations hostId={hostId} host={host} snapshot={snapshot} onChange={onChange} />
+          </section>
         </TabsContent>
         <TabsContent value="source" className="pt-2">
           <Card>

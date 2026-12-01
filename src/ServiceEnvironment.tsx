@@ -21,12 +21,14 @@ export function ServiceEnvironment({
   host,
   serviceId,
   revision,
+  configureHost,
   redeploy,
 }: {
   hostId: string;
   host: Host;
   serviceId: string;
   revision: string;
+  configureHost: () => void;
   redeploy: ReactNode;
 }) {
   const variables = serviceEnvironment(host, hostId, serviceId);
@@ -49,11 +51,29 @@ export function ServiceEnvironment({
         <p className="text-sm text-muted-foreground">此服务未声明环境变量。</p>
       )}
       {hasFile && !ready && !operations.error && (
-        <p className="text-sm text-muted-foreground">
-          {managed && operations.isLoading
-            ? "正在检查主机加密密钥…"
-            : "设置新值需要已启用的托管主机和环境加密密钥。"}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          {managed && operations.isLoading ? (
+            "正在检查主机加密密钥…"
+          ) : (
+            <>
+              <span>
+                {host.metadata.credentials !== "managed"
+                  ? "此主机正在使用仓库级 SSH 凭据。"
+                  : host.metadata.lifecycle !== "active"
+                    ? "此主机尚未启用环境变量写入。"
+                    : "此主机尚未登记环境加密密钥。"}
+              </span>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0 underline"
+                onClick={configureHost}
+              >
+                {host.metadata.credentials !== "managed" ? "配置 SSH 凭据" : "查看主机配置"}
+              </Button>
+            </>
+          )}
+        </div>
       )}
       <Issue error={operations.error} />
       {variables.size > 0 && (
