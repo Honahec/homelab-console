@@ -288,7 +288,7 @@
     "invalidName": "Use uppercase letters, digits and underscores. Start with a letter and use up to 128 characters.",
     "duplicateName": "{{name}} is already declared.",
     "invalidServiceFile": "Use a service name different from the host ID and up to 64 characters for a service environment file.",
-    "stagedVariable": "{{name}} · Initial value staged",
+    "draftValueHelp": "The encrypted initial value will be saved in this host draft.",
     "environmentVariables": "Environment variables",
     "empty": "This service declares no environment variables.",
     "checkingHostEncryptionKey": "Checking host encryption key…",

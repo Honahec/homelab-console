@@ -16,6 +16,12 @@ import { Input } from "@/components/ui/input";
 import type { Host } from "@/lib/cue";
 import { useEnvironmentWrite, useHostOperations } from "@/lib/environment";
 import { serviceEnvironment, servicesUsingHostKey } from "@/lib/environment-sources";
+import { Pencil } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { EditMark } from "./EditMark";
+import { sealEnvironment } from "./lib/credentials";
+import { isOfficialPostgres, validateInitialValue } from "./lib/initial-environment";
+import { MessageError } from "./i18n/message-error";
 import { Issue } from "./Controls";
 
 export function ServiceEnvironment({
@@ -25,7 +31,9 @@ export function ServiceEnvironment({
   revision,
   configureHost,
   redeploy,
-  hasStagedVariables,
+  stagedVariables,
+  stageValue,
+  imageSource,
 }: {
   hostId: string;
   host: Host;
@@ -33,13 +41,18 @@ export function ServiceEnvironment({
   revision: string;
   configureHost: () => void;
   redeploy: ReactNode;
-  hasStagedVariables: boolean;
+  stagedVariables: string[];
+  stageValue: (key: string, payload: string) => Promise<void>;
+  imageSource: string;
 }) {
   const { t, i18n } = useTranslation();
-  const variables = serviceEnvironment(host, hostId, serviceId);
+  const variables = host.services[serviceId]
+    ? serviceEnvironment(host, hostId, serviceId)
+    : new Map<string, { key: string; file?: string }[]>();
+  for (const key of stagedVariables) variables.set(key, [{ key, file: serviceId }]);
   const managed = host.metadata.credentials === "managed" && host.metadata.lifecycle === "active";
   const hasFile = [...variables.values()].some((sources) => sources.some((source) => source.file));
-  const [selected, select] = useState<{ name: string; key?: string }>();
+  const [selected, select] = useState<{ name: string; key?: string; draft?: boolean }>();
   const sources = selected ? (variables.get(selected.name) ?? []) : [];
   const target = sources.find((source) => source.key === selected?.key);
   const affectedServices =
@@ -51,10 +64,27 @@ export function ServiceEnvironment({
   const operations = useHostOperations(hostId, managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
   const write = useEnvironmentWrite(hostId, revision, receipt, operations.data?.recipient);
+  const draft = useMutation({
+    mutationFn: (work: Promise<void>) => work,
+    onSuccess: () => select(undefined),
+  });
+  const pending = write.isPending || draft.isPending;
+  async function updateDraft(key: string, value: string) {
+    if (!operations.data?.recipient) throw new MessageError("environment.missingRecipient");
+    if (!stagedVariables.includes(key)) throw new MessageError("workspace.staleDraft");
+    validateInitialValue(value);
+    const payload = await sealEnvironment(operations.data.recipient, {
+      host: hostId,
+      file: serviceId,
+      key,
+      value,
+    });
+    await stageValue(key, payload);
+  }
   const run = operations.data?.runs.find((item) => item.id === runId);
   return (
     <section className="flex flex-col gap-3" aria-label={t("environment.environmentVariables")}>
-      {variables.size === 0 && !hasStagedVariables && (
+      {variables.size === 0 && (
         <p className="text-sm text-muted-foreground">{t("environment.empty")}</p>
       )}
       {hasFile && !ready && !operations.error && (
@@ -88,6 +118,7 @@ export function ServiceEnvironment({
       {variables.size > 0 && (
         <ul className="@container divide-y rounded-lg border">
           {[...variables].map(([name, bindings]) => {
+            const staged = stagedVariables.includes(name);
             const writable = bindings.filter((binding) => binding.file);
             let sourceLabel = t("environment.composeLiteral");
             if (bindings.length) {
@@ -104,7 +135,10 @@ export function ServiceEnvironment({
                 className="grid min-h-14 grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 px-3 py-2"
               >
                 <div className="grid gap-x-4 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center">
-                  <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
+                    {staged && <EditMark state="staged" icon={Pencil} />}
+                  </div>
                   <span className="text-sm/5 text-muted-foreground">{sourceLabel}</span>
                 </div>
                 {writable.length > 0 && (
@@ -116,7 +150,12 @@ export function ServiceEnvironment({
                     aria-label={t("environment.setANewValueForName", { name })}
                     onClick={() => {
                       write.reset();
-                      select({ name, key: bindings.length === 1 ? writable[0].key : undefined });
+                      draft.reset();
+                      select({
+                        name,
+                        draft: staged,
+                        key: bindings.length === 1 ? writable[0].key : undefined,
+                      });
                     }}
                   >
                     {t("environment.setNewValue")}
@@ -140,7 +179,7 @@ export function ServiceEnvironment({
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {
-          if (!open && !write.isPending) {
+          if (!open && !pending) {
             write.reset();
             select(undefined);
           }
@@ -148,7 +187,7 @@ export function ServiceEnvironment({
       >
         {selected && (
           <DialogContent
-            showCloseButton={!write.isPending}
+            showCloseButton={!pending}
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           >
             <DialogHeader>
@@ -156,11 +195,13 @@ export function ServiceEnvironment({
                 {t("environment.setANewValueForName", { name: selected.name })}
               </DialogTitle>
               <DialogDescription className="wrap-anywhere">
-                {sources.length > 1
-                  ? t("environment.selectTheHostVariableToUpdate")
-                  : target?.file === hostId
-                    ? t("environment.updateHostVariableKey", { key: target.key })
-                    : t("environment.encryptionHelp")}
+                {selected.draft
+                  ? t("environment.draftValueHelp")
+                  : sources.length > 1
+                    ? t("environment.selectTheHostVariableToUpdate")
+                    : target?.file === hostId
+                      ? t("environment.updateHostVariableKey", { key: target.key })
+                      : t("environment.encryptionHelp")}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -168,6 +209,15 @@ export function ServiceEnvironment({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!target?.file) return;
+                if (selected.draft) {
+                  draft.mutate(
+                    updateDraft(
+                      selected.name,
+                      String(new FormData(event.currentTarget).get("value") ?? ""),
+                    ),
+                  );
+                  return;
+                }
                 write.submit(event.currentTarget, target.file, target.key, ({ id }) => {
                   setRunId(id);
                   select(undefined);
@@ -202,16 +252,21 @@ export function ServiceEnvironment({
                 <Input
                   key={selected.key}
                   id="service-env-value"
-                  type="text"
+                  type={selected.draft ? "password" : "text"}
+                  required={
+                    selected.draft &&
+                    selected.name === "POSTGRES_PASSWORD" &&
+                    isOfficialPostgres(imageSource)
+                  }
                   name="value"
-                  autoComplete="off"
+                  autoComplete={selected.draft ? "new-password" : "off"}
                   autoCapitalize="none"
                   spellCheck={false}
                   onChange={() => {
                     if (write.isError) write.reset();
                   }}
                   maxLength={8192}
-                  disabled={!target?.file || write.isPending}
+                  disabled={!target?.file || pending}
                 />
                 {sources.some((source) => source.file === hostId) && (
                   <FieldDescription>{t("environment.encryptionHelp")}</FieldDescription>
@@ -225,14 +280,16 @@ export function ServiceEnvironment({
                   </span>
                 </div>
               )}
-              <Issue error={write.error} />
+              <Issue error={selected.draft ? draft.error : write.error} />
               <DialogFooter>
-                <Button type="submit" disabled={!target?.file || !ready || write.isPending}>
-                  {write.isPending
+                <Button type="submit" disabled={!target?.file || !ready || pending}>
+                  {pending
                     ? t("environment.submitting")
-                    : write.canRetry
-                      ? t("environment.retryWrite")
-                      : t("environment.encryptAndWrite")}
+                    : selected.draft
+                      ? t("controls.stageChanges")
+                      : write.canRetry
+                        ? t("environment.retryWrite")
+                        : t("environment.encryptAndWrite")}
                 </Button>
               </DialogFooter>
             </form>

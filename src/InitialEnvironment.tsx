@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Issue } from "./Controls";
-import { readInitialEnvironment } from "./lib/initial-environment";
+import { isOfficialPostgres, readInitialEnvironment } from "./lib/initial-environment";
 import { MessageError } from "./i18n/message-error";
 import { serviceEnvironment } from "./lib/environment-sources";
 import type { Host } from "./lib/cue";
@@ -38,7 +38,7 @@ export function InitialEnvironmentFields({
         : [...rows, { id: crypto.randomUUID(), name }],
     );
   };
-  const pg = /^(?:(?:docker\.io\/)?library\/|docker\.io\/)?postgres(?:@|:|$)/.test(source.trim());
+  const pg = isOfficialPostgres(source);
   const password = "POSTGRES_PASSWORD";
   const automatic =
     suggestPassword && available && pg && !dismissed && !rows.some((r) => r.name === password);

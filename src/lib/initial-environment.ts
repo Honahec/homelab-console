@@ -4,6 +4,15 @@ import { serviceEnvironment } from "./environment-sources";
 import type { Host, Service } from "./cue";
 import { MessageError } from "../i18n/message-error";
 
+export function isOfficialPostgres(source: string) {
+  return /^(?:(?:docker\.io\/)?library\/|docker\.io\/)?postgres(?:@|:|$)/.test(source.trim());
+}
+
+export function validateInitialValue(value: string) {
+  if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
+    throw new MessageError("environment.invalidValue");
+}
+
 export function serviceEnvFiles(serviceId: string, service?: Service) {
   const path = "/srv/homelab/env/" + serviceId + ".env";
   const files = service?.compose.env_file ?? [];
@@ -33,8 +42,7 @@ export async function readInitialEnvironment(
       Object.hasOwn(service?.env ?? {}, name)
     )
       throw new MessageError("environment.duplicateName", undefined, { name });
-    if (/[\0\r\n]/.test(values[index]) || new TextEncoder().encode(values[index]).length > 8192)
-      throw new MessageError("environment.invalidValue");
+    validateInitialValue(values[index]);
   }
   const { ready, recipient } = await api<{ ready: boolean; recipient?: string }>("hosts/" + hostId);
   if (!ready || !recipient) throw new MessageError("environment.missingRecipient");

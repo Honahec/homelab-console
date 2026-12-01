@@ -528,25 +528,26 @@ function HostEditor({
                     restoreSource={restoreSource}
                     environment={
                       <>
-                        {committedHost.services[serviceId] ? (
-                          <ServiceEnvironment
-                            hasStagedVariables={stagedVariables.length > 0}
-                            hostId={hostId}
-                            revision={snapshot.revision}
-                            host={committedHost}
-                            serviceId={serviceId}
-                            configureHost={() => {
-                              focusOperations.current = true;
-                              setTab("settings");
-                            }}
-                            redeploy={redeploy}
-                          />
-                        ) : null}
-                        {stagedVariables.map((key) => (
-                          <p key={key} className="text-sm">
-                            {t("environment.stagedVariable", { name: key })}
-                          </p>
-                        ))}
+                        <ServiceEnvironment
+                          stagedVariables={stagedVariables}
+                          stageValue={(key, payload) =>
+                            previewEdit(
+                              "edit initial value",
+                              ["services", serviceId, "initialEnv"],
+                              { [key]: payload },
+                            )
+                          }
+                          hostId={hostId}
+                          revision={snapshot.revision}
+                          host={committedHost}
+                          serviceId={serviceId}
+                          imageSource={host.services[serviceId].image.source}
+                          configureHost={() => {
+                            focusOperations.current = true;
+                            setTab("settings");
+                          }}
+                          redeploy={redeploy}
+                        />
                         <AddServiceVariables
                           key={serviceId}
                           host={host}

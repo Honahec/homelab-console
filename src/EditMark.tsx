@@ -7,10 +7,16 @@ export function editState(original: unknown, staged: unknown, input: unknown) {
   if (JSON.stringify(staged) !== JSON.stringify(original)) return "staged";
 }
 
-export function EditMark({ state }: { state?: ReturnType<typeof editState> }) {
+export function EditMark({
+  state,
+  icon,
+}: {
+  state?: ReturnType<typeof editState>;
+  icon?: typeof Pencil;
+}) {
   const { t } = useTranslation();
   if (!state) return null;
-  const Icon = state === "unstaged" ? Pencil : Check;
+  const Icon = icon ?? (state === "unstaged" ? Pencil : Check);
   const label = state === "unstaged" ? t("draft.unstaged") : t("draft.staged");
   return (
     <Popover>
