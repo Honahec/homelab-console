@@ -1,3 +1,4 @@
+import { useFormDraft } from "./lib/form-draft";
 import { FieldHelp } from "./ServiceSettingsHelp";
 import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
@@ -61,7 +62,7 @@ export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "servi
               void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
             }}
           >
-            预览移除
+            暂存移除
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -90,8 +91,8 @@ export function NetworkSettings(props: ServiceFormProps) {
     host,
     service: { compose },
   } = props;
-  const [mode, setMode] = useState(compose.network_mode ?? "");
-  const [networks, setNetworks] = useState(compose.networks ?? []);
+  const [mode, setMode] = useFormDraft("mode", compose.network_mode ?? "");
+  const [networks, setNetworks] = useFormDraft("networks", compose.networks ?? []);
   return (
     <form
       onSubmit={(event) => {
@@ -114,7 +115,7 @@ export function NetworkSettings(props: ServiceFormProps) {
           <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
         )}
         <div>
-          <Button type="submit">预览网络变更</Button>
+          <Button type="submit">暂存网络变更</Button>
         </div>
       </FieldGroup>
     </form>
@@ -127,14 +128,23 @@ export function StartupSettings(props: ServiceFormProps) {
     serviceId,
     service: { compose },
   } = props;
-  const [dependency, setDependency] = useState("");
-  const [depends, setDepends] = useState(compose.depends_on ?? {});
-  const [healthType, setHealthType] = useState(compose.healthcheck?.test[0] ?? "");
-  const [command, setCommand] = useState(compose.healthcheck?.test.slice(1).join("\n") ?? "");
-  const [interval, setInterval] = useState(compose.healthcheck?.interval ?? "30s");
-  const [timeout, setTimeout] = useState(compose.healthcheck?.timeout ?? "5s");
-  const [startPeriod, setStartPeriod] = useState(compose.healthcheck?.start_period ?? "");
-  const [retries, setRetries] = useState(String(compose.healthcheck?.retries ?? 3));
+  const [dependency, setDependency] = useFormDraft("dependency", "");
+  const [depends, setDepends] = useFormDraft("depends", compose.depends_on ?? {});
+  const [healthType, setHealthType] = useFormDraft(
+    "healthType",
+    compose.healthcheck?.test[0] ?? "",
+  );
+  const [command, setCommand] = useFormDraft(
+    "command",
+    compose.healthcheck?.test.slice(1).join("\n") ?? "",
+  );
+  const [interval, setInterval] = useFormDraft("interval", compose.healthcheck?.interval ?? "30s");
+  const [timeout, setTimeout] = useFormDraft("timeout", compose.healthcheck?.timeout ?? "5s");
+  const [startPeriod, setStartPeriod] = useFormDraft(
+    "startPeriod",
+    compose.healthcheck?.start_period ?? "",
+  );
+  const [retries, setRetries] = useFormDraft("retries", String(compose.healthcheck?.retries ?? 3));
   return (
     <form
       onSubmit={(event) => {
@@ -207,7 +217,9 @@ export function StartupSettings(props: ServiceFormProps) {
           </div>
         </FieldSet>
         <FieldSet>
-          <FieldLegend>健康检查 <FieldHelp name="健康检查方式" /></FieldLegend>
+          <FieldLegend>
+            健康检查 <FieldHelp name="健康检查方式" />
+          </FieldLegend>
           <EnumField
             label="健康检查方式"
 
@@ -259,7 +271,7 @@ export function StartupSettings(props: ServiceFormProps) {
           )}
         </FieldSet>
         <div>
-          <Button type="submit">预览启动配置变更</Button>
+          <Button type="submit">暂存启动配置变更</Button>
         </div>
       </FieldGroup>
     </form>
@@ -270,13 +282,13 @@ export function ResourceSettings(props: ServiceFormProps) {
   const {
     service: { compose },
   } = props;
-  const [memory, setMemory] = useState(compose.mem_limit ?? "");
-  const [processes, setProcesses] = useState(String(compose.pids_limit ?? ""));
+  const [memory, setMemory] = useFormDraft("memory", compose.mem_limit ?? "");
+  const [processes, setProcesses] = useFormDraft("processes", String(compose.pids_limit ?? ""));
   const logOptions = compose.logging.options;
-  const [logSize, setLogSize] = useState(logOptions["max-size"]);
-  const [logFiles, setLogFiles] = useState(logOptions["max-file"]);
-  const [caps, setCaps] = useState(compose.cap_add ?? []);
-  const [readOnly, setReadOnly] = useState(Boolean(compose.read_only));
+  const [logSize, setLogSize] = useFormDraft("logSize", logOptions["max-size"]);
+  const [logFiles, setLogFiles] = useFormDraft("logFiles", logOptions["max-file"]);
+  const [caps, setCaps] = useFormDraft("caps", compose.cap_add ?? []);
+  const [readOnly, setReadOnly] = useFormDraft("readOnly", Boolean(compose.read_only));
   const readOnlyId = useId();
   return (
     <form
@@ -298,6 +310,7 @@ export function ResourceSettings(props: ServiceFormProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="内存限制"
+            pattern="[1-9][0-9]*[kmg]"
 
             value={memory}
             change={setMemory}
@@ -336,7 +349,10 @@ export function ResourceSettings(props: ServiceFormProps) {
           </div>
         </FieldSet>
         <Field>
-          <div className="flex items-center gap-1"><FieldLabel>运行权限</FieldLabel><FieldHelp name="运行权限" /></div>
+          <div className="flex items-center gap-1">
+            <FieldLabel>运行权限</FieldLabel>
+            <FieldHelp name="运行权限" />
+          </div>
           <ToggleGroup
             multiple
             variant="outline"
@@ -356,7 +372,7 @@ export function ResourceSettings(props: ServiceFormProps) {
           <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
         </Field>
         <div>
-          <Button type="submit">预览资源与权限变更</Button>
+          <Button type="submit">暂存资源与权限变更</Button>
         </div>
       </FieldGroup>
     </form>
@@ -374,7 +390,7 @@ export function MountForm({
   host: Host;
   edit: Edit;
 }) {
-  const [mounts, setMounts] = useState(service.mounts ?? []);
+  const [mounts, setMounts] = useFormDraft("mounts", service.mounts ?? []);
   const replace = (index: number, mount: Mount) =>
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
@@ -465,7 +481,7 @@ export function MountForm({
           >
             添加挂载
           </Button>
-          <Button type="submit">预览挂载变更</Button>
+          <Button type="submit">暂存挂载变更</Button>
         </div>
       </FieldGroup>
     </form>
@@ -628,7 +644,7 @@ function SiteForm({ original, host, edit }: { original: string; host: Host; edit
           </>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit">{original ? "预览站点变更" : "预览新增站点"}</Button>
+          <Button type="submit">{original ? "暂存站点变更" : "暂存新增站点"}</Button>
           {original && (
             <Button
               type="button"
@@ -637,7 +653,7 @@ function SiteForm({ original, host, edit }: { original: string; host: Host; edit
                 void edit("remove site " + original, ["caddy", "sites"], undefined, [original])
               }
             >
-              预览移除站点
+              暂存移除站点
             </Button>
           )}
         </div>

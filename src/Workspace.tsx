@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, FileCode2, Plus, Server, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,9 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { api } from "@/lib/api";
+import { DraftScope, clearFormDrafts, useFormDraft } from "./lib/form-draft";
+import { navigate, useLocationParams } from "./lib/navigation";
+import { api, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
 import { ServiceEnvironment } from "./ServiceEnvironment";
@@ -77,8 +79,10 @@ export function Workspace({
   onDeploy: (host: string) => void;
   deploying: boolean;
 }) {
-  const [selectedHost, selectHost] = useState("");
-  const hostId = selectedHost in hosts ? selectedHost : Object.keys(hosts)[0];
+  const selectedHost = useLocationParams().get("host") ?? "";
+  const selectHost = (host: string) =>
+    navigate({ host, service: undefined, tab: undefined, section: undefined });
+  const hostId = Object.hasOwn(hosts, selectedHost) ? selectedHost : Object.keys(hosts)[0];
   const host = hosts[hostId];
   if (!host)
     return (
@@ -93,7 +97,9 @@ export function Workspace({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">服务器</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+          服务器
+        </h1>
         <div className="flex flex-wrap gap-2">
           <AddHost snapshot={snapshot} onChange={onChange} />
           <Button
@@ -102,7 +108,7 @@ export function Workspace({
             disabled={deploying || host.metadata.lifecycle !== "active"}
           >
             <Terminal data-icon="inline-start" />
-            发布此主机
+            重新部署已合并配置
           </Button>
         </div>
       </div>
@@ -162,13 +168,28 @@ export function Workspace({
   );
 }
 
-type ChangeDraft = { title: string; source: string };
+type ChangeDraft = { title: string; source: string; base: string };
+function readDraft(key: string): ChangeDraft | undefined {
+  const raw = sessionStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const value = JSON.parse(raw);
+    if (
+      typeof value?.source === "string" &&
+      typeof value.base === "string" &&
+      typeof value.title === "string"
+    )
+      return value;
+  } catch {
+    /* Ignore an unreadable browser draft. */
+  }
+}
 
 function HostEditor({
   redeploy,
   path,
   hostId,
-  host,
+  host: committedHost,
   snapshot,
   onChange,
 }: {
@@ -179,41 +200,121 @@ function HostEditor({
   snapshot: Snapshot;
   onChange: (n: number) => void;
 }) {
-  const [tab, setTab] = useState("services");
+  const client = useQueryClient();
+  const params = useLocationParams();
+  const requestedTab = params.get("tab") ?? "services";
+  const tab = ["services", "sites", "settings", "source"].includes(requestedTab)
+    ? requestedTab
+    : "services";
+  const setTab = (tab: string) => navigate({ tab });
   const focusOperations = useRef(false);
   const original = snapshot.files[path];
-  const [source, setSource] = useState(original);
-  const [restart, setRestart] = useState(host.restart);
-  const [selectedService, selectService] = useState("");
+  const key = "host-draft:" + projectId + ":" + hostId;
+  const scope = key + "/" + snapshot.revision;
+  const [draft, setDraft] = useState(() => readDraft(key));
+  const stale = draft && draft.base !== original;
+  const effective = draft && !stale ? draft.source : original;
+  const parsed = useQuery({
+    queryKey: ["draft-host", scope, effective],
+    enabled: effective !== original,
+    queryFn: async () =>
+      (
+        await cue<Record<string, Host>>({
+          action: "inspect",
+          files: { ...snapshot.files, [path]: effective },
+        })
+      )[hostId],
+    staleTime: Infinity,
+  });
+  const host = parsed.data ?? committedHost;
+  const [sourceEdit, setSourceEdit] = useState<{ base: string; text: string }>();
+  const source = sourceEdit?.base === effective ? sourceEdit.text : effective;
+  const setSource = (text: string) => setSourceEdit({ base: effective, text });
+  const [restartInput, setRestart] = useState<string>();
+  const restart = restartInput ?? host.restart;
+  const selectedService = params.get("service") ?? "";
+  const selectService = (service: string) => navigate({ service });
   const services = Object.keys(host.services);
   const serviceId = services.includes(selectedService) ? selectedService : services[0];
-  const [draft, setDraft] = useState<ChangeDraft>();
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [error, setError] = useState<unknown>();
+  const view = [tab, serviceId, params.get("section")].join("/");
+  const [issue, setIssue] = useState<{ view: string; error: unknown }>();
+  const error = issue?.view === view ? issue.error : undefined;
+  const setError = (error: unknown) => setIssue({ view, error });
+  const [generation, setGeneration] = useState(0);
+  const [notice, setNotice] = useState("");
+  const staging = useRef(false);
+  const [isStaging, setIsStaging] = useState(false);
+  function discard() {
+    sessionStorage.removeItem(key);
+    clearFormDrafts(scope);
+    setDraft(undefined);
+    setSourceEdit(undefined);
+    setRestart(undefined);
+    setPreviewOpen(false);
+    setGeneration((value) => value + 1);
+    setNotice("");
+  }
   const submit = useMutation({
     mutationFn: (change: ChangeDraft) =>
-      api<{ number: number }>("changes", { revision: snapshot.revision, host: hostId, ...change }),
-    onSuccess: ({ number }) => onChange(number),
+      api<{ number: number }>("changes", {
+        revision: snapshot.revision,
+        host: hostId,
+        title: change.title,
+        source: change.source,
+      }),
+    onSuccess: ({ number }) => {
+      discard();
+      onChange(number);
+    },
   });
 
-  async function preview(updated: string, title: string) {
-    if (updated === original) throw new Error("配置没有变更。");
-    await cue({ action: "inspect", files: { ...snapshot.files, [path]: updated } });
-    submit.reset();
-    setDraft({ source: updated, title });
-    setPreviewOpen(true);
-  }
-
-  async function previewEdit(...[label, fieldPath, values, remove]: Parameters<Edit>) {
-    setError(undefined);
-    const updated = await cue<string>({
-      action: "edit",
-      source: original,
-      path: ["hosts", hostId, ...fieldPath],
-      values,
-      remove,
+  async function stage(updated: string) {
+    if (stale) throw new Error("主机配置已更新。请先核对旧草稿。");
+    if (updated === effective) throw new Error("配置没有变更。");
+    const inspected = await cue<Record<string, Host>>({
+      action: "inspect",
+      files: { ...snapshot.files, [path]: updated },
     });
-    await preview(updated, "config(" + hostId + "): " + label);
+    client.setQueryData(["draft-host", scope, updated], inspected[hostId]);
+    const change = {
+      source: updated,
+      base: original,
+      title: "config(" + hostId + "): update host configuration",
+    };
+    if (updated === original) {
+      sessionStorage.removeItem(key);
+      setDraft(undefined);
+      setNotice("草稿已恢复为当前主机配置。");
+    } else {
+      sessionStorage.setItem(key, JSON.stringify(change));
+      setDraft(change);
+      setNotice("已暂存到 " + hostId + " 的草稿。");
+    }
+    if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
+    setGeneration((value) => value + 1);
+    submit.reset();
+  }
+  async function previewEdit(...[, fieldPath, values, remove]: Parameters<Edit>) {
+    if (staging.current) throw new Error("正在暂存，请稍后重试。");
+    if (sourceEdit?.base === effective && sourceEdit.text !== effective)
+      throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
+    staging.current = true;
+    setIsStaging(true);
+    try {
+      setError(undefined);
+      const updated = await cue<string>({
+        action: "edit",
+        source: effective,
+        path: ["hosts", hostId, ...fieldPath],
+        values,
+        remove,
+      });
+      await stage(updated);
+    } finally {
+      staging.current = false;
+      setIsStaging(false);
+    }
   }
 
   const edit: Edit = async (...args) => {
@@ -226,170 +327,231 @@ function HostEditor({
 
   async function previewSource(event: FormEvent) {
     event.preventDefault();
+    if (staging.current) return;
+    staging.current = true;
+    setIsStaging(true);
     setError(undefined);
     try {
       const updated = await cue<string>({ action: "format", source });
-      await preview(updated, "config(" + hostId + "): update host");
+      await stage(updated);
+      setSourceEdit(undefined);
+      setRestart(undefined);
     } catch (caught) {
       setError(caught);
+    } finally {
+      staging.current = false;
+      setIsStaging(false);
     }
   }
 
   return (
     <section aria-label={host.metadata.name} className="flex min-w-0 flex-col gap-4">
-      <h2 className="text-lg font-semibold">{host.metadata.name}</h2>
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label="服务器配置" className="h-auto flex-wrap">
-          <TabsTrigger value="services">服务</TabsTrigger>
-          <TabsTrigger value="sites">站点</TabsTrigger>
-          <TabsTrigger value="settings">主机设置</TabsTrigger>
-          <TabsTrigger value="source">CUE</TabsTrigger>
-        </TabsList>
-        <TabsContent value="services" className="pt-2">
-          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(220px,0.8fr)_minmax(0,2fr)]">
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle>服务</CardTitle>
-                <CardAction>
-                  <NewService
-                    host={host}
-                    edit={(id, value) =>
-                      previewEdit("add service " + id, ["services"], { [id]: value })
-                    }
-                  />
-                </CardAction>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3 px-2">
-                {services.length === 0 ? (
-                  <p className="px-2 text-sm text-muted-foreground">暂无服务。</p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>名称</TableHead>
-                        <TableHead>网络</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {services.map((id) => (
-                        <TableRow
-                          key={id}
-                          className="cursor-pointer"
-                          data-state={id === serviceId ? "selected" : undefined}
-                          onClick={() => selectService(id)}
-                        >
-                          <TableCell>
-                            <Button variant="ghost" size="sm" aria-pressed={id === serviceId}>
-                              {id}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {host.services[id].compose.networks?.join(" · ") ??
-                              host.services[id].compose.network_mode ??
-                              "默认"}
-                          </TableCell>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{host.metadata.name}</h2>
+        {draft && (
+          <Button disabled={isStaging} onClick={() => setPreviewOpen(true)}>
+            审阅主机草稿
+          </Button>
+        )}
+      </div>
+      {stale && (
+        <p role="alert">
+          主机配置已更新，草稿基线已过期。可在审阅窗口查看原差异，复制需要的修改后重新暂存。
+        </p>
+      )}
+      <Issue error={parsed.error} />
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      {effective !== original && parsed.isPending ? (
+        <p role="status">正在恢复主机草稿…</p>
+      ) : (
+        <Tabs
+          key={generation}
+          value={tab}
+          onValueChange={(value) => {
+            setError(undefined);
+            setTab(value);
+          }}
+        >
+          <TabsList aria-label="服务器配置" className="h-auto flex-wrap">
+            <TabsTrigger value="services">服务</TabsTrigger>
+            <TabsTrigger value="sites">站点</TabsTrigger>
+            <TabsTrigger value="settings">主机设置</TabsTrigger>
+            <TabsTrigger value="source">CUE</TabsTrigger>
+          </TabsList>
+          <TabsContent value="services" className="pt-2">
+            <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(220px,0.8fr)_minmax(0,2fr)]">
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle>服务</CardTitle>
+                  <CardAction>
+                    <NewService
+                      host={host}
+                      edit={(id, value) =>
+                        previewEdit("add service " + id, ["services"], { [id]: value })
+                      }
+                    />
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3 px-2">
+                  {services.length === 0 ? (
+                    <p className="px-2 text-sm text-muted-foreground">暂无服务。</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>名称</TableHead>
+                          <TableHead>网络</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
+                      </TableHeader>
+                      <TableBody>
+                        {services.map((id) => (
+                          <TableRow
+                            key={id}
+                            className="cursor-pointer"
+                            data-state={id === serviceId ? "selected" : undefined}
+                            onClick={() => {
+                              setError(undefined);
+                              selectService(id);
+                            }}
+                          >
+                            <TableCell>
+                              <Button variant="ghost" size="sm" aria-pressed={id === serviceId}>
+                                {id}
+                              </Button>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {host.services[id].compose.networks?.join(" · ") ??
+                                host.services[id].compose.network_mode ??
+                                "默认"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+              {serviceId && (
+                <DraftScope.Provider value={scope + "/" + serviceId}>
+                  <ServiceEditor
+                    key={serviceId}
+                    environment={
+                      committedHost.services[serviceId] ? (
+                        <ServiceEnvironment
+                          hostId={hostId}
+                          revision={snapshot.revision}
+                          host={committedHost}
+                          serviceId={serviceId}
+                          configureHost={() => {
+                            focusOperations.current = true;
+                            setTab("settings");
+                          }}
+                          redeploy={redeploy}
+                        />
+                      ) : (
+                        <p>合并服务配置后即可写入环境变量。</p>
+                      )
+                    }
+                    serviceId={serviceId}
+                    host={host}
+                    edit={edit}
+                    clearError={() => setError(undefined)}
+                  />
+                </DraftScope.Provider>
+              )}
+            </div>
+          </TabsContent>
+          <TabsContent value="sites" className="pt-2">
+            <SiteSettings host={host} edit={edit} />
+          </TabsContent>
+          <TabsContent value="settings" className="flex flex-col gap-4 pt-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>主机设置</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void edit("update restart policy", [], { restart });
+                  }}
+                >
+                  <FieldGroup>
+                    <EnumField
+                      label="重启策略"
+                      value={restart}
+                      values={options.restart}
+                      change={setRestart}
+                    />
+                    <div>
+                      <Button type="submit">暂存变更</Button>
+                    </div>
+                  </FieldGroup>
+                </form>
               </CardContent>
             </Card>
-            {serviceId && (
-              <ServiceEditor
-                key={serviceId}
-                environment={
-                  <ServiceEnvironment
-                    hostId={hostId}
-                    revision={snapshot.revision}
-                    host={host}
-                    serviceId={serviceId}
-                    configureHost={() => {
-                      focusOperations.current = true;
-                      setTab("settings");
-                    }}
-                    redeploy={redeploy}
-                  />
+            <section
+              aria-label="部署连接与运维"
+              tabIndex={-1}
+              ref={(node) => {
+                if (node && focusOperations.current) {
+                  focusOperations.current = false;
+                  node.focus();
+                  node.scrollIntoView({ block: "start" });
                 }
-                serviceId={serviceId}
-                host={host}
-                edit={edit}
+              }}
+            >
+              <HostOperations
+                hostId={hostId}
+                host={committedHost}
+                snapshot={snapshot}
+                onChange={onChange}
               />
-            )}
-          </div>
-        </TabsContent>
-        <TabsContent value="sites" className="pt-2">
-          <SiteSettings host={host} edit={edit} />
-        </TabsContent>
-        <TabsContent value="settings" className="flex flex-col gap-4 pt-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>主机设置</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void edit("update restart policy", [], { restart });
-                }}
-              >
-                <FieldGroup>
-                  <EnumField
-                    label="重启策略"
-                    value={restart}
-                    values={options.restart}
-                    change={setRestart}
-                  />
-                  <div>
-                    <Button type="submit">预览变更</Button>
-                  </div>
-                </FieldGroup>
-              </form>
-            </CardContent>
-          </Card>
-          <section
-            aria-label="部署连接与运维"
-            tabIndex={-1}
-            ref={(node) => {
-              if (node && focusOperations.current) {
-                focusOperations.current = false;
-                node.focus();
-                node.scrollIntoView({ block: "start" });
-              }
-            }}
-          >
-            <HostOperations hostId={hostId} host={host} snapshot={snapshot} onChange={onChange} />
-          </section>
-        </TabsContent>
-        <TabsContent value="source" className="pt-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>CUE 源文件</CardTitle>
-              <CardDescription className="font-mono">{path}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={previewSource}>
-                <FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="cue-source">主机配置</FieldLabel>
-                    <Textarea
-                      id="cue-source"
-                      rows={12}
-                      value={source}
-                      onChange={(event) => setSource(event.target.value)}
-                      spellCheck={false}
-                      className="font-mono"
-                    />
-                  </Field>
-                  <div>
-                    <Button type="submit">格式化并预览</Button>
-                  </div>
-                </FieldGroup>
-              </form>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+            </section>
+          </TabsContent>
+          <TabsContent value="source" className="pt-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>CUE 源文件</CardTitle>
+                <CardDescription className="font-mono">{path}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={previewSource}>
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="cue-source">主机配置</FieldLabel>
+                      <Textarea
+                        id="cue-source"
+                        rows={12}
+                        value={source}
+                        onChange={(event) => setSource(event.target.value)}
+                        spellCheck={false}
+                        className="font-mono"
+                      />
+                    </Field>
+                    <div>
+                      <Button type="submit">格式化并暂存</Button>
+                      {source !== effective && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setSourceEdit(undefined)}
+                        >
+                          还原输入
+                        </Button>
+                      )}
+                    </div>
+                  </FieldGroup>
+                </form>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      )}
       <Issue error={error} />
       <Dialog
         open={previewOpen}
@@ -407,9 +569,9 @@ function HostEditor({
             className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-4xl"
           >
             <DialogHeader className="pr-8">
-              <DialogTitle>变更预览</DialogTitle>
+              <DialogTitle>{hostId} 的主机草稿</DialogTitle>
               <DialogDescription className="wrap-anywhere font-mono">
-                {draft.title}
+                合并此变更请求后，Actions 会部署本次暂存的配置。
               </DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
@@ -420,11 +582,23 @@ function HostEditor({
                 tabIndex={0}
                 className="min-h-0 overflow-auto overscroll-contain rounded-lg bg-muted p-3 text-xs"
               >
-                {createTwoFilesPatch(path, path, original, draft.source)}
+                {createTwoFilesPatch(path, path, draft.base, draft.source)}
               </pre>
             </div>
             <DialogFooter>
-              <Button onClick={() => submit.mutate(draft)} disabled={submit.isPending}>
+              <Button
+                variant="outline"
+                disabled={submit.isPending}
+                onClick={() => {
+                  if (window.confirm("丢弃此主机的暂存草稿？")) discard();
+                }}
+              >
+                丢弃草稿
+              </Button>
+              <Button
+                onClick={() => submit.mutate(draft)}
+                disabled={submit.isPending || Boolean(stale) || parsed.isError || parsed.isPending}
+              >
                 {submit.isPending ? "正在创建…" : "创建变更请求"}
               </Button>
             </DialogFooter>
@@ -446,20 +620,33 @@ function ServiceEditor({
   serviceId,
   host,
   environment,
+  clearError,
   edit,
 }: {
   environment: ReactNode;
+  clearError: () => void;
   serviceId: string;
   host: Host;
   edit: Edit;
 }) {
   const service = host.services[serviceId];
-  const [section, setSection] = useState<SettingsSection>("image");
-  const [visitedEnvironment, setVisitedEnvironment] = useState(false);
+  const sectionParam = useLocationParams().get("section");
+  const section = (
+    ["image", "network", "startup", "environment", "resources", "mounts"].includes(
+      sectionParam ?? "",
+    )
+      ? sectionParam
+      : "image"
+  ) as SettingsSection;
+  const setSection = (section: string) => {
+    clearError();
+    navigate({ section });
+  };
+  const [visitedEnvironment, setVisitedEnvironment] = useState(section === "environment");
   const formProps = { serviceId, service, host, edit };
-  const [image, setImage] = useState(service.image);
+  const [image, setImage] = useFormDraft("image", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
-  const [ports, setPorts] = useState(service.ports);
+  const [ports, setPorts] = useFormDraft("ports", service.ports);
   const [portError, setPortError] = useState("");
 
   function updateImage(field: keyof Service["image"], value: string) {
@@ -524,7 +711,7 @@ function ServiceEditor({
         >
           <TabsList
             aria-label="服务配置"
-            className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto @lg:inline-flex @lg:w-fit"
+            className="grid w-full grid-cols-3 [@media(pointer:coarse)]:[&>button]:min-h-11 group-data-horizontal/tabs:h-auto @lg:inline-flex @lg:w-fit"
           >
             <TabsTrigger value="image">镜像</TabsTrigger>
             <TabsTrigger value="network">网络和端口</TabsTrigger>
@@ -571,7 +758,7 @@ function ServiceEditor({
                 <div>
                   <Button type="submit">
                     <FileCode2 data-icon="inline-start" />
-                    预览变更
+                    暂存变更
                   </Button>
                 </div>
               </FieldGroup>
@@ -686,7 +873,7 @@ function ServiceEditor({
                       添加端口
                     </Button>
                     <Button type="submit" disabled={ports === undefined}>
-                      预览端口变更
+                      暂存端口变更
                     </Button>
                   </div>
                   <Issue error={portError} />
@@ -695,7 +882,7 @@ function ServiceEditor({
             </TabsContent>
           )}
           <TabsContent keepMounted value="environment" className="pt-4">
-            {visitedEnvironment && environment}
+            {(visitedEnvironment || section === "environment") && environment}
           </TabsContent>
           <TabsContent keepMounted value="startup" className="pt-4">
             <StartupSettings {...formProps} />
@@ -754,7 +941,7 @@ function NewService({
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>添加服务</DialogTitle>
-          <DialogDescription>配置镜像和网络，然后预览清单变更。</DialogDescription>
+          <DialogDescription>配置镜像和网络，然后暂存到主机草稿。</DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
@@ -781,7 +968,7 @@ function NewService({
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" disabled={!networks.length || add.isPending}>
-              预览新增服务
+              暂存新增服务
             </Button>
           </DialogFooter>
         </form>

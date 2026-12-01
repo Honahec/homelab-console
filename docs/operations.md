@@ -93,6 +93,8 @@ disposable administrative SSH key. When ready, merge its service configuration.
 The private deploy workflow selects active hosts and records their verification
 results. Keep application values under `/srv/homelab/env/` on the server.
 
+Stage configuration changes across a host’s services and tabs, then review the combined host diff and open one pull request. Staged changes survive refreshes in the same browser tab. After merging, the deployment workflow applies the combined configuration. For environment values, finish the encrypted writes before merging or redeploying.
+
 In **Services → Environment variables**, each declared container
 variable shows its source. Select **Set new value** beside the container variable. If it references several
 host variables, choose the one to update in the dialog. The browser encrypts the value
