@@ -35,6 +35,13 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Table,
@@ -413,38 +420,64 @@ function HostEditor({
                   {services.length === 0 ? (
                     <p className="px-2 text-sm text-muted-foreground">暂无服务。</p>
                   ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>名称</TableHead>
-                          <TableHead>网络</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {services.map((id) => (
-                          <TableRow
-                            key={id}
-                            className="cursor-pointer"
-                            data-state={id === serviceId ? "selected" : undefined}
-                            onClick={() => {
+                    <>
+                      <div className="px-2 xl:hidden">
+                        <Select
+                          value={serviceId}
+                          onValueChange={(id) => {
+                            if (id) {
                               setError(undefined);
                               selectService(id);
-                            }}
-                          >
-                            <TableCell>
-                              <Button variant="ghost" size="sm" aria-pressed={id === serviceId}>
+                            }
+                          }}
+                        >
+                          <SelectTrigger aria-label="选择服务" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {services.map((id) => (
+                              <SelectItem key={id} value={id}>
                                 {id}
-                              </Button>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {host.services[id].compose.networks?.join(" · ") ??
-                                host.services[id].compose.network_mode ??
-                                "默认"}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="hidden xl:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>名称</TableHead>
+                              <TableHead>网络</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {services.map((id) => (
+                              <TableRow
+                                key={id}
+                                className="cursor-pointer"
+                                data-state={id === serviceId ? "selected" : undefined}
+                                onClick={() => {
+                                  setError(undefined);
+                                  selectService(id);
+                                }}
+                              >
+                                <TableCell>
+                                  <Button variant="ghost" size="sm" aria-pressed={id === serviceId}>
+                                    {id}
+                                  </Button>
+                                </TableCell>
+                                <TableCell className="text-muted-foreground">
+                                  {host.services[id].compose.networks?.join(" · ") ??
+                                    host.services[id].compose.network_mode ??
+                                    "默认"}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </>
                   )}
                 </CardContent>
               </Card>

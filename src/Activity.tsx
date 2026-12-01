@@ -306,7 +306,16 @@ export function Deployments({
   onChange: (pull: number) => void;
 }) {
   const selected = positiveId(useLocationParams().get("run"));
-  const select = (run?: number) => navigate({page:"deployments",run});
+  function openRun(run: number) {
+    navigate({ page: "deployments", run }, {
+      replace: selected !== undefined,
+      state: { fromDeploymentList: selected === undefined || history.state?.fromDeploymentList === true },
+    });
+  }
+  function closeRun() {
+    if (history.state?.fromDeploymentList) history.back();
+    else navigate({ page: "deployments", run: undefined }, { replace: true });
+  }
   const popup = useRef<HTMLDivElement>(null);
   const runs = useQuery({
     queryKey: ["deployments"],
@@ -317,7 +326,7 @@ export function Deployments({
     <div className="flex min-w-0 flex-col gap-4">
       <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">部署记录</h1>
       <Issue error={runs.error} />
-      <Dialog open={selected !== undefined} onOpenChange={open=>{if (!open) select(undefined);}}>
+      <Dialog open={selected !== undefined} onOpenChange={(open) => { if (!open && selected !== undefined) closeRun(); }}>
         <Card>
           <CardHeader>
             <CardTitle>GitHub Actions</CardTitle>
@@ -357,7 +366,7 @@ export function Deployments({
                               className="h-auto max-w-full flex-col items-start gap-1 px-0 py-1 text-left text-base/6 whitespace-normal"
                             />
                           }
-                          onClick={() => select(run.id)}
+                          onClick={() => openRun(run.id)}
                         >
                           <span className="wrap-anywhere">{run.source.title}</span>
                           <span className="text-sm font-normal text-muted-foreground">
@@ -398,7 +407,7 @@ export function Deployments({
               id={selected}
               revision={revision}
               onChange={onChange}
-              onDispatch={(next) => { if (Number(new URLSearchParams(location.search).get("run")) === selected) select(next); }}
+              onDispatch={(next) => { if (Number(new URLSearchParams(location.search).get("run")) === selected) openRun(next); }}
             />
           </DialogContent>
         )}
