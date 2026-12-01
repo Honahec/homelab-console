@@ -444,6 +444,7 @@ function deploymentSource(
 }
 
 app.get("/api/deployments", async (c) => {
+  const page = numberSchema.parse(c.req.query("page") ?? 1);
   const { owner, repo, client } = repository(c);
   const [runs, pulls, skipped] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
@@ -452,6 +453,7 @@ app.get("/api/deployments", async (c) => {
       workflow_id: "deploy.yml",
       branch: defaultBranch,
       per_page: 30,
+      page,
     }),
     client
       .request("GET /repos/{owner}/{repo}/pulls", {
@@ -474,6 +476,7 @@ app.get("/api/deployments", async (c) => {
       .map((pull) => [pull.merge_commit_sha, pull]),
   );
   return c.json({
+    hasNextPage: runs.headers.link?.includes('rel="next"') ?? false,
     runs: runs.data.workflow_runs.map((run) => ({
       id: run.id,
       revision: run.head_sha,

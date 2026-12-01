@@ -60,7 +60,7 @@ function mockGitHub(t, handle) {
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const key = options.method + " " + new URL(url).pathname;
     calls.push(key);
-    const result = handle(key, options.body && JSON.parse(options.body));
+    const result = handle(key, options.body && JSON.parse(options.body), new URL(url));
     assert.notEqual(result, undefined, key);
     const response = result instanceof Response ? result :
       Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
@@ -97,6 +97,36 @@ test("bind verifies private layout and rejects stale tabs and changed visibility
     calls.filter((key) => key.endsWith("/pulls")),
     ["GET /repos/tester/lab/pulls"],
   );
+});
+
+test("deployment history follows workflow run pages and stops at the last page", async (t) => {
+  const pages = [];
+  mockGitHub(t, (key, _body, url) => {
+    if (key.endsWith("/actions/workflows/deploy.yml/runs")) {
+      const page = url.searchParams.get("page");
+      pages.push(page);
+      assert.equal(url.searchParams.get("branch"), "main");
+      assert.equal(url.searchParams.get("per_page"), "30");
+      const headers = page === "1" ? { Link: '<https://api.github.com/example?page=2>; rel="next"' } : {};
+      return Response.json({ workflow_runs: [{ id: Number(page), display_title: "Example deployment" }] }, { headers });
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/actions/artifacts": { artifacts: [] },
+      "GET /repos/tester/lab/pulls": [],
+    })[key];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const first = await (await request("deployments", undefined, "9")).json();
+  assert.equal(first.hasNextPage, true);
+  assert.equal(first.runs[0].id, 1);
+  const last = await (await request("deployments?page=2", undefined, "9")).json();
+  assert.equal(last.hasNextPage, false);
+  assert.equal(last.runs[0].id, 2);
+  assert.equal((await request("deployments?page=0", undefined, "9")).status, 400);
+  assert.deepEqual(pages, ["1", "2"]);
 });
 
 test("create seeds only a new private project and resumes after environment setup fails", async (t) => {

@@ -297,7 +297,12 @@ export function Deployments({
   onChange: (pull: number) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const selected = positiveId(useLocationParams().get("run"));
+  const params = useLocationParams();
+  const selected = positiveId(params.get("run"));
+  const page = positiveId(params.get("historyPage")) ?? 1;
+  function goToPage(next: number) {
+    navigate({ historyPage: next === 1 ? undefined : next });
+  }
   function openRun(run: number) {
     navigate({ page: "deployments", run }, {
       replace: selected !== undefined,
@@ -310,8 +315,8 @@ export function Deployments({
   }
   const popup = useRef<HTMLDivElement>(null);
   const runs = useQuery({
-    queryKey: ["deployments"],
-    queryFn: () => api<{ runs: Run[] }>("deployments"),
+    queryKey: ["deployments", "list", page],
+    queryFn: () => api<{ runs: Run[]; hasNextPage: boolean }>(`deployments?page=${page}`),
     refetchInterval: 10000,
   });
   return (
@@ -320,13 +325,24 @@ export function Deployments({
       <Issue error={runs.error} />
       <Dialog open={selected !== undefined} onOpenChange={(open) => { if (!open && selected !== undefined) closeRun(); }}>
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>GitHub Actions</CardTitle>
+            {(page > 1 || runs.data?.hasNextPage) && (
+              <nav aria-label={t("activity.deploymentPagination")} className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={page === 1} onClick={() => goToPage(page - 1)}>
+                  {t("activity.previousPage")}
+                </Button>
+                <span aria-live="polite" className="text-sm tabular-nums">{t("activity.pageNumber", { page })}</span>
+                <Button size="sm" variant="outline" disabled={!runs.data?.hasNextPage} onClick={() => goToPage(page + 1)}>
+                  {t("activity.nextPage")}
+                </Button>
+              </nav>
+            )}
           </CardHeader>
           <CardContent className="@container">
             {runs.isError && !runs.data ? <Button variant="outline" onClick={()=>void runs.refetch()}>{t("activity.retryLoadingDeployments")}</Button> : runs.isPending ? (
               <Spinner aria-label={t("activity.loadingDeployments")} />
-            ) : !runs.data?.runs.length ? <p>{t("activity.noDeploymentsYet")}</p> : (
+            ) : !runs.data?.runs.length ? <p>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</p> : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -444,7 +460,7 @@ function DeploymentDetail({
       api<{ id: number }>("deployments", target),
     onSuccess: ({ id: nextRun }) => {
       onDispatch(nextRun);
-      void client.invalidateQueries({ queryKey: ["deployments"], exact: true });
+      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
     },
   });
   const run = useQuery({
