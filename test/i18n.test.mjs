@@ -34,11 +34,11 @@ test("service counts follow each language's plural rules without fallback", asyn
       "zh-CN": { translation: zh },
     },
   });
-  const render = (count) => i18n.t("workspace.serviceCount", { id: "demo", count });
-  assert.equal(render(1), "demo · 1 service");
-  assert.equal(render(2), "demo · 2 services");
+  const render = (count) => i18n.t("workspace.serviceCount", { count });
+  assert.equal(render(1), "1 service");
+  assert.equal(render(2), "2 services");
   await i18n.changeLanguage("zh-CN");
-  assert.equal(render(1), "demo · 1 个服务");
+  assert.equal(render(1), "1 个服务");
 });
 
 test("release notes select the requested language and retain older entries", () => {

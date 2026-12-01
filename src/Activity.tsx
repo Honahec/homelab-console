@@ -465,10 +465,10 @@ export function Deployments({
                           onClick={() => openRun(run.id)}
                         >
                           <span className="wrap-anywhere">{run.source.title}</span>
-                          <span className="text-sm font-normal text-muted-foreground">
-                            {run.source.pull && <span>PR #{run.source.pull} · </span>}
-                            {run.source.manual && <span>{t("activity.manualDeployment")}</span>}#
-                            {run.id}
+                          <span className="flex flex-wrap gap-x-3 text-sm font-normal text-muted-foreground">
+                            <span>{t("operations.run", { id: run.id })}</span>
+                            {run.source.pull && <span>PR #{run.source.pull}</span>}
+                            {run.source.manual && <span>{t("activity.manualDeploymentDetail")}</span>}
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
@@ -642,10 +642,16 @@ function DeploymentDetail({
         </div>
       )}
       {failedJobs.map(entry => (
-        <div key={entry.id} className="text-sm">
-          <p className="font-medium">{t("activity.jobFailed", { name: entry.name })}</p>
-          {entry.failedStep && <p>{t("activity.failedStep", { step: entry.failedStep })}</p>}
-          {job === entry.id && log.data?.reason && <p>{t("diagnosis." + log.data.reason)}</p>}
+        <div key={entry.id} className="grid gap-2 text-sm">
+          {job === entry.id && log.data?.reason && <p className="font-medium">{t("diagnosis." + log.data.reason)}</p>}
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+            <dt className="text-muted-foreground">{t("activity.jobFailed")}</dt>
+            <dd className="wrap-anywhere">{entry.name}</dd>
+            {entry.failedStep && <>
+              <dt className="text-muted-foreground">{t("activity.failedStep")}</dt>
+              <dd className="wrap-anywhere">{entry.failedStep}</dd>
+            </>}
+          </dl>
         </div>
       ))}
       {entries.isError && (

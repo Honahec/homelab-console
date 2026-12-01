@@ -141,8 +141,9 @@ export function Workspace({
                   <Server aria-hidden="true" className="size-4 shrink-0" />
                   {item.metadata.name}
                 </FieldTitle>
-                <FieldDescription>
-                  {t("workspace.serviceCount", { id, count: Object.keys(item.services).length })}
+                <FieldDescription className="flex flex-wrap gap-x-3">
+                  <span className="font-mono">{id}</span>
+                  <span>{t("workspace.serviceCount", { count: Object.keys(item.services).length })}</span>
                 </FieldDescription>
                 {["pending", "retiring"].includes(item.metadata.lifecycle) && (
                   <Badge variant="secondary">
@@ -503,7 +504,7 @@ function HostEditor({
                                   </Button>
                                 </TableCell>
                                 <TableCell className="text-muted-foreground">
-                                  {host.services[id].compose.networks?.join(" · ") ??
+                                  {host.services[id].compose.networks?.join(t("workspace.listSeparator")) ??
                                     host.services[id].compose.network_mode ??
                                     t("controls.default")}
                                 </TableCell>

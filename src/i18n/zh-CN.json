@@ -47,7 +47,6 @@
     "deployment": "部署内容",
     "revision": "版本",
     "started": "开始时间",
-    "manualDeployment": "手动发布 ·",
     "runSelected": "运行 #{{selected}}",
     "hostDeploymentResultsAndJobLogs": "主机部署结果和任务日志",
     "runResults": "运行结果",
@@ -73,8 +72,8 @@
     "cancel": "取消",
     "cleaningUp": "正在清理…",
     "cleanUp": "清理",
-    "jobFailed": "失败作业 · {{name}}",
-    "failedStep": "失败步骤 · {{step}}"
+    "jobFailed": "失败作业",
+    "failedStep": "失败步骤"
   },
   "forms": {
     "removeService": "移除服务",
@@ -455,7 +454,8 @@
     "addService": "添加服务",
     "serviceName": "服务名",
     "stageNewService": "暂存新增服务",
-    "serviceCount_other": "{{id}} · {{count}} 个服务"
+    "serviceCount_other": "{{count}} 个服务",
+    "listSeparator": "、"
   },
   "breadcrumb": {
     "breadcrumb": "面包屑导航",
@@ -587,7 +587,7 @@
   },
   "operations": {
     "failedRun": "部署失败",
-    "requestId": "请求 ID · {{id}}",
+    "requestId": "请求 ID",
     "title": "操作日志",
     "recent": "最近项目请求",
     "failedOnly": "仅看失败",
@@ -596,7 +596,11 @@
     "noFailures": "本页没有失败请求。",
     "empty": "本页暂无操作记录。",
     "run": "运行 #{{id}}",
-    "details": "请求详情"
+    "details": "请求详情",
+    "httpStatus": "HTTP 状态码",
+    "duration": "耗时",
+    "endpoint": "接口",
+    "requestFailed": "请求失败"
   },
   "diagnosis": {
     "deploymentFailed": "GitHub Actions 报告部署失败或超时，请打开对应运行查看失败步骤。",

@@ -67,7 +67,10 @@ export function Issue({ error }: { error: unknown }) {
             ? error.message
             : String(error)}
         {error instanceof ApiError && error.requestId && (
-          <span className="font-mono text-xs">{t("operations.requestId", { id: error.requestId })}</span>
+          <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            <span>{t("operations.requestId")}</span>
+            <code>{error.requestId}</code>
+          </span>
         )}
       </AlertDescription>
     </Alert>

@@ -280,7 +280,7 @@ export default function App() {
               {config.data && (
                 <Badge variant="outline" className="font-mono">
                   <GitBranch data-icon="inline-start" />
-                  main · {config.data.snapshot.revision.slice(0, 7)}
+                  <span>main</span> <span className="text-muted-foreground">{config.data.snapshot.revision.slice(0, 7)}</span>
                 </Badge>
               )}
             </div>

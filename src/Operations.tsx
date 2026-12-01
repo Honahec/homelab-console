@@ -66,15 +66,13 @@ export function Operations() {
                 return (
                   <li key={entry.requestId} className="flex flex-col gap-1.5 py-3 first:pt-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={entry.status >= 400 ? "destructive" : "secondary"}>
-                        {entry.status}
-                      </Badge>
                       <span className="font-medium">
                         {t("operationNames." + action, {
                           defaultValue: action,
                           nsSeparator: false,
                         })}
                       </span>
+                      {entry.status >= 400 && <Badge variant="destructive">{t("operations.requestFailed")}</Badge>}
                       {entry.diagnosis && (
                         <Badge variant="destructive">{t("operations.failedRun")}</Badge>
                       )}
@@ -117,17 +115,20 @@ export function Operations() {
                         {new Date(entry.time).toLocaleString(i18n.language)}
                       </time>
                       <span>{entry.actor}</span>
-                      <span>{entry.durationMs} ms</span>
-                      <details>
-                        <summary className="cursor-pointer">{t("operations.details")}</summary>
-                        <div className="flex flex-col font-mono text-xs">
-                          <span>
-                            {entry.method} {entry.route}
-                          </span>
-                          <span>{entry.requestId}</span>
-                        </div>
-                      </details>
                     </div>
+                    <details className="text-sm">
+                      <summary className="w-fit cursor-pointer">{t("operations.details")}</summary>
+                      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+                        <dt className="text-muted-foreground">{t("operations.endpoint")}</dt>
+                        <dd className="wrap-anywhere font-mono">{entry.method} {entry.route}</dd>
+                        <dt className="text-muted-foreground">{t("operations.httpStatus")}</dt>
+                        <dd>{entry.status}</dd>
+                        <dt className="text-muted-foreground">{t("operations.duration")}</dt>
+                        <dd>{entry.durationMs} ms</dd>
+                        <dt className="text-muted-foreground">{t("operations.requestId")}</dt>
+                        <dd className="wrap-anywhere font-mono">{entry.requestId}</dd>
+                      </dl>
+                    </details>
                   </li>
                 );
               })}

@@ -47,7 +47,6 @@
     "deployment": "Deployment",
     "revision": "Revision",
     "started": "Started",
-    "manualDeployment": "Manual deployment · ",
     "runSelected": "Run #{{selected}}",
     "hostDeploymentResultsAndJobLogs": "Host deployment results and job logs",
     "runResults": "Run results",
@@ -73,8 +72,8 @@
     "cancel": "Cancel",
     "cleaningUp": "Cleaning up…",
     "cleanUp": "Clean up",
-    "jobFailed": "Failed job · {{name}}",
-    "failedStep": "Failed step · {{step}}"
+    "jobFailed": "Failed job",
+    "failedStep": "Failed step"
   },
   "forms": {
     "removeService": "Remove service",
@@ -455,8 +454,9 @@
     "addService": "Add service",
     "serviceName": "Service name",
     "stageNewService": "Stage new service",
-    "serviceCount_other": "{{id}} · {{count}} services",
-    "serviceCount_one": "{{id}} · {{count}} service"
+    "serviceCount_other": "{{count}} services",
+    "serviceCount_one": "{{count}} service",
+    "listSeparator": ", "
   },
   "breadcrumb": {
     "breadcrumb": "Breadcrumb",
@@ -588,7 +588,7 @@
   },
   "operations": {
     "failedRun": "Failed run",
-    "requestId": "Request ID · {{id}}",
+    "requestId": "Request ID",
     "title": "Operation log",
     "recent": "Recent project requests",
     "failedOnly": "Failures only",
@@ -597,7 +597,11 @@
     "noFailures": "No failed requests on this page.",
     "empty": "No requests on this page.",
     "run": "Run #{{id}}",
-    "details": "Request details"
+    "details": "Request details",
+    "httpStatus": "HTTP status",
+    "duration": "Duration",
+    "endpoint": "Endpoint",
+    "requestFailed": "Request failed"
   },
   "diagnosis": {
     "deploymentFailed": "GitHub Actions reported a failed or timed-out deployment. Open its run for the failed step.",
