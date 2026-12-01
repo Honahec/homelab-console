@@ -315,7 +315,7 @@ export function HostOperations({
               href={runUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
+              className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
             >
               {showTask ? "查看任务" : "最近运行"}
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
@@ -537,7 +537,7 @@ export function HostOperations({
                             <p>
                               在空目录中运行。此密钥专供无人值守初始化使用，命令会将口令设为空。
                             </p>
-                            <code className="select-all rounded bg-muted px-2 py-1.5 text-xs wrap-anywhere">
+                            <code className="select-all rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
                               {`ssh-keygen -t ed25519 -N '' -f ./bootstrap-${hostId}`}
                             </code>
                           </div>
@@ -687,7 +687,7 @@ function AgeInstall() {
   return (
     <div className="mt-2 grid gap-1.5">
       <span>Debian / Ubuntu 可用管理员账号执行</span>
-      <code className="rounded bg-muted px-2 py-1.5 text-xs wrap-anywhere">
+      <code className="rounded bg-muted px-2 py-1.5 text-sm/6 wrap-anywhere">
         sudo apt-get update &amp;&amp; sudo apt-get install -y age
       </code>
       <span>

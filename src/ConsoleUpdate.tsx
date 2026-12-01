@@ -147,7 +147,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
         {!reload && info?.deployment && <DeploymentProgress deployment={info.deployment} />}
         {!reload && info && !available && <p>当前没有可安装的更新。</p>}
         {info?.releases.map(({ tag, notes }) => (
-          <section key={tag} className="grid gap-2">
+          <section key={tag} className="grid gap-2 text-base/6">
             <a
               className="font-medium underline"
               href={project + "/releases/tag/" + tag}

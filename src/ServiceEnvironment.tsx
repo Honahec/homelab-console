@@ -95,7 +95,7 @@ export function ServiceEnvironment({
               >
                 <div className="grid gap-x-4 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @lg:items-center">
                   <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
-                  <span className="text-xs/4 text-muted-foreground">{sourceLabel}</span>
+                  <span className="text-sm/5 text-muted-foreground">{sourceLabel}</span>
                 </div>
                 {writable.length > 0 && (
                   <Button
@@ -174,7 +174,7 @@ export function ServiceEnvironment({
                       <RadioGroupItem value={source.key} disabled={!source.file} />
                       <code className="wrap-anywhere">{source.key}</code>
                       {!source.file && (
-                        <span className="text-xs text-muted-foreground">未声明</span>
+                        <span className="text-sm text-muted-foreground">未声明</span>
                       )}
                     </label>
                   ))}

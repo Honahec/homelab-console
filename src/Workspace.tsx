@@ -578,7 +578,7 @@ function HostEditor({
                 role="region"
                 aria-label="配置差异"
                 tabIndex={0}
-                className="min-h-0 overflow-auto overscroll-contain rounded-lg bg-muted p-3 text-xs"
+                className="min-h-0 overflow-auto overscroll-contain rounded-lg bg-muted p-3 text-sm/6"
               >
                 {createTwoFilesPatch(path, path, draft.base, draft.source)}
               </pre>
