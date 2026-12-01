@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export function SectionActions({ revert, disabled }: { revert: ReactNode; disabled?: boolean }) {
+export function SectionActions({ revert, disabled }: { revert: ReactNode; disabled: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t pt-4">
       <Button type="submit" disabled={disabled}>
