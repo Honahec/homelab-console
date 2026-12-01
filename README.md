@@ -2,13 +2,14 @@
 
 **English** | [中文](README.zh.md)
 
-Manage all your homelab hosts and containerized services from one console.
-Define each host’s services in CUE and deploy them together with Docker Compose.
+Manage your virtual private servers (VPS), home servers and the services they run
+from one console.
+Define each server’s services in CUE and deploy them together with Docker Compose.
 The console runs on Cloudflare Workers, and GitHub Actions deploys over SSH,
-so your hosts need no always-on management agent.
+so your servers need no always-on management agent.
 
 Sign in with GitHub to create or connect a private repository. Review
-configuration changes in pull requests and keep your host inventory,
+configuration changes in pull requests and keep your server inventory,
 environment secrets and deployment history in the same project.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
