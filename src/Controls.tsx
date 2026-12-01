@@ -1,6 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useId } from "react";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Combobox,
@@ -33,11 +33,13 @@ export function EnumField({
   label,
   value,
   values,
+  hint,
   change,
 }: {
   label: string;
   value: string;
   values: string[];
+  hint?: string;
   change: (value: string) => void;
 }) {
   const id = useId();
@@ -50,8 +52,12 @@ export function EnumField({
           if (next !== null) change(next);
         }}
       >
-        <SelectTrigger id={id} aria-label={label}>
-          <SelectValue />
+        <SelectTrigger
+          id={id}
+          aria-label={label}
+          aria-describedby={hint ? id + "-hint" : undefined}
+        >
+          <SelectValue>{value || "默认"}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
@@ -63,6 +69,7 @@ export function EnumField({
           </SelectGroup>
         </SelectContent>
       </Select>
+      {hint && <FieldDescription id={id + "-hint"}>{hint}</FieldDescription>}
     </Field>
   );
 }
@@ -71,11 +78,13 @@ export function ReferenceField({
   label,
   value,
   values,
+  hint,
   change,
 }: {
   label: string;
   value: string;
   values: string[];
+  hint?: string;
   change: (value: string) => void;
 }) {
   const id = useId();
@@ -83,7 +92,12 @@ export function ReferenceField({
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Combobox items={values} value={value || null} onValueChange={(next) => change(next ?? "")}>
-        <ComboboxInput id={id} placeholder="搜索" showClear />
+        <ComboboxInput
+          aria-describedby={hint ? id + "-hint" : undefined}
+          id={id}
+          placeholder="搜索"
+          showClear
+        />
         <ComboboxContent>
           <ComboboxEmpty>没有可用选项</ComboboxEmpty>
           <ComboboxList>
@@ -95,19 +109,23 @@ export function ReferenceField({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {hint && <FieldDescription id={id + "-hint"}>{hint}</FieldDescription>}
     </Field>
   );
 }
 
 export function NetworkField({
+  hint,
   hostNetworks,
   value,
   change,
 }: {
+  hint?: string;
   hostNetworks: Record<string, unknown>;
   value: string[];
   change: (networks: string[]) => void;
 }) {
+  const id = useId();
   return (
     <Field>
       <FieldLabel>容器网络</FieldLabel>
@@ -117,6 +135,7 @@ export function NetworkField({
         value={value}
         onValueChange={change}
         aria-label="容器网络"
+        aria-describedby={hint ? id : undefined}
       >
         {Object.keys(hostNetworks).map((network) => (
           <ToggleGroupItem key={network} value={network}>
@@ -124,6 +143,7 @@ export function NetworkField({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      {hint && <FieldDescription id={id}>{hint}</FieldDescription>}
     </Field>
   );
 }
