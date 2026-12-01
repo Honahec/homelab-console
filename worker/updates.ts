@@ -239,7 +239,7 @@ export async function applyUpdate(c: Context<Environment>) {
     !metadata.permissions?.push
   )
     throw new HTTPException(403, {
-      message: "需要中台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
+      message: "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
     });
   const ref = "heads/" + branch;
   const { data: branchRef } = await client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {

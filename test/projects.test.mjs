@@ -247,7 +247,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   const markerReads = ["GET /repos/tester/lab", "GET /repos/tester/lab/contents/.homelab-starter-version"];
   assert.deepEqual(reads, markerReads);
   marker = "v9999.0.0";
-  assert.match((await status()).error, /高于此中台/);
+  assert.match((await status()).error, /高于当前控制台版本/);
   marker = "invalid";
   assert.match((await status()).error, /版本记录/);
   marker = undefined;

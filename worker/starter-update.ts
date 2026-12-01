@@ -85,7 +85,7 @@ async function readVersion(target: Target, ref: string, tag: string) {
   if (!stable.test(baseline))
     throw new HTTPException(409, { message: "请检查私库中的部署文件版本记录：" + starterMarker });
   if (compare(baseline, tag) > 0)
-    throw new HTTPException(409, { message: "私库的部署文件版本高于此中台，请先检查中台更新。" });
+    throw new HTTPException(409, { message: "私库的部署文件版本高于当前控制台版本，请先检查控制台更新。" });
   return baseline;
 }
 

@@ -97,7 +97,7 @@ export default function App() {
         <Card>
           <CardHeader>
             <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
-            <CardTitle className="text-2xl">Homelab 部署中台</CardTitle>
+            <CardTitle className="text-2xl">Homelab 控制台</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {session.isPending && <Spinner aria-label="正在检查登录状态" />}
@@ -138,10 +138,10 @@ export default function App() {
                 <SidebarMenuButton
                   size="lg"
                   onClick={() => selectPage("servers")}
-                  tooltip="Homelab"
+                  tooltip="Homelab 控制台"
                 >
                   <Layers3 className="text-primary" />
-                  <span className="font-semibold">Homelab</span>
+                  <span className="font-semibold">Homelab 控制台</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

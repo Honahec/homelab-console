@@ -323,7 +323,7 @@ export function Changes({
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-muted-foreground">暂无在中台提交的变更。</p>
+              <p className="text-sm text-muted-foreground">暂无通过控制台提交的变更。</p>
             )}
           </CardContent>
         </Card>

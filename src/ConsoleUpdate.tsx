@@ -59,7 +59,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>中台更新</DialogTitle>
+          <DialogTitle>控制台更新</DialogTitle>
         </DialogHeader>
         {status.isPending && <p role="status">正在检查更新…</p>}
         <Issue error={status.error || update.error || starter.error} />
@@ -115,7 +115,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                 <a href={update.data.commit} className="underline">
                   部署分支已更新
                 </a>
-                。请在 Cloudflare 查看构建结果，完成后刷新中台。
+                。请在 Cloudflare 查看构建结果，完成后刷新控制台。
               </p>
             ) : info.managed ? (
               <>
@@ -134,7 +134,7 @@ export function ConsoleUpdate({ projectName }: { projectName: string }) {
                     </label>
                     <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
                       {includeStarter
-                        ? "点击下方确认更新，中台会先创建或复用 PR，并在这里显示查看链接，然后开始更新中台。"
+                        ? "确认后会先创建或复用 PR，并在这里显示链接，然后更新控制台。"
                         : "升级后打开原项目，点击部署文件提示中的「创建迁移 PR」。"}
                     </p>
                   </div>
