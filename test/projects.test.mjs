@@ -99,6 +99,54 @@ test("bind verifies private layout and rejects stale tabs and changed visibility
   );
 });
 
+test("cancellation targets the current deployment attempt and waits for GitHub's conclusion", async (t) => {
+  const path = "GET /repos/tester/lab/actions/runs/52";
+  const cancel = "POST /repos/tester/lab/actions/runs/52/cancel";
+  const run = {
+    path: ".github/workflows/deploy.yml",
+    run_attempt: 2,
+    head_branch: "main",
+    head_sha: "a".repeat(40),
+    status: "in_progress",
+    conclusion: null,
+  };
+  let rejection = false;
+  const calls = mockGitHub(t, (key) => {
+    if (key === cancel)
+      return rejection ? Response.json({ message: "Conflict" }, { status: 409 }) : new Response(null, { status: 202 });
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      [path]: run,
+      ["GET /repos/tester/lab/commits/" + run.head_sha + "/pulls"]: [],
+      [path + "/jobs"]: { jobs: [] },
+      [path + "/artifacts"]: { artifacts: [] },
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const submit = (attempt) => request("deployments/52/cancel", { attempt }, "9");
+  assert.equal((await submit(1)).status, 409);
+  run.path = ".github/workflows/validate.yml";
+  assert.equal((await submit(2)).status, 400);
+  run.path = ".github/workflows/deploy.yml";
+  run.head_branch = "feature";
+  assert.equal((await submit(2)).status, 409);
+  run.head_branch = "main";
+  assert.equal(calls.includes(cancel), false);
+  assert.equal((await submit(2)).status, 202);
+  const detail = async () => (await request("deployments/52", undefined, "9")).json();
+  assert.equal((await detail()).conclusion, null);
+  rejection = true;
+  assert.equal((await (await submit(2)).json()).code, "cancelDeploymentRejected");
+  Object.assign(run, { status: "completed", conclusion: "cancelled" });
+  const completed = await detail();
+  assert.equal(completed.canCancel, false);
+  assert.equal(completed.conclusion, "cancelled");
+  assert.equal((await submit(2)).status, 409);
+  assert.equal(calls.filter(key => key === cancel).length, 2);
+});
+
 test("deployment history follows workflow run pages and stops at the last page", async (t) => {
   const pages = [];
   mockGitHub(t, (key, _body, url) => {

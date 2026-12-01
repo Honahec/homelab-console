@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
 import { projectId, ApiError } from "./lib/api";
-import { useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -526,6 +526,9 @@ export function Deployments({
 }
 
 interface RunDetail {
+  attempt: number;
+  conclusion: string | null;
+  canCancel: boolean;
   reportError?: { code: string; values?: Record<string, string> };
   superseded?: boolean;
   status: string | null;
@@ -541,6 +544,57 @@ interface RunDetail {
     managed?: boolean;
   }[];
   jobs: { id: number; name: string; failedStep?: string; status: string; conclusion: string | null }[];
+}
+
+function DeploymentCancellation({ id, run }: { id: number; run: RunDetail }) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const mutationKey = ["cancel-deployment", projectId, id, run.attempt];
+  const storageKey = "cancel-deployment:" + projectId + ":" + id;
+  const cancel = useMutation({
+    mutationKey,
+    mutationFn: () => api("deployments/" + id + "/cancel", { attempt: run.attempt }),
+    onSuccess: () => sessionStorage.setItem(storageKey, String(run.attempt)),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["deployments", id], exact: true });
+    },
+  });
+  // Keep tracking the same request when the operator closes and reopens the detail.
+  const request = useMutationState({
+    filters: { mutationKey, exact: true },
+    select: (mutation) => mutation.state,
+  }).at(-1);
+  const accepted = sessionStorage.getItem(storageKey) === String(run.attempt);
+  const pending = cancel.isPending || request?.status === "pending" || accepted;
+  const completed = run.status === "completed";
+  useEffect(() => {
+    if (accepted && completed) {
+      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
+    }
+  }, [accepted, completed, client]);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        {run.status && <Status value={run.superseded ? "superseded" : run.conclusion ?? run.status} />}
+        {run.canCancel && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            aria-busy={pending}
+            onClick={() => cancel.mutate()}
+          >
+            {pending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+            {t(pending ? "activity.cancelling" : "activity.cancelDeployment")}
+          </Button>
+        )}
+      </div>
+      {accepted && completed && run.conclusion !== "cancelled" && (
+        <p role="status" className="text-sm">{t("activity.finishedBeforeCancellation")}</p>
+      )}
+      <Issue error={request?.error} />
+    </>
+  );
 }
 
 function DeploymentDetail({
@@ -641,6 +695,7 @@ function DeploymentDetail({
           </div>
         </div>
       )}
+      {run.data && <DeploymentCancellation key={run.data.attempt} id={id} run={run.data} />}
       {failedJobs.map(entry => (
         <div key={entry.id} className="grid gap-2 text-sm">
           {job === entry.id && log.data?.reason && <p className="font-medium">{t("diagnosis." + log.data.reason)}</p>}

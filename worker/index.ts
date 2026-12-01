@@ -536,10 +536,7 @@ const deployResult = z.object({
   managed: z.boolean().optional(),
 });
 
-app.get("/api/deployments/:id", async (c) => {
-  const run_id = numberSchema.parse(c.req.param("id"));
-  const target = repository(c);
-  const { owner, repo, client } = target;
+async function deploymentRun({ owner, repo, client }: ReturnType<typeof repository>, run_id: number) {
   const { data: run } = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
     owner,
     repo,
@@ -550,7 +547,36 @@ app.get("/api/deployments/:id", async (c) => {
     throw error;
   });
   if (run.path !== ".github/workflows/deploy.yml")
-    return c.json({ error: "Choose a deployment run", code: "chooseRun" }, 400);
+    throw new ConsoleError(400, "Choose a deployment run", "chooseRun");
+  return run;
+}
+
+app.post("/api/deployments/:id/cancel", async (c) => {
+  const run_id = numberSchema.parse(c.req.param("id"));
+  const { attempt } = z.object({ attempt: z.number().int().positive() }).parse(await c.req.json());
+  const target = repository(c);
+  const run = await deploymentRun(target, run_id);
+  if (run.head_branch !== defaultBranch || attempt !== (run.run_attempt ?? 1))
+    throw new ConsoleError(409, "Choose the current deployment attempt on main.", "chooseCurrentDeployment");
+  if (run.status === "completed")
+    throw new ConsoleError(409, "This deployment has already finished.", "deploymentFinished");
+
+  const { owner, repo, client } = target;
+  await client.request("POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel", {
+    owner, repo, run_id,
+  }).catch((error: unknown) => {
+    if (error instanceof Error && "status" in error && error.status === 409)
+      throw new ConsoleError(409, "GitHub declined the cancellation request.", "cancelDeploymentRejected");
+    throw error;
+  });
+  return c.json({ id: run_id }, 202);
+});
+
+app.get("/api/deployments/:id", async (c) => {
+  const run_id = numberSchema.parse(c.req.param("id"));
+  const target = repository(c);
+  const { owner, repo, client } = target;
+  const run = await deploymentRun(target, run_id);
   if (run.conclusion === "failure" || run.conclusion === "timed_out") c.set("diagnosis", "deploymentFailed");
   const [jobs, artifacts, pulls] = await Promise.all([
     client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
@@ -592,6 +618,9 @@ app.get("/api/deployments/:id", async (c) => {
   );
   return c.json({
     superseded: run.conclusion === "success" && !results.length && artifacts.data.artifacts.some(a => a.name === "superseded-deployment" && (a.created_at ?? "") >= (run.run_started_at || run.created_at)),
+    attempt: run.run_attempt ?? 1,
+    conclusion: run.conclusion,
+    canCancel: run.head_branch === defaultBranch && run.status !== "completed",
     status: run.status,
     revision: run.head_sha,
     source: deploymentSource(run, pull),
