@@ -419,7 +419,7 @@ serverRoutes.post("/:host/environment", async (c) => {
         .min(80)
         .max(16000)
         .regex(
-          /^-----BEGIN AGE ENCRYPTED FILE-----\\n[A-Za-z0-9+/=\\n]+-----END AGE ENCRYPTED FILE-----\\n?$/,
+          /^-----BEGIN AGE ENCRYPTED FILE-----\n(?:[A-Za-z0-9+/=]{1,64}\n)+-----END AGE ENCRYPTED FILE-----\n?$/,
         ),
     })
     .parse(await c.req.json());

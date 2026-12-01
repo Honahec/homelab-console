@@ -292,3 +292,25 @@ test("three-way Starter updates retain local settings, recognize shared deletion
   assert.equal(mergeText("a\nb\n", "a\nc\n", "a\nd\n"), null);
   assert.equal(mergeText("a\nb\n", "a\nx\nb\n", "a\ny\nb\n"), null);
 });
+
+test("environment writes accept browser age armor and dispatch only ciphertext", async (t) => {
+  const { armor, Encrypter, generateX25519Identity, identityToRecipient } = await import("age-encryption");
+  const enc = new Encrypter();
+  enc.addRecipient(await identityToRecipient(await generateX25519Identity()));
+  const payload = armor.encode(await enc.encrypt("example secret"));
+  const revision = "a".repeat(40);
+  const dispatched = [];
+  mockGitHub(t, (key, body) => {
+    if (key.endsWith("/dispatches")) {
+      dispatched.push(body.inputs);
+      return { workflow_run_id: 42 };
+    }
+    return { "GET /repos/tester/lab": meta, "GET /repos/tester/lab/git/trees/main": tree }[key];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const send = (payload) => request("hosts/node/environment", { revision, payload }, "9");
+  assert.equal((await send("example secret")).status, 400);
+  assert.equal((await send(payload)).status, 202);
+  assert.deepEqual(dispatched, [{ host: "node", revision, operation: "environment", payload }]);
+});
