@@ -1,3 +1,4 @@
+import { LanguageSelect } from "./LanguageSelect";
 import { lazy, Suspense } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -140,6 +141,7 @@ export default function App() {
       <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center p-5">
         <Card>
           <CardHeader>
+            <div className="justify-self-end"><LanguageSelect /></div>
             <Layers3 className="mb-3 size-7 text-primary" aria-hidden="true" />
             <CardTitle className="text-2xl">Homelab 控制台</CardTitle>
           </CardHeader>
@@ -251,6 +253,7 @@ export default function App() {
               </Breadcrumb>
             </div>
             <div className="ml-auto flex items-center gap-2">
+              <LanguageSelect />
               <ConsoleUpdate projectName={selected.name} />
               {config.data && (
                 <Badge variant="outline" className="font-mono">

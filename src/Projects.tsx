@@ -1,3 +1,4 @@
+import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ export function Projects({
     <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center p-5">
       <Card>
         <CardHeader>
+            <div className="justify-self-end"><LanguageSelect /></div>
           <CardTitle>Homelab 项目</CardTitle>
           <CardDescription>已使用 GitHub 账号 {login} 登录</CardDescription>
         </CardHeader>
