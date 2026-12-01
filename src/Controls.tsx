@@ -1,3 +1,4 @@
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useId } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -94,6 +95,35 @@ export function ReferenceField({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+    </Field>
+  );
+}
+
+export function NetworkField({
+  hostNetworks,
+  value,
+  change,
+}: {
+  hostNetworks: Record<string, unknown>;
+  value: string[];
+  change: (networks: string[]) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel>容器网络</FieldLabel>
+      <ToggleGroup
+        multiple
+        variant="outline"
+        value={value}
+        onValueChange={change}
+        aria-label="容器网络"
+      >
+        {Object.keys(hostNetworks).map((network) => (
+          <ToggleGroupItem key={network} value={network}>
+            {network}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
     </Field>
   );
 }

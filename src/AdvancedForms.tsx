@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { logSizePattern, options } from "@/lib/cue";
 import type { Endpoint, Host, Mount, Service, Site } from "@/lib/cue";
-import { EnumField, Issue, ReferenceField } from "./Controls";
+import { EnumField, Issue, NetworkField, ReferenceField } from "./Controls";
 
 export type Edit = (
   label: string,
@@ -182,22 +182,7 @@ function RuntimeForm({
           </div>
         </div>
         {!mode && (
-          <Field>
-            <FieldLabel>容器网络</FieldLabel>
-            <ToggleGroup
-              multiple
-              variant="outline"
-              value={networks}
-              onValueChange={setNetworks}
-              aria-label="容器网络"
-            >
-              {Object.keys(host.networks).map((network) => (
-                <ToggleGroupItem key={network} value={network}>
-                  {network}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </Field>
+          <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
         )}
         <Field>
           <FieldLabel>运行权限</FieldLabel>

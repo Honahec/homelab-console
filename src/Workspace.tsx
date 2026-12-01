@@ -20,6 +20,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   Field,
@@ -47,7 +48,7 @@ import type { Snapshot } from "@/lib/api";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
-import { EnumField, Issue } from "./Controls";
+import { EnumField, Issue, NetworkField } from "./Controls";
 import { RuntimeSettings, SiteSettings } from "./AdvancedForms";
 import type { Edit } from "./AdvancedForms";
 
@@ -155,7 +156,6 @@ function HostEditor({
   const [source, setSource] = useState(original);
   const [restart, setRestart] = useState(host.restart);
   const [selectedService, selectService] = useState("");
-  const [addingService, setAddingService] = useState(false);
   const services = Object.keys(host.services);
   const serviceId = services.includes(selectedService) ? selectedService : services[0];
   const [draft, setDraft] = useState<ChangeDraft>();
@@ -175,26 +175,25 @@ function HostEditor({
     setPreviewOpen(true);
   }
 
-  async function edit(
-    label: string,
-    fieldPath: string[],
-    values?: Record<string, unknown>,
-    remove?: string[],
-  ) {
+  async function previewEdit(...[label, fieldPath, values, remove]: Parameters<Edit>) {
     setError(undefined);
+    const updated = await cue<string>({
+      action: "edit",
+      source: original,
+      path: ["hosts", hostId, ...fieldPath],
+      values,
+      remove,
+    });
+    await preview(updated, "config(" + hostId + "): " + label);
+  }
+
+  const edit: Edit = async (...args) => {
     try {
-      const updated = await cue<string>({
-        action: "edit",
-        source: original,
-        path: ["hosts", hostId, ...fieldPath],
-        values,
-        remove,
-      });
-      await preview(updated, "config(" + hostId + "): " + label);
+      await previewEdit(...args);
     } catch (caught) {
       setError(caught);
     }
-  }
+  };
 
   async function previewSource(event: FormEvent) {
     event.preventDefault();
@@ -223,24 +222,15 @@ function HostEditor({
               <CardHeader>
                 <CardTitle>服务</CardTitle>
                 <CardAction>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-expanded={addingService}
-                    onClick={() => setAddingService(!addingService)}
-                  >
-                    <Plus data-icon="inline-start" />
-                    添加服务
-                  </Button>
+                  <NewService
+                    host={host}
+                    edit={(id, value) =>
+                      previewEdit("add service " + id, ["services"], { [id]: value })
+                    }
+                  />
                 </CardAction>
               </CardHeader>
               <CardContent className="flex flex-col gap-3 px-2">
-                {addingService && (
-                  <NewService
-                    host={host}
-                    edit={(id, value) => edit("add service " + id, ["services"], { [id]: value })}
-                  />
-                )}
                 {services.length === 0 ? (
                   <p className="px-2 text-sm text-muted-foreground">暂无服务。</p>
                 ) : (
@@ -359,7 +349,9 @@ function HostEditor({
           >
             <DialogHeader className="pr-8">
               <DialogTitle>变更预览</DialogTitle>
-              <DialogDescription className="wrap-anywhere font-mono">{draft.title}</DialogDescription>
+              <DialogDescription className="wrap-anywhere font-mono">
+                {draft.title}
+              </DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
@@ -642,54 +634,70 @@ function NewService({
     value: { image: Service["image"]; compose: { networks: string[] } },
   ) => Promise<void>;
 }) {
-  const [network, setNetwork] = useState(options.network[0]);
-  const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [networks, setNetworks] = useState([options.network[0]]);
+  const add = useMutation({
+    mutationFn: async (values: FormData) => {
+      const id = String(values.get("service")).trim();
+      const image = readImage(values);
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services)
+        throw new Error("请输入未使用的服务名。");
+      if (!validImage(image)) throw new Error("请输入固定的镜像来源和独立的部署标签。");
+      await edit(id, { image, compose: { networks } });
+    },
+    onSuccess: () => setOpen(false),
+  });
   return (
-    <form
-      className="rounded-lg border p-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const values = new FormData(event.currentTarget);
-        const id = String(values.get("service")).trim();
-        const image = readImage(values);
-        setError("");
-        if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id in host.services) {
-          setError("请输入未使用的服务名。");
-          return;
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (add.isPending) return;
+        if (next) {
+          setNetworks([options.network[0]]);
+          add.reset();
         }
-        if (!validImage(image)) {
-          setError("请输入固定的镜像来源和独立的部署标签。");
-          return;
-        }
-        void edit(id, { image, compose: { networks: [network] } });
+        setOpen(next);
       }}
     >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="new-service">服务名</FieldLabel>
-          <Input id="new-service" name="service" required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="new-source">镜像来源</FieldLabel>
-          <Input id="new-source" name="source" required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="new-target">部署标签</FieldLabel>
-          <Input id="new-target" name="target" required />
-        </Field>
-        <EnumField
-          label="网络"
-          values={Object.keys(host.networks)}
-          value={network}
-          change={setNetwork}
-        />
-        <Issue error={error} />
-        <div>
-          <Button type="submit" variant="outline">
-            预览新增服务
-          </Button>
-        </div>
-      </FieldGroup>
-    </form>
+      <DialogTrigger render={<Button variant="outline" size="sm" />}>
+        <Plus data-icon="inline-start" />
+        添加服务
+      </DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>添加服务</DialogTitle>
+          <DialogDescription>配置镜像和网络，然后预览清单变更。</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            add.mutate(new FormData(event.currentTarget));
+          }}
+        >
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="new-service">服务名</FieldLabel>
+              <Input id="new-service" name="service" required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-source">镜像来源</FieldLabel>
+              <Input id="new-source" name="source" required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-target">部署标签</FieldLabel>
+              <Input id="new-target" name="target" required />
+            </Field>
+            <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
+            <Issue error={add.error} />
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="submit" disabled={!networks.length || add.isPending}>
+              预览新增服务
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
