@@ -35,8 +35,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { environmentFiles } from "@/lib/environment-sources";
-import { useEnvironmentWrite, useHostOperations } from "./lib/environment";
+import { useHostOperations } from "./lib/environment";
 import { api } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { actionSecrets } from "@/lib/credentials";
@@ -153,7 +152,6 @@ export function HostOperations({
   onChange: (number: number) => void;
 }) {
   const queryClient = useQueryClient();
-  const [environment, setEnvironment] = useState({ file: "", key: "" });
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
   const [migrationOpen, setMigrationOpen] = useState(false);
   const base = "hosts/" + hostId;
@@ -224,7 +222,6 @@ export function HostOperations({
       void queryClient.invalidateQueries({ queryKey: ["host", hostId] });
     },
   });
-  const writeEnvironment = useEnvironmentWrite(hostId, snapshot.revision, operations.data?.recipient);
   const current = operations.data?.runs[0];
   const pending = current && current.status !== "completed";
   const ready = operations.data?.ready;
@@ -237,7 +234,6 @@ export function HostOperations({
   const newestAdopted = operations.data?.runs.find(
     (run) => run.title === "adopt · " + hostId && run.conclusion === "success",
   );
-  const envFiles = environmentFiles(host, hostId);
 
   return (
     <Card>
@@ -252,8 +248,7 @@ export function HostOperations({
             action.error ||
             propose.error ||
             bootstrap.error ||
-            adoption.error ||
-            writeEnvironment.error
+            adoption.error
           }
         />
         {current && (
@@ -440,57 +435,6 @@ export function HostOperations({
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            {ready && envFiles.size > 0 && (
-              <Sheet>
-                <SheetTrigger render={<Button variant="outline" />}>设置环境变量</SheetTrigger>
-                <SheetContent className="overflow-y-auto">
-                  <SheetHeader>
-                    <SheetTitle>{hostId} 的生产环境</SheetTitle>
-                  </SheetHeader>
-                  <form
-                    className="p-4"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      writeEnvironment.submit(event.currentTarget, environment.file, environment.key);
-                    }}
-                  >
-                    <FieldGroup>
-                      <EnumField
-                        label="环境文件"
-                        value={environment.file}
-                        values={[...envFiles.keys()]}
-                        change={(file) => setEnvironment({ file, key: "" })}
-                      />
-                      <EnumField
-                        label="变量名"
-                        value={environment.key}
-                        values={envFiles.get(environment.file) ?? []}
-                        change={(key) => setEnvironment({ ...environment, key })}
-                      />
-                      <Field>
-                        <FieldLabel htmlFor="env-value">新值</FieldLabel>
-                        <Input
-                          id="env-value"
-                          name="value"
-                          type="text"
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          maxLength={8192}
-                        />
-                      </Field>
-                      <Issue error={writeEnvironment.error} />
-                      <Button
-                        type="submit"
-                        disabled={!environment.key || writeEnvironment.isPending}
-                      >
-                        加密并写入
-                      </Button>
-                    </FieldGroup>
-                  </form>
-                </SheetContent>
-              </Sheet>
-            )}
           </div>
         )}
         {managed && host.metadata.lifecycle === "retiring" && (
