@@ -66,7 +66,6 @@ import type { Host, Service } from "@/lib/cue";
 import { EnumField, Issue, NetworkField } from "./Controls";
 import {
   RemoveService,
-  NetworkSettings,
   ResourceSettings,
   StartupSettings,
   MountForm,
@@ -309,7 +308,7 @@ function HostEditor({
     if (sourceEdit?.base === effective && sourceEdit.text === effective) setSourceEdit(undefined);
     submit.reset();
   }
-  async function previewEdit(...[, fieldPath, values, remove]: Parameters<Edit>) {
+  async function previewEdit(...[, fieldPath, values, remove, next]: Parameters<Edit>) {
     if (staging.current) throw new Error("正在暂存，请稍后重试。");
     if (sourceEdit && sourceEdit.text !== effective)
       throw new Error("CUE 源文件还有编辑中的修改。请先暂存源文件或还原输入。");
@@ -317,13 +316,16 @@ function HostEditor({
     setIsStaging(true);
     try {
       setError(undefined);
-      const updated = await cue<string>({
-        action: "edit",
-        source: effective,
-        path: ["hosts", hostId, ...fieldPath],
-        values,
-        remove,
-      });
+      let updated = effective;
+      for (const patch of [{ path: fieldPath, values, remove }, ...(next ? [next] : [])]) {
+        updated = await cue<string>({
+          action: "edit",
+          source: updated,
+          path: ["hosts", hostId, ...patch.path],
+          values: patch.values,
+          remove: patch.remove,
+        });
+      }
       await stage(updated);
     } finally {
       staging.current = false;
@@ -703,7 +705,9 @@ function ServiceEditor({
   const formProps = { serviceId, service, host, original };
   const [image, setImage] = useFormDraft("image/address", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
-  const [ports, setPorts] = useFormDraft("ports/mappings", service.ports);
+  const [ports, setPorts] = useFormDraft("network/ports", service.ports);
+  const [mode, setMode] = useFormDraft("network/mode", service.compose.network_mode ?? "");
+  const [networks, setNetworks] = useFormDraft("network/networks", service.compose.networks ?? []);
   const [portError, setPortError] = useState("");
 
   function updateImage(field: keyof Service["image"], value: string) {
@@ -739,19 +743,45 @@ function ServiceEditor({
     );
   }
 
-  function reviewPorts(event: FormEvent<HTMLFormElement>) {
+  const networkDirty =
+    mode !== (service.compose.network_mode ?? "") ||
+    JSON.stringify(mode ? [] : networks) !== JSON.stringify(service.compose.networks ?? []) ||
+    JSON.stringify(ports ?? []) !== JSON.stringify(service.ports ?? []);
+
+  function reviewNetwork(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPortError("");
-    if (!ports?.every((port) => validPort(port))) {
+    if (ports?.some((port) => !validPort(port))) {
       setPortError("检查端口范围及协议。");
       return;
     }
-    const [values, removed] = ports.length ? [{ ports }, undefined] : [undefined, ["ports"]];
-    void scopedEdit("ports")(
-      "update ports for " + serviceId,
-      ["services", serviceId],
+    const path = ["services", serviceId];
+    const composeValues: Record<string, unknown> = {};
+    const composeRemove: string[] = [];
+    for (const [key, value] of Object.entries({
+      network_mode: mode || undefined,
+      networks: !mode && networks.length ? networks : undefined,
+    })) {
+      if (
+        JSON.stringify(value) ===
+        JSON.stringify(service.compose[key as "network_mode" | "networks"])
+      )
+        continue;
+      if (value === undefined) composeRemove.push(key);
+      else composeValues[key] = value;
+    }
+    const portsChanged = JSON.stringify(ports ?? []) !== JSON.stringify(service.ports ?? []);
+    const values = portsChanged && ports?.length ? { ports } : undefined;
+    const remove = portsChanged && !ports?.length ? ["ports"] : undefined;
+    const composeChanged = Object.keys(composeValues).length > 0 || composeRemove.length > 0;
+    void scopedEdit("network")(
+      "update network and ports",
+      path,
       values,
-      removed,
+      remove,
+      composeChanged
+        ? { path: [...path, "compose"], values: composeValues, remove: composeRemove }
+        : undefined,
     );
   }
 
@@ -843,16 +873,43 @@ function ServiceEditor({
           </TabsContent>
           {service && (
             <TabsContent keepMounted value="network">
-              <NetworkSettings {...formProps} edit={scopedEdit("network")} />
-              <FieldSeparator className="my-5" />
-              {Object.entries(host.caddy.sites)
-                .filter(([, site]) => site.kind === "proxy" && site.upstream.service === serviceId)
-                .map(([domain]) => (
-                  <Badge key={domain} variant="secondary">
-                    {domain}
-                  </Badge>
-                ))}
-              <form onSubmit={reviewPorts}>
+              <form onSubmit={reviewNetwork}>
+                <FieldGroup>
+                  <EnumField
+                    label="网络模式"
+                    value={mode}
+                    values={["", ...options.networkMode]}
+                    change={setMode}
+                    state={editState(
+                      original?.compose.network_mode ?? "",
+                      service.compose.network_mode ?? "",
+                      mode,
+                    )}
+                  />
+                  {!mode && (
+                    <NetworkField
+                      hostNetworks={host.networks}
+                      value={networks}
+                      change={setNetworks}
+                      state={editState(
+                        original?.compose.networks ?? [],
+                        service.compose.networks ?? [],
+                        networks,
+                      )}
+                    />
+                  )}
+                </FieldGroup>
+                <FieldSeparator className="my-5" />
+                {Object.entries(host.caddy.sites)
+                  .filter(
+                    ([, site]) => site.kind === "proxy" && site.upstream.service === serviceId,
+                  )
+                  .map(([domain]) => (
+                    <Badge key={domain} variant="secondary">
+                      {domain}
+                    </Badge>
+                  ))}
+
                 <FieldGroup>
                   {(ports ?? []).map((port, index) => (
                     <FieldSet key={index}>
@@ -949,8 +1006,8 @@ function ServiceEditor({
                     >
                       添加端口
                     </Button>
-                    <Button type="submit" disabled={ports === undefined}>
-                      暂存端口变更
+                    <Button type="submit" disabled={!networkDirty}>
+                      暂存变更
                     </Button>
                     <EditMark
                       state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
