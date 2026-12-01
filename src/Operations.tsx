@@ -8,20 +8,22 @@ import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { api, projectId } from "./lib/api";
-import type { OperationPage } from "../shared/operation-log";
+import type { OperationPage, OperationTrace } from "../shared/operation-log";
 import { navigate } from "./lib/navigation";
 import { Issue } from "./Controls";
 
 export function Operations() {
   const { t, i18n } = useTranslation();
   const [failed, setFailed] = useState(false);
-  const [cursors, setCursors] = useState<number[]>([]);
+  const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors.at(-1);
   const query = useQuery({
     queryKey: ["operations", projectId, failed, before],
     queryFn: () =>
       api<OperationPage>(
-        "operations?failed=" + Number(failed) + (before ? "&before=" + before : ""),
+        "operations?failed=" +
+          Number(failed) +
+          (before ? "&before=" + encodeURIComponent(before) : ""),
       ),
   });
   const page = query.data;
@@ -72,7 +74,9 @@ export function Operations() {
                           nsSeparator: false,
                         })}
                       </span>
-                      {entry.status >= 400 && <Badge variant="destructive">{t("operations.requestFailed")}</Badge>}
+                      {entry.status >= 400 && (
+                        <Badge variant="destructive">{t("operations.requestFailed")}</Badge>
+                      )}
                       {entry.diagnosis && (
                         <Badge variant="destructive">{t("operations.failedRun")}</Badge>
                       )}
@@ -120,7 +124,9 @@ export function Operations() {
                       <summary className="w-fit cursor-pointer">{t("operations.details")}</summary>
                       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
                         <dt className="text-muted-foreground">{t("operations.endpoint")}</dt>
-                        <dd className="wrap-anywhere font-mono">{entry.method} {entry.route}</dd>
+                        <dd className="wrap-anywhere font-mono">
+                          {entry.method} {entry.route}
+                        </dd>
                         <dt className="text-muted-foreground">{t("operations.httpStatus")}</dt>
                         <dd>{entry.status}</dd>
                         <dt className="text-muted-foreground">{t("operations.duration")}</dt>
@@ -128,6 +134,7 @@ export function Operations() {
                         <dt className="text-muted-foreground">{t("operations.requestId")}</dt>
                         <dd className="wrap-anywhere font-mono">{entry.requestId}</dd>
                       </dl>
+                      <RequestTrace requestId={entry.requestId} />
                     </details>
                   </li>
                 );
@@ -157,5 +164,56 @@ export function Operations() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function RequestTrace({ requestId }: { requestId: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ["operation-trace", projectId, requestId],
+    queryFn: () => api<OperationTrace>("operations/" + encodeURIComponent(requestId) + "/trace"),
+    enabled: open,
+    retry: false,
+  });
+  return (
+    <details className="mt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer">{t("operations.trace")}</summary>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2">
+          {query.isFetching && <Spinner aria-label={t("operations.loadingTrace")} />}
+          <Issue error={query.error} />
+          {query.data?.traceId && (
+            <p className="break-all font-mono">Trace ID {query.data.traceId}</p>
+          )}
+          {query.data?.spans.length === 0 && <p>{t("operations.noTrace")}</p>}
+          {Boolean(query.data?.spans.length) && (
+            <ul className="divide-y">
+              {query.data?.spans.map((span) => (
+                <li key={span.id} className="flex flex-wrap items-center gap-x-3 py-1">
+                  <span className="break-all font-mono">{span.name}</span>
+                  {span.durationMs !== undefined && <span>{span.durationMs} ms</span>}
+                  {span.status === "error" && (
+                    <Badge variant="destructive">{t("operations.requestFailed")}</Badge>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {query.data?.truncated && <p>{t("operations.partialTrace")}</p>}
+          {(query.isError || query.data?.spans.length === 0) && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="self-start"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              {t("operations.refresh")}
+            </Button>
+          )}
+        </div>
+      )}
+    </details>
   );
 }

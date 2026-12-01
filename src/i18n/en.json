@@ -575,6 +575,8 @@
     "repoWriteRequired": "The GitHub App needs write access to the console deployment repository.",
     "deploymentMismatch": "The deployment branch differs from the running version. Check the Cloudflare production branch and build history.",
     "deploymentBranchUnreadable": "Could not read the deployment branch. Check the GitHub App’s repository read access and retry.",
+    "observabilitySetup": "Set OBSERVABILITY_ACCOUNT_ID and OBSERVABILITY_API_TOKEN in the console Worker settings.",
+    "observabilityDenied": "Cloudflare denied the query. Check the account ID and the token’s Workers Observability Write permission.",
     "operationLogUnavailable": "Could not read the operation log. Try refreshing.",
     "githubRateLimit": "GitHub rate limit reached. Retry later.",
     "githubNotFound": "GitHub could not find this resource. Check that it exists and the App installation can access its repository.",
@@ -633,6 +635,10 @@
     "httpStatus": "HTTP status",
     "duration": "Duration",
     "endpoint": "Endpoint",
+    "trace": "Request trace",
+    "loadingTrace": "Loading request trace",
+    "noTrace": "No spans available for this request.",
+    "partialTrace": "Only part of this trace is available.",
     "requestFailed": "Request failed"
   },
   "diagnosis": {

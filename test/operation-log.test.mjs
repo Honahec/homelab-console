@@ -33,33 +33,33 @@ test("deployment diagnosis identifies emitted errors, preserves evidence and ski
   for (const [line, reason] of [
     ["ssh: connect to host web.example port 22: Connection refused", "sshRefused"],
     ["ssh: connect to host web.example port 22: Connection timed out", "sshUnreachable"],
-    ["Error response from daemon: Bind for 0.0.0.0:8080 failed: port is already allocated", "portInUse"],
-    ["Error response from daemon: manifest for example/web:2 not found: manifest unknown", "imageManifest"],
+    [
+      "Error response from daemon: Bind for 0.0.0.0:8080 failed: port is already allocated",
+      "portInUse",
+    ],
+    [
+      "Error response from daemon: manifest for example/web:2 not found: manifest unknown",
+      "imageManifest",
+    ],
     ["dependency failed to start: container demo-web-1 is unhealthy", "containerUnhealthy"],
-  ]) assert.deepEqual(diagnoseDeployment(line, "failure"), { reason, evidence: line });
-  assert.deepEqual(diagnoseDeployment("::error file=app.cue::unexpected field", "failure"),
-    { reason: "deploymentFailed", evidence: "unexpected field" });
-  assert.deepEqual(diagnoseDeployment("##[error]Process completed with exit code 1.", "timed_out"),
-    { reason: "deploymentTimeout", evidence: undefined });
+  ])
+    assert.deepEqual(diagnoseDeployment(line, "failure"), { reason, evidence: line });
+  assert.deepEqual(diagnoseDeployment("::error file=app.cue::unexpected field", "failure"), {
+    reason: "deploymentFailed",
+    evidence: "unexpected field",
+  });
+  assert.deepEqual(
+    diagnoseDeployment("##[error]Process completed with exit code 1.", "timed_out"),
+    { reason: "deploymentTimeout", evidence: undefined },
+  );
   assert.deepEqual(diagnoseDeployment(log, "success"), {});
 });
 
 test("verified project receives sanitized errors, and revoked access prevents reading history", async (t) => {
-  const entries = [];
   const env = {
     SESSION_SECRET: "example-session-secret-for-test-only",
-    OPERATIONS: {
-      getByName(id) {
-        assert.equal(id, "17");
-        return {
-          fetch(_url, init) {
-            if (!init) return Response.json({ entries, next: null });
-            entries.push(JSON.parse(init.body));
-            return new Response(null, { status: 204 });
-          },
-        };
-      },
-    },
+    OBSERVABILITY_ACCOUNT_ID: "a".repeat(32),
+    OBSERVABILITY_API_TOKEN: "example-read-credential",
   };
   const login = new Hono().get("/", async (c) => {
     await createSession(c, { login: "example", token: "secret-token" }, 3600);
@@ -82,7 +82,26 @@ test("verified project receives sanitized errors, and revoked access prevents re
       env,
     );
   let revoked = false;
-  t.mock.method(globalThis, "fetch", async (url) => {
+  let cloudflareDenied = false;
+  let rows = [];
+  let spanRows = [];
+  const queries = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).hostname === "api.cloudflare.com") {
+      const body = JSON.parse(options.body);
+      queries.push(body);
+      if (cloudflareDenied) return Response.json({ success: false }, { status: 403 });
+      const filters = body.parameters.filters;
+      assert.ok(
+        filters.some((f) => f.key === "$metadata.service" && f.value === "homelab-console"),
+      );
+      const spans = filters.some((f) => f.key === "$metadata.traceId");
+      if (!spans) assert.ok(filters.some((f) => f.key === "project" && f.value === "17"));
+      return Response.json({
+        success: true,
+        result: { events: { events: spans ? spanRows : rows } },
+      });
+    }
     if (new URL(url).pathname === "/repos/example/lab" && !revoked)
       return Response.json({
         id: 17,
@@ -103,19 +122,61 @@ test("verified project receives sanitized errors, and revoked access prevents re
   const failure = await call("deployments/45?token=secret-query");
   assert.equal(failure.status, 403);
   assert.equal((await failure.json()).values.permissions, "actions=read");
+  const entries = emitted;
   assert.equal(entries.length, 1);
   assert.equal(entries[0].requestId, failure.headers.get("x-request-id"));
   assert.equal(entries[0].route, "/api/deployments/:id");
   assert.equal(entries[0].run, 45);
   assert.equal(entries[0].permissions, "actions=read");
-  const history = await call("operations");
+  const { event, ...expected } = entries[0];
+  assert.equal(event, "console.operation");
+  const metadata = {
+    id: "cursor-example",
+    service: "homelab-console",
+    traceId: "trace-example",
+    spanId: "root",
+  };
+  rows = [
+    { source: entries[0], $metadata: metadata },
+    { source: { ...entries[0], project: "18" }, $metadata: metadata },
+  ];
+  const history = await call("operations?failed=1&before=previous-id");
   assert.equal(history.headers.get("cache-control"), "no-store");
-  assert.deepEqual((await history.json()).entries, entries);
+  assert.deepEqual((await history.json()).entries, [JSON.parse(JSON.stringify(expected))]);
+  assert.equal(queries.at(-1).offset, "previous-id");
+  assert.ok(
+    queries
+      .at(-1)
+      .parameters.filters.some((f) => f.kind === "group" && f.filterCombination === "or"),
+  );
+  const tracePath = "operations/" + expected.requestId + "/trace";
+  spanRows = [
+    ["root", "upstream"],
+    ["child", "root"],
+    ["sibling", "upstream"],
+  ].map(([id, parent]) => ({
+    $metadata: { ...metadata, spanId: id, parentSpanId: parent, spanName: "fetch", duration: 2 },
+    source: { secret: "private-detail" },
+  }));
+  const trace = await (await call(tracePath)).json();
+  assert.deepEqual(
+    trace.spans.map((s) => s.id),
+    ["root", "child"],
+  );
+  assert.doesNotMatch(JSON.stringify(trace), /private-detail/);
+  rows = [rows[1]];
+  assert.deepEqual((await (await call(tracePath)).json()).spans, []);
+  cloudflareDenied = true;
+  assert.equal((await (await call("operations")).json()).code, "observabilityDenied");
+  delete env.OBSERVABILITY_API_TOKEN;
+  assert.equal((await (await call("operations")).json()).code, "observabilitySetup");
+  const previous = queries.length;
   revoked = true;
   assert.equal((await call("operations")).status, 403);
-  assert.equal(entries.length, 1);
+  assert.equal((await call(tracePath)).status, 403);
+  assert.equal(queries.length, previous);
   assert.doesNotMatch(
-    JSON.stringify([entries, emitted]),
-    /secret-token|secret-query|private-detail|homelab_session/,
+    JSON.stringify(emitted),
+    /secret-token|secret-query|private-detail|homelab_session|example-read-credential/,
   );
 });

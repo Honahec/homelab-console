@@ -2,3 +2,6 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 # Generate a separate key for this installation with openssl rand -hex 32.
 SESSION_SECRET=
+# Cloudflare credentials for operation log and trace queries.
+OBSERVABILITY_ACCOUNT_ID=
+OBSERVABILITY_API_TOKEN=

@@ -18,5 +18,11 @@ export interface OperationEntry {
 
 export interface OperationPage {
   entries: OperationEntry[];
-  next: number | null;
+  next: string | null;
+}
+
+export interface OperationTrace {
+  traceId?: string;
+  spans: { id: string; name: string; durationMs?: number; status?: string }[];
+  truncated?: boolean;
 }

@@ -25,7 +25,13 @@ Open **Install App** and choose **Only select repositories**. Grant the App acce
 2. Set the App callback to the actual Worker hostname, add the newly created console source repository to the App installation and sign in to the console with GitHub.
 3. Choose **绑定已有项目** and enter the private repository’s `owner/repository` (default branch `main`), or choose **新建私有项目** to create one under your personal account. For a new project, use a GitHub plan that supports private environments. If initialization pauses for repository access, add the new repository to the App installation and choose **继续初始化**.
 
+## Configure operation logs and request traces
+
+In the console Worker's **Settings → Variables and Secrets**, add two secrets. Set `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID. Create an API token restricted to that account with **Workers Observability Write** permission and set it as `OBSERVABILITY_API_TOKEN`. Cloudflare requires this permission to query telemetry. The console filters results on the server for the verified project. [Cloudflare query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)
+
 ## Update an installed console
+
+Before upgrading from a version using Durable Objects, configure the two secrets above and save any older operation records you need to keep. Deploying the updated Worker permanently removes the old `OperationLog` namespace and its SQLite data through a Wrangler migration. The updated page shows records within Cloudflare Observability’s retention period.
 
 Open the version in the dashboard, review the release notes and confirm the update. The dialog tracks the submitted commit through Cloudflare Workers Builds, including after a page refresh. Once the running Worker reports the new version, choose **刷新并使用新版** to load it. When a release changes private deployment files, you can also create a PR in your bound repository. If you upgrade the console first, open the project and choose **创建迁移 PR** or **查看迁移 PR** when prompted. Review and merge the PR after its checks pass.
 

@@ -25,7 +25,13 @@ Homelab 控制台默认使用 English。在语言选择器中选择 **中文** �
 2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的控制台源码仓库，然后打开控制台并使用 GitHub 登录。
 3. 选择「绑定已有项目」，填写默认分支为 `main` 的私库 `owner/repository`。也可以选择「新建私有项目」，在个人账号下创建私库。新建项目需要 GitHub 套餐支持私库部署环境。如果初始化因仓库授权暂停，在 App 安装设置中补选新仓库，再点击「继续初始化」。
 
+## 配置操作日志与请求追踪
+
+在控制台 Worker 的 **Settings → Variables and Secrets** 中添加两个密钥。将 Cloudflare 账号 ID 填入 `OBSERVABILITY_ACCOUNT_ID`。创建仅限该账号、具有 **Workers Observability Write** 权限的 API 令牌，填入 `OBSERVABILITY_API_TOKEN`。Cloudflare 的日志查询接口要求此权限。控制台在服务端按已验证的项目筛选记录。[Cloudflare 查询权限](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)
+
 ## 更新已安装的控制台
+
+从使用 Durable Objects 的版本升级前，请先配置上述密钥并保存需要长期保留的旧操作记录。部署新版 Worker 时，Wrangler 会自动永久删除旧的 `OperationLog` 命名空间和 SQLite 数据。升级后的页面可查询 Cloudflare Observability 保留期内的记录。
 
 点击控制台中的版本号，阅读发布说明并确认更新。弹窗会跟踪此次提交的 Cloudflare 构建进度，刷新页面后仍可查看。新版 Worker 开始响应后，点击「刷新并使用新版」。如果发布涉及私库部署文件，可以在更新时一并创建 PR。也可以先升级控制台，再打开项目，根据提示点击「创建迁移 PR」或「查看迁移 PR」。审阅变更并等检查通过后再合并。
 

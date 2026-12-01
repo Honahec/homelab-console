@@ -573,6 +573,8 @@
     "repoWriteRequired": "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
     "deploymentMismatch": "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
     "deploymentBranchUnreadable": "无法读取部署分支。请检查 GitHub App 的仓库读取权限，然后重新检查。",
+    "observabilitySetup": "请在控制台 Worker 设置中配置 OBSERVABILITY_ACCOUNT_ID 和 OBSERVABILITY_API_TOKEN。",
+    "observabilityDenied": "Cloudflare 拒绝了查询。请核对账号 ID 及令牌的 Workers Observability Write 权限。",
     "operationLogUnavailable": "无法读取操作日志，请刷新重试。",
     "githubRateLimit": "GitHub 请求已被限流，请稍后重试。",
     "githubNotFound": "GitHub 找不到此资源。请确认资源存在，且仓库已授权给该 GitHub App 安装。",
@@ -631,6 +633,10 @@
     "httpStatus": "HTTP 状态码",
     "duration": "耗时",
     "endpoint": "接口",
+    "trace": "请求追踪",
+    "loadingTrace": "正在读取请求追踪",
+    "noTrace": "此请求暂无可用的追踪记录。",
+    "partialTrace": "仅显示部分追踪记录。",
     "requestFailed": "请求失败"
   },
   "diagnosis": {

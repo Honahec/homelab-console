@@ -36,8 +36,8 @@ import { HTTPException } from "hono/http-exception";
 import { starterStatus, syncStarter } from "./starter-update.ts";
 import { checkUpdates, applyUpdate } from "./updates.ts";
 
-export { OperationLog } from "./operation-log.ts";
-import { listOperations, recordOperation } from "./operation-log.ts";
+import { listOperations, operationTrace } from "./observability.ts";
+import { recordOperation } from "./operation-log.ts";
 
 const app = new Hono<Environment>();
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
@@ -149,6 +149,7 @@ app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
 app.use("/api/*", requireProject);
 app.get("/api/operations", listOperations);
+app.get("/api/operations/:requestId/trace", operationTrace);
 app.get("/api/project/starter-update", starterStatus);
 app.post("/api/project/starter-update", syncStarter);
 

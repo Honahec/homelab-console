@@ -4,7 +4,8 @@ import { EncryptJWT, jwtDecrypt } from "jose";
 import { z } from "zod";
 
 export type Bindings = {
-  OPERATIONS: DurableObjectNamespace;
+  OBSERVABILITY_ACCOUNT_ID?: string;
+  OBSERVABILITY_API_TOKEN?: string;
   CONSOLE_REPOSITORY?: string;
   CONSOLE_BRANCH?: string;
   CONSOLE_WORKER_NAME?: string;
