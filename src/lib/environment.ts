@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/lib/api";
 import { encryptEnvironment } from "@/lib/credentials";
 
@@ -46,6 +47,9 @@ export function useEnvironmentWrite(
   recipient?: string,
 ) {
   const client = useQueryClient();
+  const [retry, setRetry] = useState<{
+    file: string; key: string; revision: string; recipient: string; payload: string; expiresAt: number;
+  }>();
   const write = useMutation({
     mutationFn: async (encrypted: Promise<string>) =>
       api<{ id: number }>("hosts/" + hostId + "/environment", {
@@ -53,6 +57,7 @@ export function useEnvironmentWrite(
         payload: await encrypted,
       }),
     onSuccess: ({ id }) => {
+      setRetry(undefined);
       sessionStorage.setItem(receipt, String(id));
       void client.invalidateQueries({ queryKey: ["host", hostId] });
     },
@@ -60,11 +65,21 @@ export function useEnvironmentWrite(
 
   async function encrypt(form: HTMLFormElement, file: string, key: string) {
     const value = String(new FormData(form).get("value") ?? "");
-    form.reset();
+
     if (!recipient) throw new Error("该主机未登记环境加密密钥。");
     if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
       throw new Error("请输入最多 8192 字节的单行环境变量值。");
-    return encryptEnvironment(recipient, { file, key, value, revision, host: hostId });
+    if (retry) {
+      if (file !== retry.file || key !== retry.key || recipient !== retry.recipient ||
+          revision !== retry.revision || Date.now() >= retry.expiresAt)
+        throw new Error("加密请求已失效，请重新输入新值。");
+      return retry.payload;
+    }
+    const expiresAt = Date.now() + 900_000;
+    const payload = await encryptEnvironment(recipient, { file, key, value, revision, host: hostId });
+    form.reset();
+    setRetry({ payload, file, key, recipient, revision, expiresAt });
+    return payload;
   }
 
   function submit(
@@ -75,5 +90,9 @@ export function useEnvironmentWrite(
   ) {
     write.mutate(encrypt(form, file, key), { onSuccess });
   }
-  return { ...write, submit };
+  function reset() {
+    setRetry(undefined);
+    write.reset();
+  }
+  return { ...write, submit, reset, canRetry: Boolean(retry && write.isError) };
 }

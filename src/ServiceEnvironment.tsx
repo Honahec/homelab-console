@@ -130,7 +130,10 @@ export function ServiceEnvironment({
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {
-          if (!open && !write.isPending) select(undefined);
+          if (!open && !write.isPending) {
+            write.reset();
+            select(undefined);
+          }
         }}
       >
         {selected && (
@@ -190,6 +193,7 @@ export function ServiceEnvironment({
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
+                  onChange={() => { if (write.isError) write.reset(); }}
                   maxLength={8192}
                   disabled={!target?.file || write.isPending}
                 />
@@ -206,7 +210,7 @@ export function ServiceEnvironment({
               <Issue error={write.error} />
               <DialogFooter>
                 <Button type="submit" disabled={!target?.file || !ready || write.isPending}>
-                  {write.isPending ? "正在提交…" : "加密并写入"}
+                  {write.isPending ? "正在提交…" : write.canRetry ? "重试写入" : "加密并写入"}
                 </Button>
               </DialogFooter>
             </form>
