@@ -52,39 +52,48 @@ export function ServiceEnvironment({
       )}
       <Issue error={operations.error} />
       {variables.size > 0 && (
-        <ul className="divide-y rounded-lg border px-3">
+        <ul className="@container divide-y rounded-lg border">
           {[...variables].map(([name, sources]) => (
-            <li key={name} className="flex flex-col gap-1 py-2">
-              <code className="break-all text-sm font-medium">{name}</code>
-              {sources.length === 0 && (
-                <span className="text-xs text-muted-foreground">
-                  Compose 固定值 · 通过配置变更修改
-                </span>
-              )}
-              {sources.map(({ key, file }) => (
-                <div key={key} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 break-all text-xs text-muted-foreground">
-                    {file
-                      ? (file === hostId ? "主机文件" : "服务文件") + " · " + file + ".env"
-                      : "主机引用 · 未声明"}
-                    {(file === hostId || key !== name || !file) && " → " + key}
+            <li
+              key={name}
+              className="grid gap-x-4 gap-y-1 px-3 py-2 @lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @lg:items-center"
+            >
+              <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
+              <div className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 gap-y-1">
+                {sources.length === 0 && (
+                  <span className="flex min-h-8 text-xs/4 text-muted-foreground @lg:items-center">
+                    Compose 固定值 · 通过配置变更修改
                   </span>
-                  {file && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!ready}
-                      aria-label={name + " · 设置 " + key + " 的新值"}
-                      onClick={() => {
-                        write.reset();
-                        select({ name, key, file });
-                      }}
-                    >
-                      设置新值
-                    </Button>
-                  )}
-                </div>
-              ))}
+                )}
+                {sources.map(({ key, file }) => (
+                  <div
+                    key={key}
+                    className="col-span-full grid min-h-8 grid-cols-subgrid items-center"
+                  >
+                    <span className="self-start wrap-anywhere text-xs/4 text-muted-foreground @lg:self-center">
+                      {file
+                        ? (file === hostId ? "主机文件" : "服务文件") + " · " + file + ".env"
+                        : "主机引用 · 未声明"}
+                      {(file === hostId || key !== name || !file) && " → " + key}
+                    </span>
+                    {file && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="justify-self-end"
+                        disabled={!ready}
+                        aria-label={name + " · 设置 " + key + " 的新值"}
+                        onClick={() => {
+                          write.reset();
+                          select({ name, key, file });
+                        }}
+                      >
+                        设置新值
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </li>
           ))}
         </ul>
