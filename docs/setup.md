@@ -2,6 +2,8 @@
 
 **English** | [中文](setup.zh.md)
 
+The console opens in English. Choose **中文** in the language selector to use Simplified Chinese. Your browser remembers the selection.
+
 ## Configure GitHub sign-in
 
 Register a GitHub App with expiring user access tokens. Set its callback to `https://<console-host>/api/auth/callback`. Keep the App’s client ID and generate a client secret for the Cloudflare installer. [GitHub Apps settings](https://github.com/settings/apps)

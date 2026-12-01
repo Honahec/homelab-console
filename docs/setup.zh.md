@@ -2,6 +2,8 @@
 
 [English](setup.md) | **中文**
 
+Homelab 控制台默认使用 English。在语言选择器中选择 **中文** 即可切换为简体中文，浏览器会记住你的选择。
+
 ## 配置 GitHub 登录
 
 创建 GitHub App，启用用户访问令牌过期机制，回调地址填写 `https://<控制台域名>/api/auth/callback`。记下 App 的 Client ID，并生成一个 Client Secret，稍后在 Cloudflare 安装时使用。[GitHub Apps 设置](https://github.com/settings/apps)
