@@ -925,7 +925,7 @@ function ServiceEditor({
           <TabsList
             ref={tabList}
             aria-label={t("workspace.serviceConfiguration")}
-            className="max-w-full justify-start overflow-x-auto group-data-horizontal/tabs:h-auto [&>button]:h-9 [&>button]:flex-none [&>button]:px-2"
+            className="max-w-full justify-start overflow-x-auto group-data-horizontal/tabs:h-auto [&>button]:h-8 [&>button]:flex-none @md:[&>button]:h-7"
           >
             <TabsTrigger value="image">{t("help.image")}</TabsTrigger>
             <TabsTrigger value="network">{t("serviceTabs.network")}</TabsTrigger>
