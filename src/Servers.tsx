@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, KeyRound, ServerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Status } from "./Status";
 import { Spinner } from "@/components/ui/spinner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -301,6 +302,15 @@ export function HostOperations({
             <div className="flex items-center gap-2 text-sm">
               {current.title} <Status value={current.conclusion ?? current.status} />
             </div>
+            {progress?.id === current.id && progress.ageMissing && (
+              <Alert>
+                <AlertTitle>{hostId} 缺少环境加密工具 age</AlertTitle>
+                <AlertDescription>
+                  新 SSH 密钥已通过验证。请在 {hostId} 上安装 age，再点击「重试凭据迁移」。
+                  <AgeInstall />
+                </AlertDescription>
+              </Alert>
+            )}
             {progress?.id === current.id &&
               progress.jobs.map((job) => (
                 <details
@@ -350,11 +360,14 @@ export function HostOperations({
             </div>
           ) : (
             <div>
-              <Dialog open={form === "adopt" && !received} onOpenChange={(open) => openForm("adopt", open)}>
+              <Dialog
+                open={form === "adopt" && !received}
+                onOpenChange={(open) => openForm("adopt", open)}
+              >
                 <DialogTrigger
                   render={<Button variant="outline" disabled={pending || operations.isLoading} />}
                 >
-                  迁移 SSH 凭据
+                  {newestAdopted?.conclusion === "failure" ? "重试凭据迁移" : "迁移 SSH 凭据"}
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
                   <DialogHeader className="pr-8">
@@ -375,6 +388,14 @@ export function HostOperations({
                   >
                     <FieldGroup>
                       <HostFingerprintField id="adopt-fingerprint" />
+                      <details className="rounded-md border px-3 py-2 text-sm">
+                        <summary className="cursor-pointer">迁移前准备：服务器需要 age</summary>
+                        <div className="mt-2 text-muted-foreground">
+                          age 用于加密环境变量。迁移脚本以 root 运行且可用 apt-get
+                          时会自动安装，否则请先在 {hostId} 上安装。
+                          <AgeInstall />
+                        </div>
+                      </details>
                       <Issue error={adoption.error || (waiting && operations.error)} />
                       {submission}
                     </FieldGroup>
@@ -406,7 +427,10 @@ export function HostOperations({
               </Button>
             </div>
           ) : (
-            <Sheet open={form === "bootstrap" && !received} onOpenChange={(open) => openForm("bootstrap", open)}>
+            <Sheet
+              open={form === "bootstrap" && !received}
+              onOpenChange={(open) => openForm("bootstrap", open)}
+            >
               <SheetTrigger
                 render={
                   <Button disabled={bootstrap.isPending || pending || operations.isLoading} />
@@ -576,6 +600,20 @@ export function HostOperations({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function AgeInstall() {
+  return (
+    <div className="mt-2 grid gap-1.5">
+      <span>Debian / Ubuntu 可用管理员账号执行</span>
+      <code className="rounded bg-muted px-2 py-1.5 text-xs wrap-anywhere">
+        sudo apt-get update &amp;&amp; sudo apt-get install -y age
+      </code>
+      <span>
+        其他系统请用系统包管理器安装 age，确保部署账号可以运行 <code>age-keygen --version</code>。
+      </span>
+    </div>
   );
 }
 

@@ -42,8 +42,9 @@ export async function readArtifact(
   return JSON.parse(strFromU8(result)) as unknown;
 }
 
-export async function readJobLog(repo: Repo, jobId: number, token: string) {
-  const response = await download(repo, "/actions/jobs/" + jobId + "/logs", token);
+export async function readJobLog(repo: Repo, jobId: number, token: string, step?: number) {
+  const path = "/actions/jobs/" + jobId + (step === undefined ? "" : "/steps/" + step) + "/logs";
+  const response = await download(repo, path, token);
   if (!response.body) return "";
   const bytes = new Uint8Array(96 * 1024);
   const reader = response.body.getReader();

@@ -62,6 +62,7 @@ function mockGitHub(t, handle) {
     calls.push(key);
     const result = handle(key, options.body && JSON.parse(options.body));
     assert.notEqual(result, undefined, key);
+    if (result instanceof Response) return result;
     return Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
   });
   return calls;
@@ -344,4 +345,29 @@ test("SSH progress follows the dispatched run before the workflow list catches u
   title = "adopt · another-host";
   assert.equal((await progress()).status, 409);
   assert.equal(calls.filter(key => key.endsWith("/jobs")).length, 1);
+});
+
+test("failed migrations report the age dependency only for its exact diagnostic", async (t) => {
+  let log = "2026-12-01T01:02:03.456Z The existing host needs the age package\nprivate log marker";
+  mockGitHub(t, key => {
+    if (key.endsWith("/git/trees/main")) return tree;
+    if (key.endsWith("/tester/lab")) return meta;
+    if (key.endsWith("/production/variables")) return { total_count: 0, variables: [] };
+    if (key.endsWith("/host-lifecycle.yml/runs")) return { workflow_runs: [{
+      id: 42, display_title: "adopt · node", status: "completed", conclusion: "failure", run_attempt: 1,
+    }] };
+    if (key.endsWith("/runs/42/attempts/1/jobs")) return { jobs: [{
+      id: 80, name: "host", status: "completed", conclusion: "failure",
+      steps: [{ number: 3, name: "Run host operation", status: "completed", conclusion: "failure" }],
+    }] };
+    if (key.endsWith("/jobs/80/steps/3/logs")) return new Response(log);
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const result = async () => (await request("hosts/node?progress=ssh", undefined, "9")).json();
+  const data = await result();
+  assert.equal(data.progress.ageMissing, true);
+  assert.ok(!JSON.stringify(data).includes("private log marker"));
+  log = "Permission denied (publickey)";
+  assert.equal((await result()).progress.ageMissing, false);
 });

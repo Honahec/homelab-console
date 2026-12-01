@@ -8,6 +8,7 @@ export interface HostRun {
 export interface CredentialProgress {
   id: number;
   url: string;
+  ageMissing: boolean;
   jobs: {
     id: number;
     name: string;

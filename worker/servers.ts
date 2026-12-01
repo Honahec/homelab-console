@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { readArtifact } from "./artifacts.ts";
+import { readArtifact, readJobLog } from "./artifacts.ts";
 import {
   defaultBranch,
   fileAt,
@@ -255,6 +255,22 @@ serverRoutes.get("/:host", async (c) => {
           })
       : undefined,
   ]);
+  let ageMissing = false;
+  if (progressRun?.display_title === "adopt · " + host && progressRun.conclusion === "failure") {
+    const failed = jobs?.data.jobs.find(
+      (job) => job.name === "host" && job.conclusion === "failure",
+    );
+    const step = failed?.steps?.find(
+      (step) => step.name === "Run host operation" && step.conclusion === "failure",
+    );
+    if (failed && step) {
+      const token = c.get("session").token;
+      const log = await readJobLog(target, Number(failed.id), token, step.number)
+        .catch(() => readJobLog(target, Number(failed.id), token))
+        .catch(() => "");
+      ageMissing = /^(?:[\dT:.Z-]+\s+)?The existing host needs the age package\s*$/m.test(log);
+    }
+  }
   const recipient = vars[prefix(host) + "_ENV_RECIPIENT"];
   return c.json({
     recipient,
@@ -269,6 +285,7 @@ serverRoutes.get("/:host", async (c) => {
       ? {
           id: progressRun.id,
           url: progressRun.html_url,
+          ageMissing,
           jobs: (jobs?.data.jobs ?? []).map(({ id, name, status, conclusion, steps }) => ({
             id,
             name,
