@@ -107,7 +107,6 @@ export default function App() {
                 使用 GitHub 登录
               </Button>
             )}
-            <ConsoleUpdate />
             <Issue error={session.error} />
             {session.data && !session.data.configured && (
               <Alert>

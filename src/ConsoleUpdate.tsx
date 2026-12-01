@@ -24,8 +24,7 @@ type Status = {
 };
 const project = "https://github.com/Honahec/homelab-console";
 
-export function ConsoleUpdate({ projectName }: { projectName?: string }) {
-  const signedIn = Boolean(projectName);
+export function ConsoleUpdate({ projectName }: { projectName: string }) {
   const [includeStarter, setIncludeStarter] = useState(true);
   const [acknowledged, setAcknowledged] = useState("");
   const status = useQuery({
@@ -42,7 +41,7 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
   });
   const update = useMutation({
     mutationFn: async (tag: string) => {
-      if (projectName && status.data?.deploymentFiles && includeStarter)
+      if (status.data?.deploymentFiles && includeStarter)
         await starter.mutateAsync(tag);
       return api<{ commit: string }>("console/update", {
         tag,
@@ -54,20 +53,9 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
   const available = Boolean(info?.releases.length);
   return (
     <Dialog>
-      <DialogTrigger
-        render={<Button variant={!signedIn && available ? "outline" : "ghost"} size="sm" />}
-      >
-        {signedIn ? (
-          <>
-            {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v
-            {version}
-            <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
-          </>
-        ) : available ? (
-          "发现更新 " + info?.latest
-        ) : (
-          "中台 v" + version
-        )}
+      <DialogTrigger render={<Button variant="ghost" size="sm" />}>
+        {available && <span aria-hidden="true" className="size-2 rounded-full bg-info" />}v{version}
+        <span className="sr-only">{available ? "，发现更新，查看详情" : "，查看更新"}</span>
       </DialogTrigger>
       <DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -129,8 +117,6 @@ export function ConsoleUpdate({ projectName }: { projectName?: string }) {
                 </a>
                 。请在 Cloudflare 查看构建结果，完成后刷新中台。
               </p>
-            ) : !signedIn ? (
-              <p>登录后可发起更新。</p>
             ) : info.managed ? (
               <>
                 {info.deploymentFiles && (
