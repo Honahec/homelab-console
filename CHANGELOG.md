@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.1
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Edit environment variables from each service’s container settings. When SSH credentials are required, the setup link opens the host’s credential settings.
+- During initialization and SSH credential migration, the dialog stays open until GitHub Actions confirms the submitted run. Host settings show job and step progress, the next action after verification, and a link to the latest run. If migration fails because the host lacks age, the console shows how to install it and retry.
+- The initialization form explains how to generate and authorize a temporary administrator SSH key, when the workflow revokes it, and how to clean up after an interrupted attempt.
+
+### 中文
+
+- 环境变量统一在各服务的「容器设置」中修改。需要配置 SSH 凭据时，可从这里直接跳转到对应主机的凭据设置。
+- 初始化和迁移 SSH 凭据时，弹窗会等待 GitHub Actions 确认收到任务。主机设置显示任务和步骤进度，验证成功后提示下一步，并保留最近运行的链接。如果迁移因主机缺少 age 而失败，控制台会显示安装方法和重试入口。
+- 初始化表单说明如何生成和授权一次性管理员 SSH 密钥、工作流何时自动撤销授权，以及初始化中断后如何清理。
+
 ## v2.1.0
 
 <!-- private-deployment-files: false -->

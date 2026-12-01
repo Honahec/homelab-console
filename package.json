@@ -2,7 +2,7 @@
   "name": "homelab-console",
   "private": true,
   "license": "MIT",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "type": "module",
   "scripts": {
     "version": "node scripts/version-notes.mjs",
