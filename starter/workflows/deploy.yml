@@ -29,7 +29,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: production
+  group: production-${{ inputs.host || 'all' }}
   cancel-in-progress: false
 
 jobs:
@@ -54,6 +54,11 @@ jobs:
             echo "::error::The requested commit is no longer on main. Refresh the deployment console."
             exit 1
           fi
+          bash .github/scripts/deployment-freshness.sh
+          if [ -f "$RUNNER_TEMP/superseded" ]; then
+            echo 'matrix=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           matrix=$(cue export ./config -e inventory | jq -ce --arg host "$REQUESTED_HOST" '
             to_entries
             | map(select(.value.lifecycle == "active" and ($host == "" or .key == $host)))
@@ -73,6 +78,13 @@ jobs:
             | if $host != "" and length == 0 then error("active host not found") else . end
           ')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - name: Record superseded deployment
+        if: steps.targets.outputs.superseded == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: superseded-deployment
+          path: ${{ runner.temp }}/superseded
+          overwrite: true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: generated-config
@@ -95,17 +107,19 @@ jobs:
         include: ${{ fromJSON(needs.validate.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Reject obsolete deployments
-        run: |
-          git fetch --depth=1 origin main
-          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- homelab-schema.cue homelab-outputs.cue config cue.mod cmd/homelab ops go.mod go.sum
+      - name: Check deployment revision
+        id: freshness
+        run: bash .github/scripts/deployment-freshness.sh
       - name: Build homelab CLI
+        if: steps.freshness.outputs.superseded != 'true'
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/homelab" ./cmd/homelab
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - if: steps.freshness.outputs.superseded != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: generated-config
           path: ${{ runner.temp }}/generated
       - name: Resolve GHCR credentials
+        if: steps.freshness.outputs.superseded != 'true'
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
@@ -116,12 +130,14 @@ jobs:
             exit 1
           }
       - name: Log in to GHCR
+        if: steps.freshness.outputs.superseded != 'true'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ vars.GHCR_USERNAME || github.repository_owner }}
           password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Configure SSH
+        if: steps.freshness.outputs.superseded != 'true'
         env:
           SSH_KEY: ${{ secrets[matrix.ssh_key] }}
           HOST: ${{ vars[matrix.ssh_host] }}
@@ -139,6 +155,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           sh .github/scripts/configure-ssh.sh "$HOST" "$PORT" "$FINGERPRINT" ~/.ssh/id_ed25519
       - name: Read the previously verified release
+        if: steps.freshness.outputs.superseded != 'true'
         id: previous
         env:
           HOST: ${{ vars[matrix.ssh_host] }}
@@ -153,6 +170,7 @@ jobs:
             echo "revision=$revision" >> "$GITHUB_OUTPUT"
           fi
       - name: Upload generated release
+        if: steps.freshness.outputs.superseded != 'true'
         env:
           HOST: ${{ vars[matrix.ssh_host] }}
           PORT: ${{ vars[matrix.ssh_port] }}
@@ -172,6 +190,7 @@ jobs:
           ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO tar --no-same-owner -xzf - -C '$remote_release'" < "$RUNNER_TEMP/release.tgz"
           ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO ln -sfn '$remote_release/$DEPLOY_HOST' /srv/homelab/candidate"
       - name: Check environment readiness
+        if: steps.freshness.outputs.superseded != 'true'
         id: readiness
         env:
           HOST: ${{ vars[matrix.ssh_host] }}
@@ -219,12 +238,14 @@ jobs:
         if: always()
         env:
           DEPLOY_HOST: ${{ matrix.host }}
+          SUPERSEDED: ${{ steps.freshness.outputs.superseded }}
           READY: ${{ steps.readiness.outputs.ready }}
           PUBLISH: ${{ steps.publish.outcome }}
           PREVIOUS: ${{ steps.previous.outputs.revision }}
           MANAGED: ${{ matrix.managed }}
         run: |
           state=failed
+          if [ "$SUPERSEDED" = true ]; then state=superseded; fi
           environment_files='[]'
           if [ "$READY" = "false" ]; then
             state=missing_env

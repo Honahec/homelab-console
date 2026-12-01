@@ -396,6 +396,7 @@ export function Deployments({
 }
 
 interface RunDetail {
+  superseded?: boolean;
   status: string | null;
   revision: string;
   source: DeploymentSource;
@@ -453,6 +454,7 @@ function DeploymentDetail({
     >
       <Issue error={run.error || log.error || retry.error} />
       {run.isPending && <Spinner aria-label="正在读取发布结果" />}
+      {run.data?.superseded && <p role="status">部署配置已有更新，本次未操作服务器。</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
           <p className="wrap-anywhere font-medium">{source.title}</p>
@@ -501,7 +503,7 @@ function DeploymentDetail({
                 </TableCell>
                 <TableCell>
                   {run.data.status === "completed" &&
-                    result.state !== "verified" &&
+                    result.state !== "verified" && result.state !== "superseded" &&
                     revision === result.revision && (
                       <Button
                         size="sm"

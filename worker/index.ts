@@ -445,7 +445,7 @@ function deploymentSource(
 
 app.get("/api/deployments", async (c) => {
   const { owner, repo, client } = repository(c);
-  const [runs, pulls] = await Promise.all([
+  const [runs, pulls, skipped] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
       repo,
@@ -464,6 +464,9 @@ app.get("/api/deployments", async (c) => {
         per_page: 100,
       })
       .then(({ data }) => data, () => []),
+    client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
+      owner, repo, name: "superseded-deployment", per_page: 100,
+    }).then(({data}) => new Map(data.artifacts.map(artifact => [Number(artifact.workflow_run?.id), artifact.created_at ?? ""])), () => new Map<number, string>()),
   ]);
   const byRevision = new Map(
     pulls
@@ -475,7 +478,7 @@ app.get("/api/deployments", async (c) => {
       id: run.id,
       revision: run.head_sha,
       status: run.status,
-      conclusion: run.conclusion,
+      conclusion: run.conclusion === "success" && (skipped.get(Number(run.id)) ?? "") >= (run.run_started_at || run.created_at) ? "superseded" : run.conclusion,
       createdAt: run.created_at,
       attempt: run.run_attempt,
       source: deploymentSource(run, byRevision.get(run.head_sha)),
@@ -508,7 +511,7 @@ app.post("/api/deployments", async (c) => {
 const deployResult = z.object({
   host: z.string().regex(hostPattern),
   revision: revisionSchema,
-  state: z.enum(["failed", "missing_env", "verified"]),
+  state: z.enum(["failed", "missing_env", "verified", "superseded"]),
   observedAt: z.string(),
   environmentFiles: z.array(z.string().regex(/^[A-Za-z0-9._-]+\.env$/)).default([]),
   previousRevision: revisionSchema.optional(),
@@ -559,6 +562,7 @@ app.get("/api/deployments/:id", async (c) => {
     (pull) => pull.merged_at && pull.base.ref === defaultBranch && pull.merge_commit_sha === run.head_sha,
   );
   return c.json({
+    superseded: run.conclusion === "success" && !results.length && artifacts.data.artifacts.some(a => a.name === "superseded-deployment" && (a.created_at ?? "") >= (run.run_started_at || run.created_at)),
     status: run.status,
     revision: run.head_sha,
     source: deploymentSource(run, pull),

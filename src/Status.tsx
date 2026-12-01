@@ -10,6 +10,7 @@ const status: Record<string, { label: string; variant: ComponentProps<typeof Bad
     cancelled: { label: "已取消", variant: "secondary" },
     skipped: { label: "已跳过", variant: "secondary" },
     neutral: { label: "中性", variant: "secondary" },
+    superseded: { label: "已被新版取代", variant: "secondary" },
     stale: { label: "已过期", variant: "secondary" },
     completed: { label: "结论不可用", variant: "secondary" },
     in_progress: { label: "进行中", variant: "info" },
