@@ -29,6 +29,7 @@ import { readArtifact, readDeploymentLog } from "./artifacts.ts";
 import { serverRoutes } from "./servers.ts";
 import type { Environment } from "./session.ts";
 
+import { resolveLatestImage } from "./image-registry.ts";
 import { projectRoutes, requireProject } from "./projects.ts";
 import { HTTPException } from "hono/http-exception";
 
@@ -150,6 +151,11 @@ app.use("/api/*", requireProject);
 app.get("/api/operations", listOperations);
 app.get("/api/project/starter-update", starterStatus);
 app.post("/api/project/starter-update", syncStarter);
+
+app.get("/api/images/resolve", async (c) => {
+  const source = z.string().max(262).parse(c.req.query("source"));
+  return c.json({ source: await resolveLatestImage(source) });
+});
 
 app.get("/api/config", async (c) => {
   const { owner, repo, client } = repository(c);

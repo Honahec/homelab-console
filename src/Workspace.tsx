@@ -63,6 +63,7 @@ import type { Snapshot } from "@/lib/api";
 import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
 import { AddServiceVariables, InitialEnvironmentFields } from "./InitialEnvironment";
 import { readInitialEnvironment, serviceEnvFiles } from "./lib/initial-environment";
+import { ResolveLatestImage } from "./ResolveLatestImage";
 import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, suggestedDeploymentTag, validImage, validPort } from "@/lib/cue";
@@ -870,6 +871,7 @@ function ServiceEditor({
     "image/target",
     undefined,
   );
+  const latest = source.trim().endsWith(":latest");
   const defaultTarget =
     source.trim() === service.image.source ? service.image.target : suggestedDeploymentTag(source);
   const target = customTarget ?? defaultTarget;
@@ -896,7 +898,7 @@ function ServiceEditor({
 
   function reviewImage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!imageDirty || busy) return;
+    if (!imageDirty || busy || latest) return;
     const updated = readImage(new FormData(event.currentTarget));
     if (!validImage(updated)) {
       const invalidFields = validImage.errors?.map((error) => error.instancePath);
@@ -1015,6 +1017,13 @@ function ServiceEditor({
                     aria-describedby={imageErrors.source ? "image-source-feedback" : undefined}
                     className="font-mono"
                   />
+                  {latest && (
+                    <ResolveLatestImage
+                      key={source.trim()}
+                      source={source.trim()}
+                      onResolved={(value) => updateImage("source", value)}
+                    />
+                  )}
                   {imageErrors.source && (
                     <FieldError id="image-source-feedback">{t(imageErrors.source)}</FieldError>
                   )}
@@ -1040,7 +1049,7 @@ function ServiceEditor({
                     <FieldError id="image-target-feedback">{t(imageErrors.target)}</FieldError>
                   )}
                 </Field>
-                <SectionActions revert={revert} disabled={busy || !imageDirty} />
+                <SectionActions revert={revert} disabled={busy || !imageDirty || latest} />
               </FieldGroup>
             </form>
           </TabsContent>
@@ -1232,6 +1241,7 @@ function NewService({
   const [networks, setNetworks] = useState([options.network[0]]);
   const [source, setSource] = useState("");
   const [customTarget, setCustomTarget] = useState<string>();
+  const latest = source.trim().endsWith(":latest");
   const defaultTarget = suggestedDeploymentTag(source);
   async function stageService(values: FormData) {
     const id = String(values.get("service")).trim();
@@ -1293,6 +1303,9 @@ function NewService({
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
               />
+              {latest && (
+                <ResolveLatestImage key={source.trim()} source={source.trim()} onResolved={setSource} />
+              )}
             </Field>
             <Field>
               <FieldLabel htmlFor="new-target">{t("help.deploymentTag")}</FieldLabel>
@@ -1314,7 +1327,7 @@ function NewService({
             <Issue error={add.error} />
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={!networks.length || add.isPending}>
+            <Button type="submit" disabled={!networks.length || add.isPending || latest}>
               {t("workspace.stageNewService")}
             </Button>
           </DialogFooter>
