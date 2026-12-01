@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation } from "@tanstack/react-query";
-import { Box, FileCode2, Network, Plus, Server, Terminal } from "lucide-react";
+import { Box, FileCode2, Plus, Server, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +28,9 @@ import {
   FieldDescription,
   FieldError,
   FieldGroup,
+  FieldSeparator,
+  FieldSet,
+  FieldLegend,
   FieldLabel,
   FieldTitle,
 } from "@/components/ui/field";
@@ -50,7 +53,14 @@ import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
 import { EnumField, Issue, NetworkField } from "./Controls";
-import { RuntimeSettings, SiteSettings } from "./AdvancedForms";
+import {
+  RemoveService,
+  NetworkSettings,
+  ResourceSettings,
+  StartupSettings,
+  MountForm,
+  SiteSettings,
+} from "./AdvancedForms";
 import type { Edit } from "./AdvancedForms";
 
 export function Workspace({
@@ -443,6 +453,8 @@ function ServiceEditor({
   edit: Edit;
 }) {
   const service = host.services[serviceId];
+  const [visitedEnvironment, setVisitedEnvironment] = useState(false);
+  const formProps = { serviceId, service, host, edit };
   const [image, setImage] = useState(service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useState(service.ports);
@@ -495,13 +507,27 @@ function ServiceEditor({
           <Box aria-hidden="true" className="size-4" />
           {serviceId}
         </CardTitle>
+        <CardAction>
+          <RemoveService serviceId={serviceId} edit={edit} />
+        </CardAction>
       </CardHeader>
-      <CardContent className="flex min-w-0 flex-col gap-4">
-        <Tabs defaultValue="image">
-          <TabsList aria-label="服务配置" className="h-auto flex-wrap">
+      <CardContent className="@container flex min-w-0 flex-col gap-4">
+        <Tabs
+          defaultValue="image"
+          onValueChange={(value) => {
+            if (value === "environment") setVisitedEnvironment(true);
+          }}
+        >
+          <TabsList
+            aria-label="服务配置"
+            className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto @lg:inline-flex @lg:w-fit"
+          >
             <TabsTrigger value="image">镜像</TabsTrigger>
             <TabsTrigger value="network">网络和端口</TabsTrigger>
-            <TabsTrigger value="runtime">容器设置</TabsTrigger>
+            <TabsTrigger value="environment">环境变量</TabsTrigger>
+            <TabsTrigger value="startup">启动与健康</TabsTrigger>
+            <TabsTrigger value="resources">资源与权限</TabsTrigger>
+            <TabsTrigger value="mounts">存储挂载</TabsTrigger>
           </TabsList>
           <TabsContent value="image">
             <form className="pt-4" onSubmit={reviewImage}>
@@ -522,7 +548,7 @@ function ServiceEditor({
                     <FieldError id="image-source-feedback">{imageErrors.source}</FieldError>
                   ) : (
                     <FieldDescription id="image-source-feedback">
-                      使用 SHA-256 digest 或 sha- 提交标签。
+                      要拉取的镜像地址，使用 SHA-256 摘要或 sha- 提交标签锁定版本。
                     </FieldDescription>
                   )}
                 </Field>
@@ -535,10 +561,16 @@ function ServiceEditor({
                     value={image.target}
                     onChange={(event) => updateImage("target", event.target.value)}
                     aria-invalid={Boolean(imageErrors.target)}
-                    aria-describedby={imageErrors.target ? "image-target-feedback" : undefined}
+                    aria-describedby="image-target-feedback"
                     className="font-mono"
                   />
-                  <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
+                  {imageErrors.target ? (
+                    <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
+                  ) : (
+                    <FieldDescription id="image-target-feedback">
+                      主机部署时使用的镜像名和标签。更换来源时也需更新此标签。
+                    </FieldDescription>
+                  )}
                 </Field>
                 <div>
                   <Button type="submit">
@@ -550,32 +582,26 @@ function ServiceEditor({
             </form>
           </TabsContent>
           {service && (
-            <TabsContent value="network" className="pt-4">
-              <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-                <Network aria-hidden="true" className="size-4" />
-                {(service.compose.networks ?? []).map((network) => (
-                  <Badge key={network} variant="outline">
-                    {network}
+            <TabsContent keepMounted value="network" className="pt-4">
+              <NetworkSettings {...formProps} />
+              <FieldSeparator className="my-5" />
+              {Object.entries(host.caddy.sites)
+                .filter(([, site]) => site.kind === "proxy" && site.upstream.service === serviceId)
+                .map(([domain]) => (
+                  <Badge key={domain} variant="secondary">
+                    {domain}
                   </Badge>
                 ))}
-                {Object.entries(host.caddy.sites)
-                  .filter(
-                    ([, site]) => site.kind === "proxy" && site.upstream.service === serviceId,
-                  )
-                  .map(([domain]) => (
-                    <Badge key={domain} variant="secondary">
-                      {domain}
-                    </Badge>
-                  ))}
-              </div>
               <form onSubmit={reviewPorts}>
                 <FieldGroup>
                   {(ports ?? []).map((port, index) => (
-                    <Field key={index} orientation="vertical">
+                    <FieldSet key={index}>
+                      <FieldLegend variant="label">端口映射 {index + 1}</FieldLegend>
                       <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
                         <Field>
                           <FieldLabel htmlFor={"external-" + index}>主机端口</FieldLabel>
                           <Input
+                            aria-describedby={"external-hint-" + index}
                             id={"external-" + index}
                             type="number"
                             min={1}
@@ -592,10 +618,14 @@ function ServiceEditor({
                               )
                             }
                           />
+                          <FieldDescription id={"external-hint-" + index}>
+                            客户端连接到服务器的端口。
+                          </FieldDescription>
                         </Field>
                         <Field>
                           <FieldLabel htmlFor={"internal-" + index}>容器端口</FieldLabel>
                           <Input
+                            aria-describedby={"internal-hint-" + index}
                             id={"internal-" + index}
                             type="number"
                             min={1}
@@ -612,9 +642,13 @@ function ServiceEditor({
                               )
                             }
                           />
+                          <FieldDescription id={"internal-hint-" + index}>
+                            容器中应用实际监听的端口。
+                          </FieldDescription>
                         </Field>
                         <EnumField
                           label="协议"
+                          hint="选择应用使用的传输协议 TCP 或 UDP。"
                           value={port.protocol}
                           values={options.protocols}
                           change={(protocol) =>
@@ -625,6 +659,7 @@ function ServiceEditor({
                         />
                         <EnumField
                           label="监听范围"
+                          hint="loopback 仅本机可访问，public 绑定所有接口。"
                           value={port.exposure}
                           values={options.exposure}
                           change={(exposure) =>
@@ -644,7 +679,7 @@ function ServiceEditor({
                           移除此端口
                         </Button>
                       </div>
-                    </Field>
+                    </FieldSet>
                   ))}
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -673,9 +708,17 @@ function ServiceEditor({
               </form>
             </TabsContent>
           )}
-          <TabsContent value="runtime" className="pt-4">
-            {environment}
-            <RuntimeSettings host={host} serviceId={serviceId} service={service} edit={edit} />
+          <TabsContent keepMounted value="environment" className="pt-4">
+            {visitedEnvironment && environment}
+          </TabsContent>
+          <TabsContent keepMounted value="startup" className="pt-4">
+            <StartupSettings {...formProps} />
+          </TabsContent>
+          <TabsContent keepMounted value="resources" className="pt-4">
+            <ResourceSettings {...formProps} />
+          </TabsContent>
+          <TabsContent keepMounted value="mounts" className="pt-4">
+            <MountForm {...formProps} />
           </TabsContent>
         </Tabs>
       </CardContent>

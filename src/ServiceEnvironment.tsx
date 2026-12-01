@@ -45,8 +45,12 @@ export function ServiceEnvironment({
   const write = useEnvironmentWrite(hostId, revision, operations.data?.recipient);
   const run = operations.data?.runs.find((item) => item.id === runId);
   return (
-    <section className="mb-5 flex flex-col gap-3" aria-label="环境变量">
-      <h3 className="text-sm font-medium">环境变量</h3>
+    <section className="flex flex-col gap-3" aria-label="环境变量">
+      {variables.size > 0 && (
+        <FieldDescription>
+          服务变量来自服务环境文件，主机变量可供多个服务引用。Compose 固定值通过配置变更修改。
+        </FieldDescription>
+      )}
       {variables.size === 0 && (
         <p className="text-sm text-muted-foreground">此服务未声明环境变量。</p>
       )}

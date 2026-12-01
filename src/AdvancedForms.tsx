@@ -15,7 +15,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldDescription,
+  FieldSet,
+  FieldLegend,
+  FieldContent,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { logSizePattern, options } from "@/lib/cue";
@@ -29,65 +37,102 @@ export type Edit = (
   remove?: string[],
 ) => Promise<void>;
 
-export function RuntimeSettings({
-  host,
-  serviceId,
-  service,
-  edit,
-}: {
-  host: Host;
-  serviceId: string;
-  service: Service;
-  edit: Edit;
-}) {
-  const [removeOpen, setRemoveOpen] = useState(false);
+type ServiceFormProps = { host: Host; serviceId: string; service: Service; edit: Edit };
 
+export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "serviceId" | "edit">) {
+  const [removeOpen, setRemoveOpen] = useState(false);
   return (
-    <>
-      <RuntimeForm service={service} serviceId={serviceId} host={host} edit={edit} />
-      <MountForm service={service} serviceId={serviceId} host={host} edit={edit} />
-      <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
-        <AlertDialogTrigger render={<Button variant="destructive" size="sm" className="mt-4" />}>
-          移除服务
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>移除 {serviceId}？</AlertDialogTitle>
-            <AlertDialogDescription>
-              合并后从 Compose 配置移除该服务。CUE 会检查站点和服务依赖。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setRemoveOpen(false);
-                void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
-              }}
-            >
-              预览移除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
+        移除服务
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>移除 {serviceId}？</AlertDialogTitle>
+          <AlertDialogDescription>
+            合并后从 Compose 配置移除该服务。CUE 会检查站点和服务依赖。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setRemoveOpen(false);
+              void edit("remove " + serviceId, ["services"], undefined, [serviceId]);
+            }}
+          >
+            预览移除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
-function RuntimeForm({
-  service,
-  serviceId,
-  host,
-  edit,
-}: {
-  service: Service;
-  serviceId: string;
-  host: Host;
-  edit: Edit;
-}) {
-  const compose = service.compose;
+function previewCompose(
+  { serviceId, service, edit }: ServiceFormProps,
+  label: string,
+  changes: Partial<Service["compose"]>,
+) {
+  const values: Record<string, unknown> = {};
+  const remove: string[] = [];
+  for (const [key, value] of Object.entries(changes)) {
+    if (JSON.stringify(value) === JSON.stringify(service.compose[key as keyof Service["compose"]]))
+      continue;
+    if (value === undefined) remove.push(key);
+    else values[key] = value;
+  }
+  return edit(label, ["services", serviceId, "compose"], values, remove);
+}
+
+export function NetworkSettings(props: ServiceFormProps) {
+  const {
+    host,
+    service: { compose },
+  } = props;
   const [mode, setMode] = useState(compose.network_mode ?? "");
   const [networks, setNetworks] = useState(compose.networks ?? []);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void previewCompose(props, "update networks", {
+          network_mode: mode || undefined,
+          networks: !mode && networks.length ? networks : undefined,
+        });
+      }}
+    >
+      <FieldGroup>
+
+        <EnumField
+          label="网络模式"
+          hint="默认使用容器网络。host 共用主机网络，none 关闭容器的外部网络连接。"
+          value={mode}
+          values={["", ...options.networkMode]}
+          change={setMode}
+        />
+        {!mode && (
+          <NetworkField
+            hint="可同时加入多个网络。同一网络中的服务可通过服务名称互相访问。"
+            hostNetworks={host.networks}
+            value={networks}
+            change={setNetworks}
+          />
+        )}
+        <div>
+          <Button type="submit">预览网络变更</Button>
+        </div>
+      </FieldGroup>
+    </form>
+  );
+}
+
+export function StartupSettings(props: ServiceFormProps) {
+  const {
+    host,
+    serviceId,
+    service: { compose },
+  } = props;
   const [dependency, setDependency] = useState("");
   const [depends, setDepends] = useState(compose.depends_on ?? {});
   const [healthType, setHealthType] = useState(compose.healthcheck?.test[0] ?? "");
@@ -96,22 +141,11 @@ function RuntimeForm({
   const [timeout, setTimeout] = useState(compose.healthcheck?.timeout ?? "5s");
   const [startPeriod, setStartPeriod] = useState(compose.healthcheck?.start_period ?? "");
   const [retries, setRetries] = useState(String(compose.healthcheck?.retries ?? 3));
-  const [memory, setMemory] = useState(compose.mem_limit ?? "");
-  const [processes, setProcesses] = useState(String(compose.pids_limit ?? ""));
-  const logOptions = compose.logging.options;
-  const [logSize, setLogSize] = useState(logOptions["max-size"]);
-  const [logFiles, setLogFiles] = useState(logOptions["max-file"]);
-  const [caps, setCaps] = useState(compose.cap_add ?? []);
-  const [readOnly, setReadOnly] = useState(Boolean(compose.read_only));
-  const readOnlyId = useId();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const values: Record<string, unknown> = {};
-        const optional = {
-          network_mode: mode || undefined,
-          networks: !mode && networks.length ? networks : undefined,
+        void previewCompose(props, "update startup settings", {
           depends_on: Object.keys(depends).length ? depends : undefined,
           healthcheck: healthType
             ? {
@@ -125,91 +159,18 @@ function RuntimeForm({
                 ...(startPeriod ? { start_period: startPeriod } : {}),
               }
             : undefined,
-          mem_limit: memory || undefined,
-          pids_limit: processes ? Number(processes) : undefined,
-          cap_add: caps.length ? caps : undefined,
-          read_only: readOnly ? true : compose.read_only === undefined ? undefined : false,
-        };
-        const remove: string[] = [];
-        for (const [field, value] of Object.entries(optional)) {
-          if (JSON.stringify(value) === JSON.stringify(compose[field as keyof typeof compose]))
-            continue;
-          if (value === undefined) remove.push(field);
-          else values[field] = value;
-        }
-        if (logSize !== logOptions["max-size"] || logFiles !== logOptions["max-file"]) {
-          values.logging = { options: { "max-size": logSize, "max-file": logFiles } };
-        }
-        void edit("update container options", ["services", serviceId, "compose"], values, remove);
+        });
       }}
     >
       <FieldGroup>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <EnumField
-            label="网络模式"
-            value={mode}
-            values={["", ...options.networkMode]}
-            change={setMode}
-          />
-          <TextField label="内存限制" value={memory} change={setMemory} placeholder="例如 256m" />
-          <TextField
-            label="进程数限制"
-            value={processes}
-            change={setProcesses}
-            type="number"
-            min={1}
-          />
-        </div>
-        <div className="flex flex-col gap-3 rounded-lg border p-3">
-          <h3 className="text-sm font-medium">日志轮转</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <TextField
-              label="单个日志大小"
-              value={logSize}
-              change={setLogSize}
-              pattern={logSizePattern}
-              placeholder="例如 10m"
-              required
-            />
-            <TextField
-              label="保留日志数"
-              value={logFiles}
-              change={setLogFiles}
-              type="number"
-              min={1}
-              required
-            />
-          </div>
-        </div>
-        {!mode && (
-          <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
-        )}
-        <Field>
-          <FieldLabel>运行权限</FieldLabel>
-          <ToggleGroup
-            multiple
-            variant="outline"
-            value={caps}
-            onValueChange={setCaps}
-            aria-label="容器 capabilities"
-          >
-            {options.capability.map((cap) => (
-              <ToggleGroupItem key={cap} value={cap}>
-                {cap}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </Field>
-        <Field orientation="horizontal">
-          <Switch id={readOnlyId} checked={readOnly} onCheckedChange={setReadOnly} />
-          <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
-        </Field>
-        <div className="flex flex-col gap-3 rounded-lg border p-3">
-          <h3 className="text-sm font-medium">服务依赖</h3>
+
+        <FieldSet>
+          <FieldLegend>服务依赖</FieldLegend>
           {Object.entries(depends).map(([name, settings]) => (
             <div className="flex flex-wrap items-end gap-2" key={name}>
               <EnumField
                 label={name}
+                hint="可等待依赖服务启动、通过健康检查或成功执行完毕。"
                 values={options.dependency}
                 value={settings.condition}
                 change={(condition) => setDepends({ ...depends, [name]: { condition } })}
@@ -231,6 +192,7 @@ function RuntimeForm({
           <div className="flex flex-wrap items-end gap-2">
             <ReferenceField
               label="依赖服务"
+              hint="选择此服务启动前需要就绪的同主机服务。"
               value={dependency}
               values={Object.keys(host.services).filter(
                 (name) => name !== serviceId && !(name in depends),
@@ -250,10 +212,12 @@ function RuntimeForm({
               添加依赖
             </Button>
           </div>
-        </div>
-        <div className="flex flex-col gap-3 rounded-lg border p-3">
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend>健康检查</FieldLegend>
           <EnumField
             label="健康检查方式"
+            hint="默认沿用镜像设置。CMD 直接执行程序，CMD-SHELL 通过容器内的 shell 执行。"
             value={healthType}
             values={["", ...options.health]}
             change={setHealthType}
@@ -262,17 +226,40 @@ function RuntimeForm({
             <>
               <TextField
                 label={healthType === "CMD" ? "命令和参数" : "Shell 命令"}
+                hint={
+                  healthType === "CMD"
+                    ? "首行是程序，其余每行一个参数。返回 0 表示健康。"
+                    : "输入一条 shell 命令，返回 0 表示健康。"
+                }
                 value={command}
                 change={setCommand}
                 multiline={healthType === "CMD"}
                 required
               />
               <div className="grid grid-cols-2 gap-3">
-                <TextField label="探测间隔" value={interval} change={setInterval} required />
-                <TextField label="超时时间" value={timeout} change={setTimeout} required />
-                <TextField label="启动宽限" value={startPeriod} change={setStartPeriod} />
+                <TextField
+                  label="探测间隔"
+                  hint="两次检查之间的等待时间，如 30s。"
+                  value={interval}
+                  change={setInterval}
+                  required
+                />
+                <TextField
+                  label="超时时间"
+                  hint="一次检查可运行的最长时间，如 5s。"
+                  value={timeout}
+                  change={setTimeout}
+                  required
+                />
+                <TextField
+                  label="启动宽限"
+                  hint="启动时暂不累计探测失败的时间，如 20s。"
+                  value={startPeriod}
+                  change={setStartPeriod}
+                />
                 <TextField
                   label="重试次数"
+                  hint="连续失败达到此次数时，容器被标记为不健康。"
                   value={retries}
                   change={setRetries}
                   type="number"
@@ -282,16 +269,128 @@ function RuntimeForm({
               </div>
             </>
           )}
-        </div>
+        </FieldSet>
         <div>
-          <Button type="submit">预览容器变更</Button>
+          <Button type="submit">预览启动配置变更</Button>
         </div>
       </FieldGroup>
     </form>
   );
 }
 
-function MountForm({
+export function ResourceSettings(props: ServiceFormProps) {
+  const {
+    service: { compose },
+  } = props;
+  const [memory, setMemory] = useState(compose.mem_limit ?? "");
+  const [processes, setProcesses] = useState(String(compose.pids_limit ?? ""));
+  const logOptions = compose.logging.options;
+  const [logSize, setLogSize] = useState(logOptions["max-size"]);
+  const [logFiles, setLogFiles] = useState(logOptions["max-file"]);
+  const [caps, setCaps] = useState(compose.cap_add ?? []);
+  const [readOnly, setReadOnly] = useState(Boolean(compose.read_only));
+  const readOnlyId = useId();
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void previewCompose(props, "update resources and permissions", {
+          mem_limit: memory || undefined,
+          pids_limit: processes ? Number(processes) : undefined,
+          cap_add: caps.length ? caps : undefined,
+          read_only: readOnly ? true : compose.read_only === undefined ? undefined : false,
+          logging: {
+            ...compose.logging,
+            options: { ...logOptions, "max-size": logSize, "max-file": logFiles },
+          },
+        });
+      }}
+    >
+      <FieldGroup>
+        <div className="grid gap-4 sm:grid-cols-2">
+
+          <TextField
+            label="内存限制"
+            hint="容器可使用的最大内存，如 256m 或 1g。留空则不设置此上限。"
+            value={memory}
+            change={setMemory}
+            placeholder="例如 256m"
+          />
+          <TextField
+            label="进程数限制"
+            hint="容器内可同时存在的进程和线程总数。留空则不设置此上限。"
+            value={processes}
+            change={setProcesses}
+            type="number"
+            min={1}
+          />
+        </div>
+        <FieldSet>
+          <FieldLegend>日志轮转</FieldLegend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TextField
+              label="单个日志大小"
+              hint="单个日志文件达到此大小后轮转，如 10m。"
+              value={logSize}
+              change={setLogSize}
+              pattern={logSizePattern}
+              placeholder="例如 10m"
+              required
+            />
+            <TextField
+              label="保留日志数"
+              hint="最多保留的日志文件总数，包含当前文件。"
+              value={logFiles}
+              change={setLogFiles}
+              type="number"
+              min={1}
+              required
+            />
+          </div>
+        </FieldSet>
+        <Field>
+          <FieldLabel>运行权限</FieldLabel>
+          <ToggleGroup
+            multiple
+            variant="outline"
+            value={caps}
+            onValueChange={setCaps}
+            aria-label="运行权限"
+            aria-describedby={readOnlyId + "-caps"}
+          >
+            {options.capability.map((cap) => (
+              <ToggleGroupItem key={cap} value={cap}>
+                {cap}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription id={readOnlyId + "-caps"}>
+            NET_ADMIN 允许管理网络接口和路由，NET_RAW 允许使用原始套接字。
+          </FieldDescription>
+        </Field>
+        <Field orientation="horizontal">
+          <Switch
+            aria-describedby={readOnlyId + "-hint"}
+            id={readOnlyId}
+            checked={readOnly}
+            onCheckedChange={setReadOnly}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
+            <FieldDescription id={readOnlyId + "-hint"}>
+              阻止写入容器根文件系统。可写挂载仍可保存数据。
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+        <div>
+          <Button type="submit">预览资源与权限变更</Button>
+        </div>
+      </FieldGroup>
+    </form>
+  );
+}
+
+export function MountForm({
   service,
   serviceId,
   host,
@@ -307,7 +406,6 @@ function MountForm({
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
     <form
-      className="mt-5 border-t pt-4"
       onSubmit={(event) => {
         event.preventDefault();
         void edit(
@@ -319,11 +417,16 @@ function MountForm({
       }}
     >
       <FieldGroup>
-        <h3 className="text-sm font-medium">挂载</h3>
+        {mounts.length === 0 && (
+          <FieldDescription>
+            尚未配置挂载。添加主机目录或命名卷，让容器在重建后继续使用同一份数据。
+          </FieldDescription>
+        )}
         {mounts.map((mount, index) => (
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
             <EnumField
               label="挂载类型"
+              hint="bind 使用主机路径，volume 使用 Docker 管理的命名卷。"
               value={mount.kind}
               values={options.mount}
               change={(kind) => {
@@ -338,6 +441,7 @@ function MountForm({
             />
             <EnumField
               label="访问模式"
+              hint="ro 允许读取，rw 同时允许写入。"
               value={mount.access}
               values={options.access}
               change={(access) => replace(index, { ...mount, access })}
@@ -345,6 +449,7 @@ function MountForm({
             {mount.kind === "bind" ? (
               <TextField
                 label="主机路径"
+                hint="服务器上要挂入容器的文件或目录路径。"
                 value={mount.path}
                 change={(path) => replace(index, { ...mount, path })}
                 required
@@ -352,6 +457,7 @@ function MountForm({
             ) : (
               <ReferenceField
                 label="命名卷"
+                hint="选择主机配置中已声明的卷来保存数据。"
                 value={mount.name}
                 values={Object.keys(host.topLevel?.volumes ?? {})}
                 change={(name) => replace(index, { ...mount, name })}
@@ -359,6 +465,7 @@ function MountForm({
             )}
             <TextField
               label="容器路径"
+              hint="应用在容器内访问这份数据的绝对路径。"
               value={mount.target}
               change={(target) => replace(index, { ...mount, target })}
               required
@@ -602,12 +709,14 @@ function TextField({
   value,
   change,
   multiline,
+  hint,
   ...props
 }: {
   label: string;
   value: string;
   change: (value: string) => void;
   multiline?: boolean;
+  hint?: string;
   type?: "number";
   min?: number;
   max?: number;
@@ -622,14 +731,22 @@ function TextField({
       {multiline ? (
         <Textarea
           id={id}
+          aria-describedby={hint ? id + "-hint" : undefined}
           value={value}
           required={props.required}
           onChange={(event) => change(event.target.value)}
           placeholder="每行一个参数，首行为命令"
         />
       ) : (
-        <Input id={id} value={value} onChange={(event) => change(event.target.value)} {...props} />
+        <Input
+          id={id}
+          aria-describedby={hint ? id + "-hint" : undefined}
+          value={value}
+          onChange={(event) => change(event.target.value)}
+          {...props}
+        />
       )}
+      {hint && <FieldDescription id={id + "-hint"}>{hint}</FieldDescription>}
     </Field>
   );
 }
