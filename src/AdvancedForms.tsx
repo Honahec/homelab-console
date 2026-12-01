@@ -1,3 +1,4 @@
+import { FieldHelp } from "./ServiceSettingsHelp";
 import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -206,7 +207,7 @@ export function StartupSettings(props: ServiceFormProps) {
           </div>
         </FieldSet>
         <FieldSet>
-          <FieldLegend>健康检查</FieldLegend>
+          <FieldLegend>健康检查 <FieldHelp name="健康检查方式" /></FieldLegend>
           <EnumField
             label="健康检查方式"
 
@@ -335,7 +336,7 @@ export function ResourceSettings(props: ServiceFormProps) {
           </div>
         </FieldSet>
         <Field>
-          <FieldLabel>运行权限</FieldLabel>
+          <div className="flex items-center gap-1"><FieldLabel>运行权限</FieldLabel><FieldHelp name="运行权限" /></div>
           <ToggleGroup
             multiple
             variant="outline"

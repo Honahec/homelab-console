@@ -628,13 +628,14 @@ export function HostOperations({
                 删除 Actions 凭据并提交移除
               </Button>
             ) : (
-              <Button
-                variant="destructive"
-                disabled={action.isPending || pending}
-                onClick={() => action.mutate({ path: "retire", body: {} })}
-              >
-                停止服务并撤销密钥
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger render={<Button variant="destructive" disabled={action.isPending || pending} />}>停止服务并撤销密钥</AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader><AlertDialogTitle>立即停止 {hostId} 的服务？</AlertDialogTitle>
+                    <AlertDialogDescription>将停止此主机的 Compose 服务{Object.keys(host.services).length ? "（" + Object.keys(host.services).join("、") + "）" : ""}，并撤销部署密钥。数据卷和备份保留。</AlertDialogDescription></AlertDialogHeader>
+                  <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={()=>action.mutate({path:"retire",body:{}})}>确认停止并撤销</AlertDialogAction></AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             )}
             {newestRetired?.conclusion !== "success" &&
               current?.title === "retire · " + hostId &&
