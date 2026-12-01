@@ -15,7 +15,7 @@ const paths = [
   ".github/actions/validate-stack/action.yml",
   ".github/actions/image-review/compare.py",
   ".github/actions/image-review/changelog.py",
-  ...["export-base-rules", "check-image-tags", "configure-ssh", "deployment-freshness", "host-lifecycle"].map(
+  ...["export-base-rules", "check-image-tags", "configure-ssh", "deployment-scope", "deployment-freshness", "host-lifecycle"].map(
     (name) => `.github/scripts/${name}.sh`,
   ),
   ...["main", "remote", "environment"].flatMap((name) => [

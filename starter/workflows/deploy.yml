@@ -28,10 +28,6 @@ permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: production-${{ inputs.host || 'all' }}
-  cancel-in-progress: false
-
 jobs:
   validate:
     if: github.ref == 'refs/heads/main'
@@ -46,6 +42,7 @@ jobs:
       - name: Select deployment targets
         id: targets
         env:
+          PUSH_BASE: ${{ github.event.before }}
           REQUESTED_HOST: ${{ inputs.host }}
           REQUESTED_REVISION: ${{ inputs.revision }}
         run: |
@@ -54,14 +51,14 @@ jobs:
             echo "::error::The requested commit is no longer on main. Refresh the deployment console."
             exit 1
           fi
-          bash .github/scripts/deployment-freshness.sh
-          if [ -f "$RUNNER_TEMP/superseded" ]; then
-            echo 'matrix=[]' >> "$GITHUB_OUTPUT"
-            exit 0
+          scope=null
+          if [[ -n "$PUSH_BASE" && ! "$PUSH_BASE" =~ ^0+$ ]]; then
+            scope=$(bash .github/scripts/deployment-scope.sh "$PUSH_BASE" "$GITHUB_SHA")
           fi
-          matrix=$(cue export ./config -e inventory | jq -ce --arg host "$REQUESTED_HOST" '
+          matrix=$(cue export ./config -e inventory | jq -ce --arg host "$REQUESTED_HOST" --argjson scope "$scope" '
             to_entries
             | map(select(.value.lifecycle == "active" and ($host == "" or .key == $host)))
+            | map(select(.key as $id | $scope == null or ($scope | index($id)) != null))
             | map((.key | ascii_upcase | gsub("-"; "_")) as $legacy
               | ("HOMELAB_" + $legacy) as $prefix
               | (.value.credentials == "managed") as $managed
@@ -77,6 +74,11 @@ jobs:
               })
             | if $host != "" and length == 0 then error("active host not found") else . end
           ')
+          if [ "$matrix" != '[]' ]; then
+            targets=$(jq -c 'map(.host)' <<< "$matrix")
+            bash .github/scripts/deployment-freshness.sh "$targets"
+            if [ -f "$RUNNER_TEMP/superseded" ]; then matrix='[]'; fi
+          fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - name: Record superseded deployment
         if: steps.targets.outputs.superseded == 'true'
@@ -109,7 +111,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check deployment revision
         id: freshness
-        run: bash .github/scripts/deployment-freshness.sh
+        env:
+          DEPLOY_HOST: ${{ matrix.host }}
+        run: bash .github/scripts/deployment-freshness.sh "$(jq -cn --arg host "$DEPLOY_HOST" '[$host]')"
       - name: Build homelab CLI
         if: steps.freshness.outputs.superseded != 'true'
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/homelab" ./cmd/homelab

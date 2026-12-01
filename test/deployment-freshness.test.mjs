@@ -24,9 +24,9 @@ test("superseded configurations skip deployment successfully and Git errors stil
     return git("rev-parse", "HEAD");
   }
   const output = join(cwd, "outputs");
-  function check(sha) {
+  function check(sha, targets = null) {
     writeFileSync(output, "");
-    return spawnSync("bash", [script], {
+    return spawnSync("bash", [script, JSON.stringify(targets)], {
       cwd,
       env: {
         ...process.env,
@@ -46,6 +46,23 @@ test("superseded configurations skip deployment successfully and Git errors stil
   assert.equal(check(first), 0);
   assert.equal(readFileSync(output, "utf8").trim(), "superseded=true");
   assert.equal(readFileSync(join(cwd, "superseded"), "utf8").trim(), second);
+  assert.equal(check(first, ["other"]), 0);
+  assert.equal(readFileSync(output, "utf8"), "");
+  assert.equal(check(first, ["example", "other"]), 0);
+  assert.equal(readFileSync(output, "utf8"), "");
+  const both = commit("config/other.cue", "other");
+  const scope = (base, head) => JSON.parse(execFileSync("bash", [
+    fileURLToPath(new URL("../starter/.github/scripts/deployment-scope.sh", import.meta.url)),
+    base, head,
+  ], { cwd, encoding: "utf8" }));
+  assert.deepEqual(scope(first, second), ["example"]);
+  assert.deepEqual(scope(first, both), ["example", "other"]);
+  assert.equal(check(first, ["example", "other"]), 0);
+  assert.equal(readFileSync(output, "utf8").trim(), "superseded=true");
+  const shared = commit("config/schema.cue", "shared");
+  assert.equal(scope(both, shared), null);
+  assert.equal(check(both, ["other"]), 0);
+  assert.equal(readFileSync(output, "utf8").trim(), "superseded=true");
   assert.notEqual(check("deadbeef"), 0);
   assert.equal(readFileSync(output, "utf8"), "");
 });

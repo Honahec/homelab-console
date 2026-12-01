@@ -1,12 +1,13 @@
 #!/bin/bash
 set -eu
 git fetch --depth=1 origin main
-if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- config homelab-schema.cue homelab-outputs.cue cue.mod cmd/homelab ops go.mod go.sum .github/scripts .github/actions/validate-stack .github/workflows/deploy.yml; then
-  exit 0
-else
-  status=$?
-  if [ "$status" != 1 ]; then exit "$status"; fi
-fi
+scope=$(bash "$(dirname "$0")/deployment-scope.sh" "$GITHUB_SHA" FETCH_HEAD)
+# A newer push supersedes a run only when it covers every selected host.
+superseded=$(jq -cn --argjson scope "$scope" --argjson targets "${1:-null}" '
+  if $scope == null then true
+  elif $targets == null then ($scope | length) > 0
+  else ($targets - $scope | length) == 0 end')
+if [ "$superseded" != true ]; then exit 0; fi
 git rev-parse FETCH_HEAD > "$RUNNER_TEMP/superseded"
 echo "superseded=true" >> "$GITHUB_OUTPUT"
 echo "部署配置已有更新版本，本次跳过远端操作。" >> "$GITHUB_STEP_SUMMARY"
