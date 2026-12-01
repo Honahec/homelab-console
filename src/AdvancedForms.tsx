@@ -22,7 +22,6 @@ import {
   FieldDescription,
   FieldSet,
   FieldLegend,
-  FieldContent,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -103,21 +102,15 @@ export function NetworkSettings(props: ServiceFormProps) {
       }}
     >
       <FieldGroup>
-
         <EnumField
           label="网络模式"
-          hint="默认使用容器网络。host 共用主机网络，none 关闭容器的外部网络连接。"
+
           value={mode}
           values={["", ...options.networkMode]}
           change={setMode}
         />
         {!mode && (
-          <NetworkField
-            hint="可同时加入多个网络。同一网络中的服务可通过服务名称互相访问。"
-            hostNetworks={host.networks}
-            value={networks}
-            change={setNetworks}
-          />
+          <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
         )}
         <div>
           <Button type="submit">预览网络变更</Button>
@@ -163,14 +156,13 @@ export function StartupSettings(props: ServiceFormProps) {
       }}
     >
       <FieldGroup>
-
         <FieldSet>
           <FieldLegend>服务依赖</FieldLegend>
           {Object.entries(depends).map(([name, settings]) => (
             <div className="flex flex-wrap items-end gap-2" key={name}>
               <EnumField
                 label={name}
-                hint="可等待依赖服务启动、通过健康检查或成功执行完毕。"
+
                 values={options.dependency}
                 value={settings.condition}
                 change={(condition) => setDepends({ ...depends, [name]: { condition } })}
@@ -192,7 +184,7 @@ export function StartupSettings(props: ServiceFormProps) {
           <div className="flex flex-wrap items-end gap-2">
             <ReferenceField
               label="依赖服务"
-              hint="选择此服务启动前需要就绪的同主机服务。"
+
               value={dependency}
               values={Object.keys(host.services).filter(
                 (name) => name !== serviceId && !(name in depends),
@@ -217,7 +209,7 @@ export function StartupSettings(props: ServiceFormProps) {
           <FieldLegend>健康检查</FieldLegend>
           <EnumField
             label="健康检查方式"
-            hint="默认沿用镜像设置。CMD 直接执行程序，CMD-SHELL 通过容器内的 shell 执行。"
+
             value={healthType}
             values={["", ...options.health]}
             change={setHealthType}
@@ -226,11 +218,6 @@ export function StartupSettings(props: ServiceFormProps) {
             <>
               <TextField
                 label={healthType === "CMD" ? "命令和参数" : "Shell 命令"}
-                hint={
-                  healthType === "CMD"
-                    ? "首行是程序，其余每行一个参数。返回 0 表示健康。"
-                    : "输入一条 shell 命令，返回 0 表示健康。"
-                }
                 value={command}
                 change={setCommand}
                 multiline={healthType === "CMD"}
@@ -239,27 +226,27 @@ export function StartupSettings(props: ServiceFormProps) {
               <div className="grid grid-cols-2 gap-3">
                 <TextField
                   label="探测间隔"
-                  hint="两次检查之间的等待时间，如 30s。"
+
                   value={interval}
                   change={setInterval}
                   required
                 />
                 <TextField
                   label="超时时间"
-                  hint="一次检查可运行的最长时间，如 5s。"
+
                   value={timeout}
                   change={setTimeout}
                   required
                 />
                 <TextField
                   label="启动宽限"
-                  hint="启动时暂不累计探测失败的时间，如 20s。"
+
                   value={startPeriod}
                   change={setStartPeriod}
                 />
                 <TextField
                   label="重试次数"
-                  hint="连续失败达到此次数时，容器被标记为不健康。"
+
                   value={retries}
                   change={setRetries}
                   type="number"
@@ -308,17 +295,16 @@ export function ResourceSettings(props: ServiceFormProps) {
     >
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
-
           <TextField
             label="内存限制"
-            hint="容器可使用的最大内存，如 256m 或 1g。留空则不设置此上限。"
+
             value={memory}
             change={setMemory}
             placeholder="例如 256m"
           />
           <TextField
             label="进程数限制"
-            hint="容器内可同时存在的进程和线程总数。留空则不设置此上限。"
+
             value={processes}
             change={setProcesses}
             type="number"
@@ -330,7 +316,7 @@ export function ResourceSettings(props: ServiceFormProps) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <TextField
               label="单个日志大小"
-              hint="单个日志文件达到此大小后轮转，如 10m。"
+
               value={logSize}
               change={setLogSize}
               pattern={logSizePattern}
@@ -339,7 +325,7 @@ export function ResourceSettings(props: ServiceFormProps) {
             />
             <TextField
               label="保留日志数"
-              hint="最多保留的日志文件总数，包含当前文件。"
+
               value={logFiles}
               change={setLogFiles}
               type="number"
@@ -356,7 +342,6 @@ export function ResourceSettings(props: ServiceFormProps) {
             value={caps}
             onValueChange={setCaps}
             aria-label="运行权限"
-            aria-describedby={readOnlyId + "-caps"}
           >
             {options.capability.map((cap) => (
               <ToggleGroupItem key={cap} value={cap}>
@@ -364,23 +349,10 @@ export function ResourceSettings(props: ServiceFormProps) {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <FieldDescription id={readOnlyId + "-caps"}>
-            NET_ADMIN 允许管理网络接口和路由，NET_RAW 允许使用原始套接字。
-          </FieldDescription>
         </Field>
         <Field orientation="horizontal">
-          <Switch
-            aria-describedby={readOnlyId + "-hint"}
-            id={readOnlyId}
-            checked={readOnly}
-            onCheckedChange={setReadOnly}
-          />
-          <FieldContent>
-            <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
-            <FieldDescription id={readOnlyId + "-hint"}>
-              阻止写入容器根文件系统。可写挂载仍可保存数据。
-            </FieldDescription>
-          </FieldContent>
+          <Switch id={readOnlyId} checked={readOnly} onCheckedChange={setReadOnly} />
+          <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
         </Field>
         <div>
           <Button type="submit">预览资源与权限变更</Button>
@@ -426,7 +398,7 @@ export function MountForm({
           <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
             <EnumField
               label="挂载类型"
-              hint="bind 使用主机路径，volume 使用 Docker 管理的命名卷。"
+
               value={mount.kind}
               values={options.mount}
               change={(kind) => {
@@ -441,7 +413,7 @@ export function MountForm({
             />
             <EnumField
               label="访问模式"
-              hint="ro 允许读取，rw 同时允许写入。"
+
               value={mount.access}
               values={options.access}
               change={(access) => replace(index, { ...mount, access })}
@@ -449,7 +421,7 @@ export function MountForm({
             {mount.kind === "bind" ? (
               <TextField
                 label="主机路径"
-                hint="服务器上要挂入容器的文件或目录路径。"
+
                 value={mount.path}
                 change={(path) => replace(index, { ...mount, path })}
                 required
@@ -457,7 +429,7 @@ export function MountForm({
             ) : (
               <ReferenceField
                 label="命名卷"
-                hint="选择主机配置中已声明的卷来保存数据。"
+
                 value={mount.name}
                 values={Object.keys(host.topLevel?.volumes ?? {})}
                 change={(name) => replace(index, { ...mount, name })}
@@ -465,7 +437,7 @@ export function MountForm({
             )}
             <TextField
               label="容器路径"
-              hint="应用在容器内访问这份数据的绝对路径。"
+
               value={mount.target}
               change={(target) => replace(index, { ...mount, target })}
               required
@@ -709,14 +681,12 @@ function TextField({
   value,
   change,
   multiline,
-  hint,
   ...props
 }: {
   label: string;
   value: string;
   change: (value: string) => void;
   multiline?: boolean;
-  hint?: string;
   type?: "number";
   min?: number;
   max?: number;
@@ -731,22 +701,14 @@ function TextField({
       {multiline ? (
         <Textarea
           id={id}
-          aria-describedby={hint ? id + "-hint" : undefined}
           value={value}
           required={props.required}
           onChange={(event) => change(event.target.value)}
           placeholder="每行一个参数，首行为命令"
         />
       ) : (
-        <Input
-          id={id}
-          aria-describedby={hint ? id + "-hint" : undefined}
-          value={value}
-          onChange={(event) => change(event.target.value)}
-          {...props}
-        />
+        <Input id={id} value={value} onChange={(event) => change(event.target.value)} {...props} />
       )}
-      {hint && <FieldDescription id={id + "-hint"}>{hint}</FieldDescription>}
     </Field>
   );
 }
