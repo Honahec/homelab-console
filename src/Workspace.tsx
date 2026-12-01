@@ -1,7 +1,7 @@
 import { MessageError } from "@/i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { EditMark, editState } from "./EditMark";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -748,6 +748,17 @@ function ServiceEditor({
       ? sectionParam
       : "image"
   ) as SettingsSection;
+  const tabList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = tabList.current;
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !active) return;
+    const viewport = list.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < viewport.left) list.scrollLeft += tab.left - viewport.left;
+    else if (tab.right > viewport.right) list.scrollLeft += tab.right - viewport.right;
+  }, [section, t]);
+
   const setSection = (section: string) => {
     clearError();
     navigate({ section });
@@ -912,15 +923,16 @@ function ServiceEditor({
           }}
         >
           <TabsList
+            ref={tabList}
             aria-label={t("workspace.serviceConfiguration")}
-            className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto [&>button]:h-8 @md:inline-flex @md:w-fit @md:[&>button]:h-7"
+            className="max-w-full justify-start overflow-x-auto group-data-horizontal/tabs:h-auto [&>button]:h-9 [&>button]:flex-none [&>button]:px-2"
           >
             <TabsTrigger value="image">{t("help.image")}</TabsTrigger>
-            <TabsTrigger value="network">{t("help.networkAndPorts")}</TabsTrigger>
-            <TabsTrigger value="environment">{t("environment.environmentVariables")}</TabsTrigger>
-            <TabsTrigger value="startup">{t("help.startupAndHealth")}</TabsTrigger>
-            <TabsTrigger value="resources">{t("help.resourcesAndPermissions")}</TabsTrigger>
-            <TabsTrigger value="mounts">{t("help.storageMounts")}</TabsTrigger>
+            <TabsTrigger value="network">{t("serviceTabs.network")}</TabsTrigger>
+            <TabsTrigger value="environment">{t("serviceTabs.environment")}</TabsTrigger>
+            <TabsTrigger value="startup">{t("serviceTabs.startup")}</TabsTrigger>
+            <TabsTrigger value="resources">{t("serviceTabs.resources")}</TabsTrigger>
+            <TabsTrigger value="mounts">{t("serviceTabs.mounts")}</TabsTrigger>
           </TabsList>
           <TabsContent value="image">
             <form onSubmit={reviewImage}>

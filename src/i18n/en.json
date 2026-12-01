@@ -532,5 +532,12 @@
     "repoWriteRequired": "The GitHub App needs write access to the console deployment repository.",
     "deploymentMismatch": "The deployment branch differs from the running version. Check the Cloudflare production branch and build history.",
     "deploymentBranchUnreadable": "Could not read the deployment branch. Check the GitHub App’s repository read access and retry."
+  },
+  "serviceTabs": {
+    "network": "Network",
+    "environment": "Environment",
+    "startup": "Startup",
+    "resources": "Resources",
+    "mounts": "Mounts"
   }
 }

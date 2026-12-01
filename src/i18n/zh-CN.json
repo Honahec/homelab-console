@@ -531,5 +531,12 @@
     "repoWriteRequired": "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
     "deploymentMismatch": "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
     "deploymentBranchUnreadable": "无法读取部署分支。请检查 GitHub App 的仓库读取权限，然后重新检查。"
+  },
+  "serviceTabs": {
+    "network": "网络",
+    "environment": "环境变量",
+    "startup": "启动",
+    "resources": "资源",
+    "mounts": "挂载"
   }
 }
