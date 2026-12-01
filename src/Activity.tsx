@@ -450,6 +450,20 @@ function DeploymentDetail({
     queryFn: () => api<RunDetail>("deployments/" + id),
     refetchInterval: (entry) => (entry.state.data?.status === "completed" ? false : 8000),
   });
+  const cleanupHosts = run.data?.status === "completed"
+    ? run.data.results.filter((result) => result.managed && result.state === "verified")
+        .map((result) => result.host).sort()
+    : [];
+  const entries = useQuery({
+    queryKey: ["legacy-entries", projectId, cleanupHosts],
+    queryFn: () => {
+      const params = new URLSearchParams(cleanupHosts.map((host) => ["host", host]));
+      return api<Record<string, number>>("hosts/legacy/entries?" + params);
+    },
+    enabled: cleanupHosts.length > 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
   const log = useQuery({
     queryKey: ["deployments", id, job],
     queryFn: () => api<{ log: string }>("deployments/" + id + "/log/" + job),
@@ -482,6 +496,14 @@ function DeploymentDetail({
             {source.manual && <Badge variant="secondary">手动发布</Badge>}
             <span className="font-mono">{run.data.revision.slice(0, 7)}</span>
           </div>
+        </div>
+      )}
+      {entries.isError && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+          {entries.error instanceof ApiError && entries.error.status === 403
+            ? "无法检查旧条目，请检查 GitHub App 的仓库 Variables 和 Secrets 权限。"
+            : "无法读取仓库级 Actions 旧条目。"}
+          <Button variant="outline" size="sm" onClick={() => void entries.refetch()}>重新检查</Button>
         </div>
       )}
       {Boolean(run.data?.results.length) && (
@@ -529,8 +551,14 @@ function DeploymentDetail({
                         重试部署
                       </Button>
                     )}
-                  {result.managed && result.state === "verified" && (
-                    <LegacyCleanupDialog host={result.host} run={id} />
+                  {cleanupHosts.includes(result.host) && (
+                    <LegacyCleanupDialog
+                      host={result.host}
+                      run={id}
+                      checking={entries.isFetching}
+                      count={entries.isError ? undefined : entries.data?.[result.host]}
+                      onCleaned={() => void entries.refetch()}
+                    />
                   )}
                 </TableCell>
               </TableRow>
@@ -564,12 +592,25 @@ function DeploymentDetail({
   );
 }
 
-function LegacyCleanupDialog({ host, run }: { host: string; run: number }) {
+function LegacyCleanupDialog({ host, run, checking, count, onCleaned }: {
+  host: string;
+  run: number;
+  checking: boolean;
+  count?: number;
+  onCleaned: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const cleanup = useMutation({
     mutationFn: () => api("hosts/" + host + "/cleanup-legacy", { run }),
-    onSuccess: () => setOpen(false),
+    onSuccess: () => {
+      setOpen(false);
+      onCleaned();
+    },
   });
+  if (!open && checking) return <Spinner aria-label="正在检查旧条目" />;
+  if (count === undefined || count === 0) {
+    return <span className="text-muted-foreground">{count === 0 ? "无旧条目" : "状态未知"}</span>;
+  }
   return (
     <AlertDialog
       open={open}
@@ -582,17 +623,14 @@ function LegacyCleanupDialog({ host, run }: { host: string; run: number }) {
         setOpen(nextOpen);
       }}
     >
-      <AlertDialogTrigger
-        disabled={cleanup.isSuccess}
-        render={<Button size="sm" variant="ghost" />}
-      >
-        {cleanup.isSuccess ? "旧条目已清理" : "清理旧条目"}
+      <AlertDialogTrigger render={<Button size="sm" variant="ghost" />}>
+        清理旧条目（{count}）
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>清理 {host} 的旧条目？</AlertDialogTitle>
           <AlertDialogDescription>
-            删除此主机在仓库级别的四个旧 Actions 条目。后续发布使用 production 中的新凭据。
+            删除此主机剩余的仓库级 Actions 旧条目。后续发布使用 production 中的新凭据。
           </AlertDialogDescription>
         </AlertDialogHeader>
         <Issue error={cleanup.error} />

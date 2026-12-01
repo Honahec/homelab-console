@@ -426,6 +426,34 @@ serverRoutes.post("/:host/adopt", async (c) => {
   return c.json({ id: await dispatch(target, host, body.revision, "adopt") }, 202);
 });
 
+function legacyEntryNames(host: string) {
+  const key = host.toUpperCase().replaceAll("-", "_");
+  return {
+    variables: ["HOST", "PORT", "USER"].map((suffix) => key + "_" + suffix),
+    secret: key + "_SSH_KEY",
+  };
+}
+
+serverRoutes.get("/legacy/entries", async (c) => {
+  const hosts = z.array(hostId).min(1).parse(c.req.queries("host"));
+  const { owner, repo, client } = repository(c);
+  const params = { owner, repo, per_page: 100 };
+  const [variables, secrets] = await Promise.all([
+    client.paginate("GET /repos/{owner}/{repo}/actions/variables", params,
+      (page) => page.data.map(({ name }) => name)),
+    client.paginate("GET /repos/{owner}/{repo}/actions/secrets", params,
+      (page) => page.data.map(({ name }) => name)),
+  ]);
+  const variableNames = new Set(variables);
+  const secretNames = new Set(secrets);
+  const counts = Object.fromEntries(hosts.map((host) => {
+    const names = legacyEntryNames(host);
+    const count = names.variables.filter((name) => variableNames.has(name)).length;
+    return [host, count + Number(secretNames.has(names.secret))];
+  }));
+  return c.json(counts);
+});
+
 serverRoutes.post("/:host/cleanup-legacy", async (c) => {
   const host = hostId.parse(c.req.param("host"));
   const { run: run_id } = z.object({ run: z.number().int().positive() }).parse(await c.req.json());
@@ -468,13 +496,13 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
   if (verified !== current) {
     return c.json({ error: "The host configuration changed since this verification" }, 409);
   }
-  const legacy = host.toUpperCase().replaceAll("-", "_");
-  for (const name of ["HOST", "PORT", "USER"]) {
+  const names = legacyEntryNames(host);
+  for (const name of names.variables) {
     await client
       .request("DELETE /repos/{owner}/{repo}/actions/variables/{name}", {
         owner,
         repo,
-        name: legacy + "_" + name,
+        name,
       })
       .catch((error: unknown) => {
         if (!missing(error)) throw error;
@@ -484,7 +512,7 @@ serverRoutes.post("/:host/cleanup-legacy", async (c) => {
     .request("DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}", {
       owner,
       repo,
-      secret_name: legacy + "_SSH_KEY",
+      secret_name: names.secret,
     })
     .catch((error: unknown) => {
       if (!missing(error)) throw error;

@@ -62,8 +62,10 @@ function mockGitHub(t, handle) {
     calls.push(key);
     const result = handle(key, options.body && JSON.parse(options.body));
     assert.notEqual(result, undefined, key);
-    if (result instanceof Response) return result;
-    return Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
+    const response = result instanceof Response ? result :
+      Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
+    Object.defineProperty(response, "url", { value: String(url) });
+    return response;
   });
   return calls;
 }
@@ -370,4 +372,28 @@ test("failed migrations report the age dependency only for its exact diagnostic"
   assert.ok(!JSON.stringify(data).includes("private log marker"));
   log = "Permission denied (publickey)";
   assert.equal((await result()).progress.ageMissing, false);
+});
+
+test("legacy cleanup counts only the remaining repository entries for each host", async (t) => {
+  let secretsDenied = false;
+  const calls = mockGitHub(t, (key) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /repos/tester/lab/actions/variables") return {
+      total_count: 3,
+      variables: ["DEMO_WEB_PORT", "DEMO_WEB_SSH_KEY", "HOMELAB_DEMO_DB_SSH_HOST"]
+        .map((name) => ({ name, value: "example" })),
+    };
+    if (key === "GET /repos/tester/lab/actions/secrets") {
+      if (secretsDenied) return Response.json({ message: "Forbidden" }, { status: 403 });
+      return { total_count: 2, secrets: [{ name: "DEMO_JOB_SSH_KEY" }, { name: "DEMO_DB_HOST" }] };
+    }
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const check = () => request("hosts/legacy/entries?host=demo-web&host=demo-job&host=demo-db", undefined, "9");
+  assert.deepEqual(await (await check()).json(), { "demo-web": 1, "demo-job": 1, "demo-db": 0 });
+  assert.equal(calls.filter((call) => call.includes("/actions/")).length, 2);
+  secretsDenied = true;
+  assert.equal((await check()).status, 403);
 });
