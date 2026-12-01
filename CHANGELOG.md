@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.2.0
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Add environment variables when creating a service or from an existing service’s environment list. You can edit staged values before opening the configuration PR. The browser encrypts initial values with the registered host key, and deployment fills only missing keys before containers start.
+- To enable initial values in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+- Filter the project operation log for failures and use the request ID to find a failed action. GitHub errors include permission hints when available. Deployment history shows the first failed step in each failed job and identifies known causes such as an SSH fingerprint mismatch or insufficient disk space.
+- The language selector on the sign-in page now lines up with the logo.
+
+### 中文
+
+- 创建服务时或在已有服务的环境变量列表中都可以添加变量。创建配置 PR 前，可以修改已暂存的值。浏览器使用已注册的主机密钥加密初始值，部署时会在容器启动前补齐缺少的变量。
+- 现有私有项目如需使用变量初始值，可在升级 Homelab 控制台时或升级后，通过控制台创建 Starter 迁移 PR，审阅后合并。
+- 在项目操作日志中可筛选失败记录，按请求 ID 定位出错的操作。GitHub 返回权限信息时，控制台会提示所需权限。部署历史会列出每个失败作业中最先出错的步骤，并提示 SSH 指纹不匹配、磁盘空间不足等已识别的原因。
+- 登录页的语言选择器现已与标志对齐。
+
 ## v2.1.4
 
 <!-- private-deployment-files: true -->
