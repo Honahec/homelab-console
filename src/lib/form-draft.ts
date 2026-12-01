@@ -1,26 +1,35 @@
-import { createContext, useContext, useState, type SetStateAction } from "react";
+import { createContext, useContext, useSyncExternalStore, type SetStateAction } from "react";
 
-// Unstaged form inputs survive navigation within this tab. Only explicitly staged
-// host configuration is persisted across reloads. Credential fields do not use this cache.
+// Only unsubmitted, non-secret fields live here. Each scope belongs to a project,
+// host and base revision. Staged host configuration is persisted separately.
 export const DraftScope = createContext("");
-const fields = new Map<string, { base: string | undefined; value: unknown }>();
+const fields = new Map<string, { value: unknown }>();
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function notify() {
+  listeners.forEach((listener) => listener());
+}
 export function clearFormDrafts(scope: string) {
   for (const key of fields.keys()) if (key.startsWith(scope + "/")) fields.delete(key);
+  notify();
 }
 export function useFormDraft<T>(field: string, initial: T): [T, (next: SetStateAction<T>) => void] {
-  const scope = useContext(DraftScope);
-  const key = scope + "/" + field;
-  const base = JSON.stringify(initial);
-  const [value, setValue] = useState<T>(() => {
-    const previous = fields.get(key);
-    return previous && previous.base === base ? (previous.value as T) : initial;
-  });
+  const key = useContext(DraftScope) + "/" + field;
+  const entry = useSyncExternalStore(subscribe, () => fields.get(key));
   return [
-    value,
+    entry ? (entry.value as T) : initial,
     (next) => {
+      const current = fields.get(key);
+      const value = current ? (current.value as T) : initial;
       const updated = typeof next === "function" ? (next as (value: T) => T)(value) : next;
-      fields.set(key, { base, value: updated });
-      setValue(updated);
+      if (JSON.stringify(updated) === JSON.stringify(initial)) fields.delete(key);
+      else fields.set(key, { value: updated });
+      notify();
     },
   ];
 }
