@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.3
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Service settings mark edited fields with a pencil and staged fields with a check. Stage network and port changes together, or restore a single tab from the committed configuration while keeping drafts in other tabs.
+- Switching settings or staging one section preserves unfinished edits elsewhere. If an environment write fails to submit, retry with the encrypted value without entering it again.
+- Deployment history and change reviews are easier to read, and service selection takes less space on mobile.
+
+### 中文
+
+- 服务设置用铅笔标记编辑中的字段，用勾号标记已暂存的字段。网络和端口可以一起暂存，也可以单独将某个页签恢复到配置文件中的值，保留其他页签的草稿。
+- 切换设置或暂存某一部分时，会保留其他位置尚未暂存的输入。环境变量写入请求提交失败后，可以使用已加密的值重试，无需重新输入。
+- 调整了部署记录和变更审阅的字号与排版，手机上的服务选择器也更紧凑。
+
 ## v2.1.2
 
 <!-- private-deployment-files: true -->
