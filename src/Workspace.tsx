@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
+import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
 import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, validImage, validPort } from "@/lib/cue";
@@ -453,6 +454,7 @@ function ServiceEditor({
   edit: Edit;
 }) {
   const service = host.services[serviceId];
+  const [section, setSection] = useState<SettingsSection>("image");
   const [visitedEnvironment, setVisitedEnvironment] = useState(false);
   const formProps = { serviceId, service, host, edit };
   const [image, setImage] = useState(service.image);
@@ -507,14 +509,16 @@ function ServiceEditor({
           <Box aria-hidden="true" className="size-4" />
           {serviceId}
         </CardTitle>
-        <CardAction>
+        <CardAction className="flex items-center gap-1">
+          <ServiceSettingsHelp section={section} />
           <RemoveService serviceId={serviceId} edit={edit} />
         </CardAction>
       </CardHeader>
       <CardContent className="@container flex min-w-0 flex-col gap-4">
         <Tabs
-          defaultValue="image"
+          value={section}
           onValueChange={(value) => {
+            setSection(value);
             if (value === "environment") setVisitedEnvironment(true);
           }}
         >
@@ -541,15 +545,11 @@ function ServiceEditor({
                     value={image.source}
                     onChange={(event) => updateImage("source", event.target.value)}
                     aria-invalid={Boolean(imageErrors.source)}
-                    aria-describedby="image-source-feedback"
+                    aria-describedby={imageErrors.source ? "image-source-feedback" : undefined}
                     className="font-mono"
                   />
-                  {imageErrors.source ? (
+                  {imageErrors.source && (
                     <FieldError id="image-source-feedback">{imageErrors.source}</FieldError>
-                  ) : (
-                    <FieldDescription id="image-source-feedback">
-                      要拉取的镜像地址，使用 SHA-256 摘要或 sha- 提交标签锁定版本。
-                    </FieldDescription>
                   )}
                 </Field>
                 <Field data-invalid={Boolean(imageErrors.target)}>
@@ -561,15 +561,11 @@ function ServiceEditor({
                     value={image.target}
                     onChange={(event) => updateImage("target", event.target.value)}
                     aria-invalid={Boolean(imageErrors.target)}
-                    aria-describedby="image-target-feedback"
+                    aria-describedby={imageErrors.target ? "image-target-feedback" : undefined}
                     className="font-mono"
                   />
-                  {imageErrors.target ? (
+                  {imageErrors.target && (
                     <FieldError id="image-target-feedback">{imageErrors.target}</FieldError>
-                  ) : (
-                    <FieldDescription id="image-target-feedback">
-                      主机部署时使用的镜像名和标签。更换来源时也需更新此标签。
-                    </FieldDescription>
                   )}
                 </Field>
                 <div>
@@ -601,7 +597,6 @@ function ServiceEditor({
                         <Field>
                           <FieldLabel htmlFor={"external-" + index}>主机端口</FieldLabel>
                           <Input
-                            aria-describedby={"external-hint-" + index}
                             id={"external-" + index}
                             type="number"
                             min={1}
@@ -618,14 +613,10 @@ function ServiceEditor({
                               )
                             }
                           />
-                          <FieldDescription id={"external-hint-" + index}>
-                            客户端连接到服务器的端口。
-                          </FieldDescription>
                         </Field>
                         <Field>
                           <FieldLabel htmlFor={"internal-" + index}>容器端口</FieldLabel>
                           <Input
-                            aria-describedby={"internal-hint-" + index}
                             id={"internal-" + index}
                             type="number"
                             min={1}
@@ -642,13 +633,9 @@ function ServiceEditor({
                               )
                             }
                           />
-                          <FieldDescription id={"internal-hint-" + index}>
-                            容器中应用实际监听的端口。
-                          </FieldDescription>
                         </Field>
                         <EnumField
                           label="协议"
-                          hint="选择应用使用的传输协议 TCP 或 UDP。"
                           value={port.protocol}
                           values={options.protocols}
                           change={(protocol) =>
@@ -659,7 +646,6 @@ function ServiceEditor({
                         />
                         <EnumField
                           label="监听范围"
-                          hint="loopback 仅本机可访问，public 绑定所有接口。"
                           value={port.exposure}
                           values={options.exposure}
                           change={(exposure) =>
