@@ -30,13 +30,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { logSizePattern, options } from "@/lib/cue";
 import type { Endpoint, Host, Mount, Service, Site } from "@/lib/cue";
-import { EnumField, Issue, NetworkField, ReferenceField } from "./Controls";
+import { EnumField, Issue, ReferenceField } from "./Controls";
 
 export type Edit = (
   label: string,
   path: string[],
   values?: Record<string, unknown>,
   remove?: string[],
+  next?: { path: string[]; values?: Record<string, unknown>; remove?: string[] },
 ) => Promise<boolean>;
 
 type ServiceFormProps = {
@@ -91,56 +92,6 @@ function previewCompose(
     else values[key] = value;
   }
   return edit(label, ["services", serviceId, "compose"], values, remove);
-}
-
-export function NetworkSettings(props: ServiceFormProps) {
-  const {
-    host,
-    service: { compose },
-  } = props;
-  const [mode, setMode] = useFormDraft("network/mode", compose.network_mode ?? "");
-  const [networks, setNetworks] = useFormDraft("network/networks", compose.networks ?? []);
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void previewCompose(props, "update networks", {
-          network_mode: mode || undefined,
-          networks: !mode && networks.length ? networks : undefined,
-        });
-      }}
-    >
-      <FieldGroup>
-        <EnumField
-          label="网络模式"
-          state={editState(
-            props.original?.compose.network_mode ?? "",
-            compose.network_mode ?? "",
-            mode,
-          )}
-
-          value={mode}
-          values={["", ...options.networkMode]}
-          change={setMode}
-        />
-        {!mode && (
-          <NetworkField
-            state={editState(
-              props.original?.compose.networks ?? [],
-              compose.networks ?? [],
-              networks,
-            )}
-            hostNetworks={host.networks}
-            value={networks}
-            change={setNetworks}
-          />
-        )}
-        <div>
-          <Button type="submit">暂存网络变更</Button>
-        </div>
-      </FieldGroup>
-    </form>
-  );
 }
 
 export function StartupSettings(props: ServiceFormProps) {
