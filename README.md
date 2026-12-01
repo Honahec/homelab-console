@@ -2,10 +2,14 @@
 
 **English** | [中文](README.zh.md)
 
-A self-hosted deployment console for CUE-managed homelabs. Sign in with GitHub
-to create a private project or connect an existing one. Configuration PRs,
-server inventory, environment secrets, workflow runs and deployment logs live
-in the selected private repository.
+Manage all your homelab hosts and containerized services from one console.
+Define each host’s services in CUE and deploy them together with Docker Compose.
+The console runs on Cloudflare Workers, and GitHub Actions deploys over SSH,
+so your hosts need no always-on management agent.
+
+Sign in with GitHub to create or connect a private repository. Review
+configuration changes in pull requests and keep your host inventory,
+environment secrets and deployment history in the same project.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
 

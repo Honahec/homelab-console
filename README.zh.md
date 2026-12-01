@@ -2,7 +2,9 @@
 
 [English](README.md) | **中文**
 
-你可以自托管 Homelab 控制台，使用 CUE 管理 homelab 配置。使用 GitHub 登录后，可以创建私有项目，也可以绑定已有项目。配置变更的 PR、服务器清单、环境密钥、工作流运行记录和部署日志都保存在你选定的私有仓库中。
+在一个控制台里统一管理所有 homelab 主机和容器化服务。用 CUE 声明每台主机要运行的服务，再用 Docker Compose 一起部署。控制台运行在 Cloudflare Workers 上，GitHub Actions 通过 SSH 执行部署，主机无需额外运行常驻管理进程。
+
+使用 GitHub 登录后，可以创建或绑定私有仓库。你可以通过 PR 审查配置变更，在同一个项目中管理主机清单和环境密钥，查看部署记录和日志。
 
 [![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
 
