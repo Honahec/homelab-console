@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.3.0
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Queue multiple configuration PRs from **Change review** and follow the batch in **Deployment history**, even after closing the console. The workflow waits for required checks and reviews, validates the combined configuration, then updates `main` once. A conflict or a new commit on a queued PR stops the batch before merge.
+- Changes to individual host configurations deploy only the affected active hosts. Shared deployment changes apply to all active hosts. If a host already has an open console PR, the console directs you to that PR before you submit another change.
+- When adding a service or updating its image, enter `:latest` for a public Docker Hub or GHCR image to pin it to the current SHA-256 digest. The console suggests an editable deployment tag based on the image name and a short hash.
+- To enable batch deployment and host-specific deploys in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 可在变更审查页将多个配置 PR 加入同一批次，关闭控制台后仍可在部署历史中查看进度。工作流会等待各 PR 通过所需检查和审阅，验证合并后的配置，再一次性更新 `main`。如有合并冲突，或已入队的 PR 有了新提交，整批变更会在合并前停止。
+- 修改主机配置时，只部署受影响的活跃主机。修改共享部署文件时，会部署所有活跃主机。如果某台主机已有待处理的控制台 PR，再次提交变更时，控制台会引导你先查看已有 PR。
+- 添加服务或更新镜像时，输入 Docker Hub 或 GHCR 公开镜像的 `:latest` 标签，即可将镜像固定到当前的 SHA-256 摘要。控制台会根据镜像名称和短哈希填入部署标签，也可手动修改。
+- 现有私有项目如需启用批量部署和按主机部署，请在升级 Homelab 控制台时或升级后，通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v2.2.1
 
 <!-- private-deployment-files: false -->
