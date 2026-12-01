@@ -135,6 +135,29 @@ export function Changes({
       return client.invalidateQueries({ queryKey: ["changes"] });
     },
   });
+  const candidates = list.data?.changes.filter(change => change.state === "open" && !change.draft && !change.merged) ?? [];
+  const [mergeFailures, setMergeFailures] = useState<Map<number, unknown>>(new Map());
+  const batch = useMutation({
+    mutationFn: async (changes: Change[]) => {
+      setMergeFailures(new Map());
+      let merged = 0;
+      for (const change of changes) {
+        try {
+          await api("changes/" + change.number + "/merge", { head: change.head });
+          merged++;
+        } catch (error) {
+          setMergeFailures(previous => new Map(previous).set(change.number, error));
+          if (error instanceof ApiError && (error.status === 401 || error.status === 429)) break;
+        }
+      }
+      return merged;
+    },
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["changes"] }),
+      client.invalidateQueries({ queryKey: ["config"] }),
+      client.invalidateQueries({ queryKey: ["deployments", "list"] }),
+    ]),
+  });
   const rollback = useMutation({
     mutationFn: () => api<{ number: number }>("changes/" + number + "/rollback", { revision }),
     onSuccess: ({ number: reverted }) => onSelect(reverted),
@@ -142,9 +165,20 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
-        {t("app.changes")}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+          {t("app.changes")}
+        </h1>
+        {number === undefined && (candidates.length > 0 || batch.isPending) && (
+          <Button disabled={batch.isPending} onClick={() => batch.mutate([...candidates].reverse())}>
+            {batch.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+            {batch.isPending ? t("activity.mergingChanges") : t("activity.mergeChanges", { count: candidates.length })}
+          </Button>
+        )}
+      </div>
+      {number === undefined && batch.isSuccess && (
+        <p role="status" className="text-sm">{t("activity.batchMerged", { count: batch.data, total: batch.variables.length })}</p>
+      )}
       <Issue
         error={(number === undefined ? list.error : detail.error) || action.error || rollback.error}
       />
@@ -329,6 +363,7 @@ export function Changes({
                       </TableCell>
                       <TableCell>
                         <ChangeStatus change={pull} />
+                        {pull.state === "open" && <Issue error={mergeFailures.get(pull.number)} />}
                       </TableCell>
                     </TableRow>
                   ))}

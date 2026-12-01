@@ -90,10 +90,9 @@ When adopting legacy hosts that use repository-level credentials, also grant **V
 Add the first host in the editor and merge the pending inventory PR in the
 private project. Bootstrap the host with its trusted SSH fingerprint and a
 disposable administrative SSH key. When ready, merge its service configuration.
-The private deploy workflow selects active hosts and records their verification
-results. Keep application values under `/srv/homelab/env/` on the server.
+A push that changes host files under `config/<host>.cue` deploys only the affected active hosts. Changes to shared deployment files apply to all active hosts. Keep application values under `/srv/homelab/env/` on the server.
 
-Stage configuration changes across a host’s services and tabs, then review the combined host diff and open one pull request. Staged changes survive refreshes in the same browser tab. After merging, the deployment workflow applies the combined configuration. For environment values, finish the encrypted writes before merging or redeploying.
+Stage configuration changes across a host’s services and tabs, then review the combined host diff and open one pull request. Staged changes survive refreshes in the same browser tab. If the host already has an open console change, review that PR before submitting another. In **Change review**, you can merge the listed open, non-draft PRs in one action. Each PR must pass Validate and the repository’s merge rules. The list shows the outcome for each change. After merging, the deployment workflow applies the combined configuration. For environment values, finish the encrypted writes before merging or redeploying.
 
 When adding a service, use **Add environment variable** to enter names and initial values. For an existing service, use the same action under **Environment variables**. This requires the updated Starter and a registered host encryption key. The browser encrypts each initial value for the host before staging it in the private configuration PR. On deployment the host decrypts and fills missing keys before starting containers. Existing keys keep their current values.
 

@@ -38,6 +38,7 @@ export interface Snapshot {
 }
 
 export interface Change {
+  head: string;
   number: number;
   title: string;
   state: string;
@@ -46,7 +47,6 @@ export interface Change {
 }
 
 export interface ChangeDetail extends Change {
-  head: string;
   canApprove: boolean;
   check: string | null;
   files: { filename: string; patch: string }[];

@@ -200,7 +200,8 @@ app.get("/api/changes", async (c) => {
       pull.head.ref.startsWith(branchPrefix),
   );
   return c.json({
-    changes: pulls.map(({ number, title, state, draft, merged_at, updated_at }) => ({
+    changes: pulls.map(({ number, title, state, draft, merged_at, updated_at, head }) => ({
+      head: head.sha,
       number,
       title,
       state,
@@ -399,6 +400,8 @@ app.post("/api/changes/:number/:operation", async (c) => {
     });
     return c.json({ ok: true });
   }
+  if (pull.state !== "open" || pull.draft || pull.mergeable === false)
+    return c.json({ error: "Review the pull request before merging.", code: "mergeUnavailable" }, 409);
   const { data } = await client.request(
     "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
     {
@@ -714,6 +717,8 @@ app.onError((error, c) => {
   if (status === 404) return c.json({ error: "Resource not found. Check the repository and GitHub App installation access.", code: "githubNotFound" }, 404);
   if (status === 403)
     return c.json({ error: "GitHub did not grant access to this operation", code: "accessDenied" }, 403);
+  if (status === 405 && c.req.path.endsWith("/merge"))
+    return c.json({ error: "GitHub blocked this merge.", code: "mergeUnavailable" }, 409);
   if (status === 409 || status === 422)
     return c.json(
       { error: "GitHub rejected this change. Refresh and review the repository state.", code: "changeRejected" },
