@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.4
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Homelab Console now opens in English. Choose **中文** to switch to Simplified Chinese. Your browser remembers the choice, and forms, error messages and release notes follow the selected language.
+- Browse older deployments in pages of 30. On narrow screens, service settings tabs scroll horizontally. The stage button is disabled when the current tab has no edits.
+- The Starter deployment workflow updates the actions that download generated configuration and sign in to the container registry. To apply these updates to an existing private project, request a migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- Homelab 控制台现在默认使用英文。选择 **中文** 即可切换到简体中文，浏览器会记住选择。表单、错误提示和版本说明都会随所选语言切换。
+- 部署历史现在每页显示 30 条记录，可翻页查看更早的部署。窄屏上可横向滚动服务设置页签。当前页签没有改动时，暂存按钮会禁用。
+- Starter 部署工作流更新了用于下载生成的配置和登录容器镜像仓库的 GitHub Actions。现有私有项目可在升级控制台时或升级后，通过控制台创建迁移 PR，审阅并合并后生效。
+
 ## v2.1.3
 
 <!-- private-deployment-files: false -->
