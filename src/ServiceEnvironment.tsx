@@ -13,7 +13,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import type { Host } from "@/lib/cue";
 import { useEnvironmentWrite, useHostOperations } from "@/lib/environment";
-import { serviceEnvironment } from "@/lib/environment-sources";
+import { serviceEnvironment, servicesUsingHostKey } from "@/lib/environment-sources";
 import { Issue } from "./Controls";
 
 export function ServiceEnvironment({
@@ -35,6 +35,8 @@ export function ServiceEnvironment({
   const [selected, select] = useState<{ name: string; key?: string }>();
   const sources = selected ? (variables.get(selected.name) ?? []) : [];
   const target = sources.find((source) => source.key === selected?.key);
+  const affectedServices =
+    target?.file === hostId ? servicesUsingHostKey(host, hostId, target.key) : [];
   const [runId, setRunId] = useState<number>();
   const operations = useHostOperations(hostId, managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
@@ -120,7 +122,7 @@ export function ServiceEnvironment({
                   ? "选择要更新的主机变量。"
                   : target?.file === hostId
                     ? "更新主机变量 " + target.key
-                    : "新值将在浏览器中加密。"}
+                    : "新值在浏览器中加密，主机解密后写入环境文件。"}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -167,11 +169,15 @@ export function ServiceEnvironment({
                   disabled={!target?.file || write.isPending}
                 />
                 {sources.some((source) => source.file === hostId) && (
-                  <FieldDescription>
-                    新值将在浏览器中加密，所有引用此主机变量的服务都会受影响。
-                  </FieldDescription>
+                  <FieldDescription>新值在浏览器中加密，主机解密后写入环境文件。</FieldDescription>
                 )}
               </Field>
+              {affectedServices.length > 0 && (
+                <div aria-live="polite" className="flex flex-col gap-1 text-sm">
+                  <span className="text-muted-foreground">受影响的服务</span>
+                  <span className="wrap-anywhere font-mono">{affectedServices.join("、")}</span>
+                </div>
+              )}
               <Issue error={write.error} />
               <DialogFooter>
                 <Button type="submit" disabled={!target?.file || !ready || write.isPending}>

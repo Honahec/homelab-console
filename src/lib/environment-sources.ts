@@ -32,9 +32,13 @@ function hostReferences(expression: string): string[] {
   return [...keys];
 }
 
-export function serviceEnvironment(host: Host, hostId: string, serviceId: string) {
+export function serviceEnvironment(
+  host: Host,
+  hostId: string,
+  serviceId: string,
+  files = environmentFiles(host, hostId),
+) {
   const service = host.services[serviceId];
-  const files = environmentFiles(host, hostId);
   const variables = new Map<string, EnvironmentSource[]>();
   // Compose uses the last env_file declaring a key, then applies inline environment.
   for (const { path } of service.compose.env_file ?? []) {
@@ -51,4 +55,28 @@ export function serviceEnvironment(host: Host, hostId: string, serviceId: string
     );
   }
   return variables;
+}
+
+function referencesHostKey(value: unknown, key: string): boolean {
+  if (typeof value === "string") return hostReferences(value).includes(key);
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    Object.values(value).some((child) => referencesHostKey(child, key))
+  );
+}
+
+export function servicesUsingHostKey(host: Host, hostId: string, key: string): string[] {
+  const files = environmentFiles(host, hostId);
+  return Object.keys(host.services)
+    .filter((name) => {
+      const service = host.services[name];
+      // Compose interpolates values in commands, health checks and mount paths too.
+      if (referencesHostKey(service.compose, key) || referencesHostKey(service.mounts, key))
+        return true;
+      // A service can also load the host env file directly. Respect subsequent overrides.
+      const binding = serviceEnvironment(host, hostId, name, files).get(key);
+      return binding?.some((source) => source.file === hostId && source.key === key);
+    })
+    .sort();
 }
