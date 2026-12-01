@@ -200,6 +200,7 @@ jobs:
           DEPLOY_HOST: ${{ matrix.host }}
         run: |
           remote_release="/srv/homelab/releases/$GITHUB_SHA"
+          ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '$remote_release/homelab' init-env --host '$DEPLOY_HOST' --config '$remote_release/$DEPLOY_HOST'"
           set +e
           ssh -p "$PORT" "$USER@$HOST" "$REMOTE_SUDO '$remote_release/homelab' preflight --host '$DEPLOY_HOST' --config '$remote_release/$DEPLOY_HOST' --mode env-only --report-json" > "$RUNNER_TEMP/environment-files.json"
           status=$?

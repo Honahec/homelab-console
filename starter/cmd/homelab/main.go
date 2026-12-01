@@ -66,6 +66,8 @@ func main() {
 		err = preflight(os.Args[2:])
 	case "deploy":
 		err = deploy(os.Args[2:])
+	case "init-env":
+		err = initializeEnvironment(os.Args[2:])
 	case "write-env":
 		err = writeProductionEnv(os.Args[2:], os.Stdin)
 	case "read-env":

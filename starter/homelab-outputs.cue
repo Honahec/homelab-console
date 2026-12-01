@@ -100,6 +100,7 @@ outputs: {
 						"\(app)": {
 							keys: [for name, _ in service.env {name}]
 							raw: envFile.format != _|_
+							if service.initialEnv != _|_ {initial: service.initialEnv}
 						}
 					}
 				}

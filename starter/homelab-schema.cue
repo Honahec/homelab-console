@@ -169,6 +169,10 @@ import "list"
 	mounts?: [...#Mount] & [_, ...]
 	database: *false | bool
 	env?:     #Env
+	initialEnv?: [=~"^[A-Z][A-Z0-9_]{0,127}$"]: string & =~"^-----BEGIN AGE ENCRYPTED FILE-----"
+	if initialEnv != _|_ {
+		env: {for key, _ in initialEnv {"\(key)": *"" | string}}
+	}
 	if database {
 		env: {
 			DB_NAME:      string & !=""

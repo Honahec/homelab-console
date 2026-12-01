@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,8 +18,9 @@ import (
 )
 
 type envFilePolicy struct {
-	Keys []string
-	Raw  bool
+	Keys    []string
+	Raw     bool
+	Initial map[string]string
 }
 
 type environmentUpdate struct {
@@ -69,42 +71,61 @@ func writeProductionEnv(args []string, input io.Reader) error {
 }
 
 func updateEnvFile(path, key, value string, raw bool) error {
+	original, err := readPrivateEnv(path)
+	if err != nil {
+		return err
+	}
+	next, err := withEnvValue(original, key, value, raw)
+	if err != nil {
+		return err
+	}
+	return replaceEnvFile(path, next)
+}
+
+func readPrivateEnv(path string) (string, error) {
 	info, err := os.Lstat(path)
-	if err == nil {
-		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
-			return errors.New("environment file must be a regular file with mode 0600")
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
 	}
-	original, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if err != nil {
+		return "", err
 	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		return "", errors.New("environment file must be a regular file with mode 0600")
+	}
+	content, err := os.ReadFile(path)
+	return string(content), err
+}
+
+func withEnvValue(original, key, value string, raw bool) (string, error) {
 	binding := key + "=" + value
 	if !raw {
 		binding = key + "='" + strings.ReplaceAll(value, "'", "\\'") + "'"
 		parsed, err := dotenv.Parse(strings.NewReader(binding))
 		if err != nil || parsed[key] != value {
-			return errors.New("the selected Compose environment format cannot represent this value")
+			return "", errors.New("the selected Compose environment format cannot represent this value")
 		}
 	}
-	lines := strings.Split(strings.TrimRight(string(original), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(original, "\n"), "\n")
 	lines = slices.DeleteFunc(lines, func(line string) bool { return strings.HasPrefix(line, key+"=") })
 	lines = append(lines, binding)
 	next := strings.TrimLeft(strings.Join(lines, "\n"), "\n") + "\n"
 	if !raw {
-		before, beforeErr := dotenv.Parse(strings.NewReader(string(original)))
+		before, beforeErr := dotenv.Parse(strings.NewReader(original))
 		after, afterErr := dotenv.Parse(strings.NewReader(next))
 		if beforeErr != nil || afterErr != nil || after[key] != value {
-			return errors.New("the production environment file has unsupported syntax")
+			return "", errors.New("the production environment file has unsupported syntax")
 		}
 		for name, current := range before {
 			if name != key && after[name] != current {
-				return errors.New("this update affects another field in the environment file")
+				return "", errors.New("this update affects another field in the environment file")
 			}
 		}
 	}
+	return next, nil
+}
+
+func replaceEnvFile(path, next string) error {
 	temp, err := os.CreateTemp(filepath.Dir(path), ".env-update-*")
 	if err != nil {
 		return err
@@ -133,4 +154,96 @@ func readProductionEnv(args []string) error {
 	}
 	_, err = fmt.Fprint(os.Stdout, values[args[1]])
 	return err
+}
+
+// Initialize only absent keys so a later deployment preserves live rotations.
+func initializeEnvironment(args []string) error {
+	flags := flag.NewFlagSet("init-env", flag.ContinueOnError)
+	host := flags.String("host", "", "host ID")
+	config := flags.String("config", "", "generated configuration")
+	root := flags.String("root", "/srv/homelab", "homelab root")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *host == "" || *config == "" {
+		return errors.New("init-env requires --host and --config")
+	}
+	data, err := os.ReadFile(filepath.Join(*config, "env-files.json"))
+	if err != nil {
+		return err
+	}
+	var files map[string]envFilePolicy
+	if err := json.Unmarshal(data, &files); err != nil {
+		return err
+	}
+	for file, policy := range files {
+		if len(policy.Initial) == 0 {
+			continue
+		}
+		if !envFileName.MatchString(file) || file == *host {
+			return errors.New("invalid service environment file")
+		}
+		path := filepath.Join(*root, "env", file+".env")
+		original, err := readPrivateEnv(path)
+		if err != nil {
+			return err
+		}
+		next := original
+		keys, err := existingEnvKeys(original, policy.Raw)
+		if err != nil {
+			return err
+		}
+		for _, key := range sortedKeys(policy.Initial) {
+			if !envKey.MatchString(key) || !slices.Contains(policy.Keys, key) {
+				return errors.New("undeclared initial environment key")
+			}
+			if keys[key] {
+				continue
+			}
+			cmd := exec.Command("age", "--decrypt", "-i", filepath.Join(*root, "env", "age.identity"))
+			cmd.Stdin = strings.NewReader(policy.Initial[key])
+			plain, err := cmd.Output()
+			if err != nil {
+				return fmt.Errorf("decrypt initial value for %s/%s: %w", file, key, err)
+			}
+			var initial struct {
+				Host, File, Key string
+				Value           *string
+			}
+			if err := json.Unmarshal(plain, &initial); err != nil || initial.Host != *host || initial.File != file || initial.Key != key || initial.Value == nil || len(*initial.Value) > 8192 || strings.ContainsAny(*initial.Value, "\x00\r\n") {
+				return fmt.Errorf("invalid initial value for %s/%s", file, key)
+			}
+			next, err = withEnvValue(next, key, *initial.Value, policy.Raw)
+			if err != nil {
+				return err
+			}
+		}
+		if next != original {
+			if err := replaceEnvFile(path, next); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func existingEnvKeys(content string, raw bool) (map[string]bool, error) {
+	keys := map[string]bool{}
+	if raw {
+		for _, line := range strings.Split(content, "\n") {
+			name, _, found := strings.Cut(line, "=")
+			if found {
+				keys[strings.TrimSpace(name)] = true
+			}
+		}
+	} else {
+		values, err := dotenv.Parse(strings.NewReader(content))
+		if err != nil {
+			return nil, errors.New("the production environment file has unsupported syntax")
+		}
+		for key := range values {
+			keys[key] = true
+		}
+	}
+	return keys, nil
 }
