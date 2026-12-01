@@ -6,6 +6,7 @@ import { z } from "zod";
 export type Bindings = {
   CONSOLE_REPOSITORY?: string;
   CONSOLE_BRANCH?: string;
+  CONSOLE_WORKER_NAME?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;

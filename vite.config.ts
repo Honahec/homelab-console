@@ -7,6 +7,7 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 
+import { unstable_readConfig } from "wrangler";
 import { cloudflare } from "@cloudflare/vite-plugin";
 
 // Workers Builds checks out the installation repository. Only embed the GitHub
@@ -20,6 +21,7 @@ export default defineConfig({
       readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8"), "v" + manifest.version,
     )),
     __CONSOLE_REPOSITORY__: JSON.stringify(source ?? ""),
+    __CONSOLE_WORKER_NAME__: JSON.stringify(process.env.WRANGLER_CI_OVERRIDE_NAME || unstable_readConfig({}).name || manifest.name),
     __CONSOLE_BRANCH__: JSON.stringify(process.env.WORKERS_CI_BRANCH ?? ""),
   },
   plugins: [react(), tailwindcss(), cloudflare()],

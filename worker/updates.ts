@@ -1,11 +1,12 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { unzipSync } from "fflate";
+import type { ConsoleDeployment } from "../shared/console-deployment.ts";
 import { deploymentNotes } from "../shared/deployment-notes.ts";
 import manifest from "../package.json" with { type: "json" };
 import { z } from "zod";
 import { fileAt, github } from "./github.ts";
-import type { Bindings, Environment } from "./session.ts";
+import { readSession, type Bindings, type Environment } from "./session.ts";
 
 declare const __CONSOLE_REPOSITORY__: string;
 declare const __CONSOLE_BRANCH__: string;
@@ -63,13 +64,102 @@ export async function releaseInfo() {
   return updateSummary(await response.text(), installed);
 }
 
-export async function checkUpdates(c: Context<Environment>) {
-  return c.json({ ...(await releaseInfo()), managed: Boolean(destination(c.env)) });
-}
-
 type Entry = { path: string; sha: string; mode: string; type: string };
 type Client = ReturnType<typeof github>;
 type Repo = { owner: string; repo: string };
+
+async function branchVersion(client: Client, target: Repo & { branch: string }) {
+  const { owner, repo, branch } = target;
+  const { data } = await client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
+    owner,
+    repo,
+    ref: "heads/" + branch,
+  });
+  const head = data.object.sha;
+  const pkg = JSON.parse(await fileAt({ client, owner, repo }, "package.json", head));
+  if (pkg.name !== manifest.name || !stable.test("v" + pkg.version))
+    throw new HTTPException(409, { message: "请核对控制台部署仓库和生产分支。" });
+  return { head, tag: "v" + pkg.version };
+}
+
+declare const __CONSOLE_WORKER_NAME__: string;
+async function checkDeployment(
+  client: Client,
+  target: Repo & { branch: string },
+  env: Bindings,
+): Promise<ConsoleDeployment | null> {
+  const { head, tag } = await branchVersion(client, target);
+  if (tag === installed) return null;
+  const { owner, repo } = target;
+  const commit = "https://github.com/" + owner + "/" + repo + "/commit/" + head;
+  if (compare(tag, installed) < 0)
+    throw new HTTPException(409, { message: "部署分支版本低于运行版本，请检查生产分支。" });
+
+  const worker =
+    env.CONSOLE_WORKER_NAME ??
+    (typeof __CONSOLE_WORKER_NAME__ === "string" ? __CONSOLE_WORKER_NAME__ : manifest.name);
+  // GitHub app ID of Cloudflare Workers and Pages.
+  const appId = 85455;
+  const checkName = "Workers Builds: " + worker;
+  try {
+    const { data } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", {
+      owner,
+      repo,
+      ref: head,
+      app_id: appId,
+      check_name: checkName,
+      filter: "latest",
+      per_page: 100,
+    });
+    const check = data.check_runs
+      .filter((run) => run.head_sha === head && run.app?.id === appId && run.name === checkName)
+      .sort((a, b) => Number(b.id) - Number(a.id))[0];
+    let state: ConsoleDeployment["state"] = "waiting";
+    if (check?.status === "completed") {
+      if (check.conclusion === "success") state = "built";
+      else if (["cancelled", "skipped", "neutral"].includes(check.conclusion ?? ""))
+        state = "cancelled";
+      else state = "failed";
+    } else if (check) {
+      state = check.status === "in_progress" ? "building" : "queued";
+    }
+    const details = check?.details_url;
+    return {
+      tag,
+      commit,
+      state,
+      details: details?.startsWith("https://dash.cloudflare.com/") ? details : null,
+    };
+  } catch (error) {
+    // Keep the submitted revision visible even when the app cannot read checks.
+    if (error instanceof Error && "status" in error && error.status === 401) throw error;
+    const denied =
+      error instanceof Error && "status" in error && [403, 404].includes(Number(error.status));
+    return { tag, commit, state: denied ? "noAccess" : "unavailable", details: null };
+  }
+}
+
+export async function checkUpdates(c: Context<Environment>) {
+  const info = await releaseInfo();
+  const target = destination(c.env);
+  const session = target && info.releases.length ? await readSession(c) : null;
+  const summary = { ...info, managed: Boolean(target) };
+  try {
+    const deployment =
+      target && session ? await checkDeployment(github(session.token), target, c.env) : null;
+    return c.json({ ...summary, deployment });
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 401) throw error;
+    return c.json({
+      ...summary,
+      deployment: null,
+      deploymentError:
+        error instanceof HTTPException
+          ? error.message
+          : "无法读取部署分支。请检查 GitHub App 的仓库读取权限，然后重新检查。",
+    });
+  }
+}
 
 export async function treeAt(client: Client, repo: Repo, tree_sha: string) {
   const { data } = await client.request("GET /repos/{owner}/{repo}/git/trees/{tree_sha}", {
@@ -242,16 +332,11 @@ export async function applyUpdate(c: Context<Environment>) {
       message: "需要控制台部署仓库的写权限。请检查 GitHub App 的仓库授权。",
     });
   const ref = "heads/" + branch;
-  const { data: branchRef } = await client.request("GET /repos/{owner}/{repo}/git/ref/{ref}", {
-    ...dest,
-    ref,
-  });
-  const head = branchRef.object.sha;
-  const localPackage = JSON.parse(await fileAt({ ...dest, client }, "package.json", head));
+  const { head, tag } = await branchVersion(client, target);
   const result = (sha: string) =>
     c.json({ commit: "https://github.com/" + metadata.full_name + "/commit/" + sha });
-  if (localPackage.version === input.tag.slice(1)) return result(head);
-  if (localPackage.version !== manifest.version || localPackage.name !== manifest.name)
+  if (tag === input.tag) return result(head);
+  if (tag !== installed)
     throw new HTTPException(409, {
       message: "部署分支和运行版本不一致，请核对 Cloudflare 的生产分支和构建记录。",
     });
