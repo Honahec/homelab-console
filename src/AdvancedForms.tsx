@@ -1,3 +1,4 @@
+import { EditMark, editState } from "./EditMark";
 import { clearFormDrafts, DraftScope, useFormDraft } from "./lib/form-draft";
 import { FieldHelp } from "./ServiceSettingsHelp";
 import { useContext, useId, useState } from "react";
@@ -38,7 +39,13 @@ export type Edit = (
   remove?: string[],
 ) => Promise<boolean>;
 
-type ServiceFormProps = { host: Host; serviceId: string; service: Service; edit: Edit };
+type ServiceFormProps = {
+  original?: Service;
+  host: Host;
+  serviceId: string;
+  service: Service;
+  edit: Edit;
+};
 
 export function RemoveService({ serviceId, edit }: Pick<ServiceFormProps, "serviceId" | "edit">) {
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -106,13 +113,27 @@ export function NetworkSettings(props: ServiceFormProps) {
       <FieldGroup>
         <EnumField
           label="网络模式"
+          state={editState(
+            props.original?.compose.network_mode ?? "",
+            compose.network_mode ?? "",
+            mode,
+          )}
 
           value={mode}
           values={["", ...options.networkMode]}
           change={setMode}
         />
         {!mode && (
-          <NetworkField hostNetworks={host.networks} value={networks} change={setNetworks} />
+          <NetworkField
+            state={editState(
+              props.original?.compose.networks ?? [],
+              compose.networks ?? [],
+              networks,
+            )}
+            hostNetworks={host.networks}
+            value={networks}
+            change={setNetworks}
+          />
         )}
         <div>
           <Button type="submit">暂存网络变更</Button>
@@ -177,7 +198,16 @@ export function StartupSettings(props: ServiceFormProps) {
     >
       <FieldGroup>
         <FieldSet>
-          <FieldLegend>服务依赖</FieldLegend>
+          <FieldLegend>
+            服务依赖{" "}
+            <EditMark
+              state={editState(
+                props.original?.compose.depends_on ?? {},
+                compose.depends_on ?? {},
+                depends,
+              )}
+            />
+          </FieldLegend>
           {Object.entries(depends).map(([name, settings]) => (
             <div className="flex flex-wrap items-end gap-2" key={name}>
               <EnumField
@@ -231,6 +261,11 @@ export function StartupSettings(props: ServiceFormProps) {
           </FieldLegend>
           <EnumField
             label="健康检查方式"
+            state={editState(
+              props.original?.compose.healthcheck?.test[0] ?? "",
+              compose.healthcheck?.test[0] ?? "",
+              healthType,
+            )}
 
             value={healthType}
             values={["", ...options.health]}
@@ -239,6 +274,11 @@ export function StartupSettings(props: ServiceFormProps) {
           {healthType && (
             <>
               <TextField
+                state={editState(
+                  props.original?.compose.healthcheck?.test.slice(1).join("\n") ?? "",
+                  compose.healthcheck?.test.slice(1).join("\n") ?? "",
+                  command,
+                )}
                 label={healthType === "CMD" ? "命令和参数" : "Shell 命令"}
                 value={command}
                 change={setCommand}
@@ -248,6 +288,11 @@ export function StartupSettings(props: ServiceFormProps) {
               <div className="grid grid-cols-2 gap-3">
                 <TextField
                   label="探测间隔"
+                  state={editState(
+                    props.original?.compose.healthcheck?.interval ?? "30s",
+                    compose.healthcheck?.interval ?? "30s",
+                    interval,
+                  )}
 
                   value={interval}
                   change={setInterval}
@@ -255,6 +300,11 @@ export function StartupSettings(props: ServiceFormProps) {
                 />
                 <TextField
                   label="超时时间"
+                  state={editState(
+                    props.original?.compose.healthcheck?.timeout ?? "5s",
+                    compose.healthcheck?.timeout ?? "5s",
+                    timeout,
+                  )}
 
                   value={timeout}
                   change={setTimeout}
@@ -262,12 +312,22 @@ export function StartupSettings(props: ServiceFormProps) {
                 />
                 <TextField
                   label="启动宽限"
+                  state={editState(
+                    props.original?.compose.healthcheck?.start_period ?? "",
+                    compose.healthcheck?.start_period ?? "",
+                    startPeriod,
+                  )}
 
                   value={startPeriod}
                   change={setStartPeriod}
                 />
                 <TextField
                   label="重试次数"
+                  state={editState(
+                    String(props.original?.compose.healthcheck?.retries ?? 3),
+                    String(compose.healthcheck?.retries ?? 3),
+                    retries,
+                  )}
 
                   value={retries}
                   change={setRetries}
@@ -322,6 +382,11 @@ export function ResourceSettings(props: ServiceFormProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="内存限制"
+            state={editState(
+              props.original?.compose.mem_limit ?? "",
+              compose.mem_limit ?? "",
+              memory,
+            )}
             pattern="[1-9][0-9]*[kmg]"
 
             value={memory}
@@ -330,6 +395,11 @@ export function ResourceSettings(props: ServiceFormProps) {
           />
           <TextField
             label="进程数限制"
+            state={editState(
+              String(props.original?.compose.pids_limit ?? ""),
+              String(compose.pids_limit ?? ""),
+              processes,
+            )}
 
             value={processes}
             change={setProcesses}
@@ -342,6 +412,11 @@ export function ResourceSettings(props: ServiceFormProps) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <TextField
               label="单个日志大小"
+              state={editState(
+                props.original?.compose.logging.options["max-size"],
+                logOptions["max-size"],
+                logSize,
+              )}
 
               value={logSize}
               change={setLogSize}
@@ -351,6 +426,11 @@ export function ResourceSettings(props: ServiceFormProps) {
             />
             <TextField
               label="保留日志数"
+              state={editState(
+                props.original?.compose.logging.options["max-file"],
+                logOptions["max-file"],
+                logFiles,
+              )}
 
               value={logFiles}
               change={setLogFiles}
@@ -363,6 +443,9 @@ export function ResourceSettings(props: ServiceFormProps) {
         <Field>
           <div className="flex items-center gap-1">
             <FieldLabel>运行权限</FieldLabel>
+            <EditMark
+              state={editState(props.original?.compose.cap_add ?? [], compose.cap_add ?? [], caps)}
+            />
             <FieldHelp name="运行权限" />
           </div>
           <ToggleGroup
@@ -382,6 +465,13 @@ export function ResourceSettings(props: ServiceFormProps) {
         <Field orientation="horizontal">
           <Switch id={readOnlyId} checked={readOnly} onCheckedChange={setReadOnly} />
           <FieldLabel htmlFor={readOnlyId}>只读根文件系统</FieldLabel>
+          <EditMark
+            state={editState(
+              Boolean(props.original?.compose.read_only),
+              Boolean(compose.read_only),
+              readOnly,
+            )}
+          />
         </Field>
         <div>
           <Button type="submit">暂存资源与权限变更</Button>
@@ -392,11 +482,13 @@ export function ResourceSettings(props: ServiceFormProps) {
 }
 
 export function MountForm({
+  original,
   service,
   serviceId,
   host,
   edit,
 }: {
+  original?: Service;
   service: Service;
   serviceId: string;
   host: Host;
@@ -490,13 +582,22 @@ export function MountForm({
             添加挂载
           </Button>
           <Button type="submit">暂存挂载变更</Button>
+          <EditMark state={editState(original?.mounts ?? [], service.mounts ?? [], mounts)} />
         </div>
       </FieldGroup>
     </form>
   );
 }
 
-export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
+export function SiteSettings({
+  host,
+  committed,
+  edit,
+}: {
+  host: Host;
+  committed: Host;
+  edit: Edit;
+}) {
   const [selection, select] = useFormDraft<string | null>("sites/selection", null);
   const sites = Object.keys(host.caddy.sites);
   return (
@@ -522,7 +623,14 @@ export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
           <p className="text-sm text-muted-foreground">暂无站点。</p>
         )}
         {selection !== null && (!selection || sites.includes(selection)) && (
-          <SiteForm key={selection} original={selection} host={host} edit={edit} select={select} />
+          <SiteForm
+            key={selection}
+            original={selection}
+            committed={committed}
+            host={host}
+            edit={edit}
+            select={select}
+          />
         )}
       </CardContent>
     </Card>
@@ -530,12 +638,14 @@ export function SiteSettings({ host, edit }: { host: Host; edit: Edit }) {
 }
 
 function SiteForm({
+  committed,
   original,
   host,
   edit,
   select,
 }: {
   original: string;
+  committed: Host;
   host: Host;
   edit: Edit;
   select: (name: string | null) => void;
@@ -576,7 +686,13 @@ function SiteForm({
       }}
     >
       <FieldGroup>
-        <TextField label="域名" value={domain} change={setDomain} required />
+        <TextField
+          label="域名"
+          state={editState(committed.caddy.sites[original] ? original : "", original, domain)}
+          value={domain}
+          change={setDomain}
+          required
+        />
         <EnumField
           label="站点类型"
           value={site.kind}
@@ -671,6 +787,19 @@ function SiteForm({
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{original ? "暂存站点变更" : "暂存新增站点"}</Button>
+          <EditMark
+            state={editState(
+              committed.caddy.sites[original],
+              host.caddy.sites[original],
+              !original &&
+                !domain &&
+                site.kind === "proxy" &&
+                !site.upstream.service &&
+                site.upstream.port === 80
+                ? undefined
+                : site,
+            )}
+          />
           {original && (
             <Button
               type="button"
@@ -727,12 +856,14 @@ function Upstream({
 }
 
 function TextField({
+  state,
   label,
   value,
   change,
   multiline,
   ...props
 }: {
+  state?: ReturnType<typeof editState>;
   label: string;
   value: string;
   change: (value: string) => void;
@@ -747,7 +878,10 @@ function TextField({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <EditMark state={state} />
+      </div>
       {multiline ? (
         <Textarea
           id={id}

@@ -1,3 +1,4 @@
+import { EditMark, editState } from "./EditMark";
 import { useContext, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
@@ -243,7 +244,8 @@ function HostEditor({
     undefined,
   );
   const source = sourceEdit?.text ?? effective;
-  const setSource = (text: string) => setSourceEdit({ base: effective, text });
+  const setSource = (text: string) =>
+    setSourceEdit(text === effective ? undefined : { base: sourceEdit?.base ?? effective, text });
   const [restartInput, setRestart] = useFormDraft<string | undefined>(
     "settings/restart",
     undefined,
@@ -258,18 +260,13 @@ function HostEditor({
   const [issue, setIssue] = useState<{ view: string; error: unknown }>();
   const error = issue?.view === view ? issue.error : undefined;
   const setError = (error: unknown) => setIssue({ view, error });
-  const [generation, setGeneration] = useState(0);
   const [notice, setNotice] = useState("");
   const staging = useRef(false);
   const [isStaging, setIsStaging] = useState(false);
   function discard() {
     sessionStorage.removeItem(key);
-    clearFormDrafts(scope);
     setDraft(undefined);
-    setSourceEdit(undefined);
-    setRestart(undefined);
     setPreviewOpen(false);
-    setGeneration((value) => value + 1);
     setNotice("");
   }
   const submit = useMutation({
@@ -389,7 +386,6 @@ function HostEditor({
         <p role="status">正在恢复主机草稿…</p>
       ) : (
         <Tabs
-          key={generation}
           value={tab}
           onValueChange={(value) => {
             setError(undefined);
@@ -485,6 +481,7 @@ function HostEditor({
                 <DraftScope.Provider value={scope + "/services/" + serviceId}>
                   <ServiceEditor
                     key={serviceId}
+                    original={committedHost.services[serviceId]}
                     environment={
                       committedHost.services[serviceId] ? (
                         <ServiceEnvironment
@@ -512,7 +509,7 @@ function HostEditor({
             </div>
           </TabsContent>
           <TabsContent value="sites" className="pt-2">
-            <SiteSettings host={host} edit={edit} />
+            <SiteSettings committed={committedHost} host={host} edit={edit} />
           </TabsContent>
           <TabsContent value="settings" className="flex flex-col gap-4 pt-2">
             <Card>
@@ -531,9 +528,10 @@ function HostEditor({
                   <FieldGroup>
                     <EnumField
                       label="重启策略"
+                      state={editState(committedHost.restart, host.restart, restart)}
                       value={restart}
                       values={options.restart}
-                      change={setRestart}
+                      change={(next) => setRestart(next === host.restart ? undefined : next)}
                     />
                     <div>
                       <Button type="submit">暂存变更</Button>
@@ -571,7 +569,10 @@ function HostEditor({
                 <form onSubmit={previewSource}>
                   <FieldGroup>
                     <Field>
-                      <FieldLabel htmlFor="cue-source">主机配置</FieldLabel>
+                      <div className="flex items-center gap-1">
+                        <FieldLabel htmlFor="cue-source">主机配置</FieldLabel>
+                        <EditMark state={editState(original, effective, source)} />
+                      </div>
                       <Textarea
                         id="cue-source"
                         rows={12}
@@ -663,12 +664,14 @@ function readImage(values: FormData): Service["image"] {
 }
 
 function ServiceEditor({
+  original,
   serviceId,
   host,
   environment,
   clearError,
   edit,
 }: {
+  original?: Service;
   environment: ReactNode;
   clearError: () => void;
   serviceId: string;
@@ -697,7 +700,7 @@ function ServiceEditor({
       return saved;
     };
   }
-  const formProps = { serviceId, service, host };
+  const formProps = { serviceId, service, host, original };
   const [image, setImage] = useFormDraft("image/address", service.image);
   const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useFormDraft("ports/mappings", service.ports);
@@ -788,7 +791,12 @@ function ServiceEditor({
             <form onSubmit={reviewImage}>
               <FieldGroup>
                 <Field data-invalid={Boolean(imageErrors.source)}>
-                  <FieldLabel htmlFor="image-source">镜像来源</FieldLabel>
+                  <div className="flex items-center gap-1">
+                    <FieldLabel htmlFor="image-source">镜像来源</FieldLabel>
+                    <EditMark
+                      state={editState(original?.image.source, service.image.source, image.source)}
+                    />
+                  </div>
                   <Input
                     id="image-source"
                     name="source"
@@ -804,7 +812,12 @@ function ServiceEditor({
                   )}
                 </Field>
                 <Field data-invalid={Boolean(imageErrors.target)}>
-                  <FieldLabel htmlFor="image-target">部署标签</FieldLabel>
+                  <div className="flex items-center gap-1">
+                    <FieldLabel htmlFor="image-target">部署标签</FieldLabel>
+                    <EditMark
+                      state={editState(original?.image.target, service.image.target, image.target)}
+                    />
+                  </div>
                   <Input
                     id="image-target"
                     name="target"
@@ -939,6 +952,9 @@ function ServiceEditor({
                     <Button type="submit" disabled={ports === undefined}>
                       暂存端口变更
                     </Button>
+                    <EditMark
+                      state={editState(original?.ports ?? [], service.ports ?? [], ports ?? [])}
+                    />
                   </div>
                   <Issue error={portError} />
                 </FieldGroup>

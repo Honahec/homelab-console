@@ -1,3 +1,4 @@
+import { EditMark, type editState } from "./EditMark";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useId } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -30,11 +31,13 @@ export function Issue({ error }: { error: unknown }) {
 }
 
 export function EnumField({
+  state,
   label,
   value,
   values,
   change,
 }: {
+  state?: ReturnType<typeof editState>;
   label: string;
   value: string;
   values: string[];
@@ -43,7 +46,10 @@ export function EnumField({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <EditMark state={state} />
+      </div>
       <Select
         value={value}
         onValueChange={(next) => {
@@ -100,17 +106,22 @@ export function ReferenceField({
 }
 
 export function NetworkField({
+  state,
   hostNetworks,
   value,
   change,
 }: {
+  state?: ReturnType<typeof editState>;
   hostNetworks: Record<string, unknown>;
   value: string[];
   change: (networks: string[]) => void;
 }) {
   return (
     <Field>
-      <FieldLabel>容器网络</FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel>容器网络</FieldLabel>
+        <EditMark state={state} />
+      </div>
       <ToggleGroup
         multiple
         variant="outline"
