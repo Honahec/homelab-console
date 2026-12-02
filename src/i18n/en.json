@@ -298,6 +298,8 @@
   "environment": {
     "addVariable": "Add environment variable",
     "variableName": "Variable name",
+    "pastePlaceholder": "Key or paste .env",
+    "invalidPasteLine": "Check line {{line}}. Use an uppercase variable name and a single-line value in KEY=value format.",
     "initialValue": "Initial value",
     "removeVariable": "Remove variable",
     "addPostgresPassword": "Set PostgreSQL initialization password",

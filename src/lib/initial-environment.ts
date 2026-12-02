@@ -1,3 +1,4 @@
+import { environmentName, validateInitialValue } from "./dotenv";
 import { api } from "./api";
 import { sealEnvironment } from "./credentials";
 import { serviceEnvironment } from "./environment-sources";
@@ -6,11 +7,6 @@ import { MessageError } from "../i18n/message-error";
 
 export function isOfficialPostgres(source: string) {
   return /^(?:(?:docker\.io\/)?library\/|docker\.io\/)?postgres(?:@|:|$)/.test(source.trim());
-}
-
-export function validateInitialValue(value: string) {
-  if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
-    throw new MessageError("environment.invalidValue");
 }
 
 export function serviceEnvFiles(serviceId: string, service?: Service) {
@@ -35,7 +31,7 @@ export async function readInitialEnvironment(
   const existing = service ? serviceEnvironment(host, hostId, serviceId) : new Map();
   const values = form.getAll("envValue").map(String);
   for (const [index, name] of names.entries()) {
-    if (!/^[A-Z][A-Z0-9_]{0,127}$/.test(name)) throw new MessageError("environment.invalidName");
+    if (!environmentName.test(name)) throw new MessageError("environment.invalidName");
     if (
       names.indexOf(name) !== index ||
       existing.has(name) ||

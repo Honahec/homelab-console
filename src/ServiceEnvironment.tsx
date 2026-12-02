@@ -19,7 +19,8 @@ import { Pencil } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { EditMark } from "./EditMark";
 import { sealEnvironment } from "./lib/credentials";
-import { isOfficialPostgres, validateInitialValue } from "./lib/initial-environment";
+import { validateInitialValue } from "./lib/dotenv";
+import { isOfficialPostgres } from "./lib/initial-environment";
 import { MessageError } from "./i18n/message-error";
 import { Issue } from "./Controls";
 

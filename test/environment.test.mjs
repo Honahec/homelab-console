@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseEnvironmentPaste } from "../src/lib/dotenv.ts";
 import { serviceEnvironment, servicesUsingHostKey } from "../src/lib/environment-sources.ts";
 
 test("service environment follows declared files and Compose precedence without exposing values", () => {
@@ -60,4 +61,25 @@ test("host-key impact includes Compose substitutions and effective host env bind
     "shadowed",
     "web",
   ]);
+});
+
+test("dotenv paste preserves empty and quoted values, equals signs and literal references", () => {
+  const entries = parseEnvironmentPaste([
+    "\uFEFF# example", "", "export TOKEN = '  example=#123  ' # comment",
+    'ORIGIN="https://example.com?a=b#ok"', "EMPTY=", "COPY=${TOKEN} # literal",
+  ].join("\r\n"));
+  assert.deepEqual([...entries], [
+    ["TOKEN", "  example=#123  "], ["ORIGIN", "https://example.com?a=b#ok"],
+    ["EMPTY", ""], ["COPY", "${TOKEN}"],
+  ]);
+});
+
+test("dotenv paste rejects malformed lines, repeated keys and unsupported values", () => {
+  for (const line of ["NO_ASSIGNMENT", "1NAME=x", 'NAME="missing', 'NAME="a" extra', "lowercase=x"]) {
+    assert.throws(() => parseEnvironmentPaste("GOOD=example\n" + line), {
+      key: "environment.invalidPasteLine", values: { line: "2" },
+    });
+  }
+  assert.throws(() => parseEnvironmentPaste("A=one\nA=two"), { key: "environment.duplicateName" });
+  assert.throws(() => parseEnvironmentPaste("A=" + "中".repeat(2731)), { key: "environment.invalidValue" });
 });

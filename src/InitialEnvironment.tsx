@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ClipboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
@@ -9,7 +9,10 @@ import { Issue } from "./Controls";
 import { isOfficialPostgres, readInitialEnvironment } from "./lib/initial-environment";
 import { MessageError } from "./i18n/message-error";
 import { serviceEnvironment } from "./lib/environment-sources";
+import { parseEnvironmentPaste } from "./lib/dotenv";
 import type { Host } from "./lib/cue";
+
+type EnvironmentRow = { id: string; name: string; value: string };
 
 export function InitialEnvironmentFields({
   source,
@@ -26,8 +29,8 @@ export function InitialEnvironmentFields({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [rows, setRows] = useState<{ id: string; name: string }[]>(() =>
-    first ? [{ id: "first", name: "" }] : [],
+  const [rows, setRows] = useState<EnvironmentRow[]>(() =>
+    first ? [{ id: "first", name: "", value: "" }] : [],
   );
   const [dismissed, setDismissed] = useState(false);
   const add = (name = "") => {
@@ -35,32 +38,61 @@ export function InitialEnvironmentFields({
     setRows(
       empty
         ? rows.map((row) => (row === empty ? { ...row, name } : row))
-        : [...rows, { id: crypto.randomUUID(), name }],
+        : [...rows, { id: crypto.randomUUID(), name, value: "" }],
     );
   };
   const pg = isOfficialPostgres(source);
   const password = "POSTGRES_PASSWORD";
   const automatic =
     suggestPassword && available && pg && !dismissed && !rows.some((r) => r.name === password);
-  const visibleRows = automatic ? [{ id: "postgres", name: password }, ...rows] : rows;
-  function changeRow(row: { id: string; name: string }, name?: string) {
-    if (row.id === "postgres") {
-      setDismissed(true);
-      setRows(
-        name === undefined
-          ? rows.filter((r) => r.id !== row.id)
-          : [{ ...row, name }, ...rows.filter((r) => r.id !== row.id)],
-      );
-    } else {
-      setRows(
-        name === undefined
-          ? rows.filter((r) => r.id !== row.id)
-          : rows.map((r) => (r.id === row.id ? { ...r, name } : r)),
-      );
+  const visibleRows = automatic ? [{ id: "postgres", name: password, value: "" }, ...rows] : rows;
+  const [pasteError, setPasteError] = useState<unknown>();
+  function changeRow(
+    row: EnvironmentRow,
+    update?: Partial<Pick<EnvironmentRow, "name" | "value">>,
+  ) {
+    const current = automatic && row.id === "postgres" ? visibleRows : rows;
+    if (automatic && row.id === "postgres") setDismissed(true);
+    setPasteError(undefined);
+    setRows(
+      update
+        ? current.map((item) => (item.id === row.id ? { ...item, ...update } : item))
+        : current.filter((item) => item.id !== row.id),
+    );
+  }
+  function paste(event: ClipboardEvent<HTMLDivElement>) {
+    if (!available) return;
+    const text = event.clipboardData.getData("text/plain");
+    const target = event.target;
+    const valueField = target instanceof HTMLInputElement && target.name === "envValue";
+    const multipleLines = /[\n\r]/.test(text.trim());
+    if (!multipleLines && (valueField || !text.includes("="))) return;
+
+    event.preventDefault();
+    try {
+      const entries = parseEnvironmentPaste(text);
+      if (!entries.size) return;
+      // Reuse named placeholders (including the suggested PostgreSQL password),
+      // and keep every row that already contains operator input.
+      const next = visibleRows.filter((row) => row.name || row.value);
+      const empty = visibleRows.filter((row) => !row.name && !row.value);
+      const declared = new Set(existing);
+      for (const [name, value] of entries) {
+        const index = next.findIndex((row) => row.name.trim() === name);
+        if (declared.has(name) || (index >= 0 && next[index].value))
+          throw new MessageError("environment.duplicateName", undefined, { name });
+        if (index >= 0) next[index] = { ...next[index], name, value };
+        else next.push({ id: empty.shift()?.id ?? crypto.randomUUID(), name, value });
+      }
+      if (automatic) setDismissed(true);
+      setRows(next);
+      setPasteError(undefined);
+    } catch (error) {
+      setPasteError(error);
     }
   }
   return (
-    <FieldGroup className="gap-3">
+    <FieldGroup className="gap-3" onPaste={paste}>
       {visibleRows.map((row) => (
         <div
           key={row.id}
@@ -75,7 +107,8 @@ export function InitialEnvironmentFields({
               autoComplete="off"
               spellCheck={false}
               value={row.name}
-              onChange={(e) => changeRow(row, e.target.value)}
+              placeholder={t("environment.pastePlaceholder")}
+              onChange={(e) => changeRow(row, { name: e.target.value })}
             />
           </Field>
           <Field>
@@ -84,6 +117,8 @@ export function InitialEnvironmentFields({
               id={id + row.id + "value"}
               name="envValue"
               type="text"
+              value={row.value}
+              onChange={(e) => changeRow(row, { value: e.target.value })}
               required={pg && row.name === password}
               autoComplete="off"
               autoCapitalize="none"
@@ -121,6 +156,7 @@ export function InitialEnvironmentFields({
             </Button>
           )}
       </div>
+      <Issue error={pasteError} />
       {!available && <FieldDescription>{t("environment.initialUnavailable")}</FieldDescription>}
     </FieldGroup>
   );
