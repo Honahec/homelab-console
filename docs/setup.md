@@ -25,6 +25,12 @@ Open **Install App** and choose **Only select repositories**. Grant the App acce
 2. Set the App callback to the actual Worker hostname, add the newly created console source repository to the App installation and choose **Sign in with GitHub** in the console.
 3. Choose **Bind existing project** and enter the private repository’s `owner/repository` (default branch `main`), or choose **Create private project** to create one under your personal account. For a new project, use a GitHub plan that supports private environments. If initialization pauses for repository access, add the new repository to the App installation and choose **Continue initializing _owner/repository_**.
 
+## Authenticate Docker Hub image lookups
+
+To use your Docker Hub account for `:latest` lookups, create a personal access token with **Repo Public Read-only** permission. In the console Worker’s **Settings → Variables and Secrets**, add your Docker ID as `DOCKERHUB_USERNAME` and the token as `DOCKERHUB_TOKEN`. Set both to **Secret**. [Create a Docker Hub token](https://docs.docker.com/security/access-tokens/personal-access-tokens/)
+
+Without `DOCKERHUB_TOKEN`, the Worker looks up public images anonymously. Docker Hub’s per-IP request limit still applies to authenticated requests. [Docker Hub limits](https://docs.docker.com/docker-hub/usage/)
+
 ## Configure operation logs and request traces
 
 In the console Worker's **Settings → Variables and Secrets**, add two secrets. Set `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID. Create an API token restricted to that account with **Workers Observability Write** permission and set it as `OBSERVABILITY_API_TOKEN`. Cloudflare requires this permission to query telemetry. The console filters results on the server for the verified project. [Cloudflare query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)

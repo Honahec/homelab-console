@@ -158,7 +158,8 @@ app.post("/api/project/starter-update", syncStarter);
 
 app.get("/api/images/resolve", async (c) => {
   const source = z.string().max(262).parse(c.req.query("source"));
-  return c.json({ source: await resolveLatestImage(source) });
+  const { DOCKERHUB_USERNAME: username, DOCKERHUB_TOKEN: token } = c.env;
+  return c.json({ source: await resolveLatestImage(source, fetch, { username, token }) });
 });
 
 app.get("/api/config", async (c) => {

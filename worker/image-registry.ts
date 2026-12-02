@@ -8,8 +8,8 @@ const manifestTypes = [
   "application/vnd.docker.distribution.manifest.v2+json",
 ].join(", ");
 
-function resolutionError() {
-  return new ConsoleError(502, "Could not resolve the image digest.", "imageRegistryUnavailable");
+function resolutionError(message = "Could not resolve the image digest.") {
+  return new ConsoleError(502, message, "imageRegistryUnavailable");
 }
 
 function checkResponse(response: Response) {
@@ -24,7 +24,11 @@ function checkResponse(response: Response) {
   if (!response.ok) throw resolutionError();
 }
 
-export async function resolveLatestImage(source: string, request = fetch): Promise<string> {
+export async function resolveLatestImage(
+  source: string,
+  request = fetch,
+  { username, token: pat }: { username?: string; token?: string } = {},
+): Promise<string> {
   const name = source.slice(0, -":latest".length);
   const parts = name.split("/");
   const ghcr = parts[0] === "ghcr.io" && parts.length > 1;
@@ -54,7 +58,18 @@ export async function resolveLatestImage(source: string, request = fetch): Promi
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
     } as const;
-    const auth = await request(tokenUrl.href, options);
+    let authorization: string | undefined;
+    if (!ghcr && pat) {
+      if (!username) throw resolutionError("Set DOCKERHUB_USERNAME to use DOCKERHUB_TOKEN.");
+      authorization = "Basic " + btoa(`${username}:${pat}`);
+    }
+    const auth = await request(tokenUrl.href, {
+      ...options,
+      headers: authorization ? { Authorization: authorization } : undefined,
+    });
+    if (authorization && (auth.status === 401 || auth.status === 403)) {
+      throw resolutionError("Docker Hub rejected the configured credentials.");
+    }
     checkResponse(auth);
     const { token } = await auth.json<{ token?: string }>();
     if (typeof token !== "string" || !token) throw resolutionError();

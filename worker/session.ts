@@ -6,6 +6,8 @@ import { z } from "zod";
 export type Bindings = {
   OBSERVABILITY_ACCOUNT_ID?: string;
   OBSERVABILITY_API_TOKEN?: string;
+  DOCKERHUB_USERNAME?: string;
+  DOCKERHUB_TOKEN?: string;
   CONSOLE_REPOSITORY?: string;
   CONSOLE_BRANCH?: string;
   CONSOLE_WORKER_NAME?: string;

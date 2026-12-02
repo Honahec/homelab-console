@@ -25,6 +25,12 @@ Homelab 控制台默认使用英文。在语言选择器中选择 **中文** 即
 2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的控制台源码仓库，然后打开控制台并选择「使用 GitHub 登录」。
 3. 选择「绑定已有项目」，填写默认分支为 `main` 的私库 `owner/repository`。也可以选择「新建私有项目」，在个人账号下创建私库。新建项目需要 GitHub 套餐支持私库部署环境。如果初始化因仓库授权暂停，在 App 安装设置中补选新仓库，再点击「继续初始化 _owner/repository_」。
 
+## 使用 Docker Hub 账号查询镜像
+
+要用 Docker Hub 账号查询 `:latest` 镜像，请创建权限为 **Repo Public Read-only** 的个人访问令牌。在控制台 Worker 的 **Settings → Variables and Secrets** 中，将 Docker ID 填入 `DOCKERHUB_USERNAME`，将令牌填入 `DOCKERHUB_TOKEN`，两项都选择 **Secret** 类型。[创建 Docker Hub 令牌](https://docs.docker.com/security/access-tokens/personal-access-tokens/)
+
+未配置 `DOCKERHUB_TOKEN` 时，Worker 会匿名查询公开镜像。Docker Hub 的 IP 请求频率限制也适用于已认证的请求。[Docker Hub 限流规则](https://docs.docker.com/docker-hub/usage/)
+
 ## 配置操作日志与请求追踪
 
 在控制台 Worker 的 **Settings → Variables and Secrets** 中添加两个密钥。将 Cloudflare 账号 ID 填入 `OBSERVABILITY_ACCOUNT_ID`。创建仅限该账号、具有 **Workers Observability Write** 权限的 API 令牌，填入 `OBSERVABILITY_API_TOKEN`。Cloudflare 的日志查询接口要求此权限。控制台在服务端按已验证的项目筛选记录。[Cloudflare 查询权限](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)

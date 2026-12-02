@@ -5,3 +5,6 @@ SESSION_SECRET=
 # Cloudflare credentials for operation log and trace queries.
 OBSERVABILITY_ACCOUNT_ID=
 OBSERVABILITY_API_TOKEN=
+# Optional Docker Hub credentials for public image lookups. Use a Repo Public Read-only token.
+DOCKERHUB_USERNAME=
+DOCKERHUB_TOKEN=
