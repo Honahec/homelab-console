@@ -594,7 +594,7 @@ export function SiteSettings({
   edit: Edit;
 }) {
   const { t } = useTranslation();
-  const [selection, select] = useFormDraft<string | null>("sites/selection", null);
+  const [selection, select] = useState<string | null>(null);
   const sites = Object.keys(host.caddy.sites);
   return (
     <Card>

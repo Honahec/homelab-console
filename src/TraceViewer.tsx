@@ -97,7 +97,7 @@ export function TraceViewer({ trace }: { trace: OperationTrace }) {
                 )}
               </div>
             </header>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 text-xs">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 text-sm">
               {rows
                 .filter(([, value]) => value !== undefined)
                 .map(([label, value]) => (

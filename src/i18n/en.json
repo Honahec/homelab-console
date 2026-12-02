@@ -1,5 +1,7 @@
 {
   "app": {
+    "skipToMain": "Skip to main content",
+    "projectNavigation": "Project navigation",
     "name": "Homelab Console",
     "language": "Language",
     "servers": "Servers",
@@ -15,6 +17,16 @@
     "loadingEditor": "Loading editor"
   },
   "activity": {
+    "queueChange": "Queue change",
+    "batchActions": "Batch actions",
+    "clearSelection": "Clear selection",
+    "selectAllChanges": "Select all queueable changes",
+    "selectChange": "Select change #{{number}}",
+    "hostResults": "Host deployment results",
+    "targetRevision": "Target revision",
+    "lastVerifiedRevision": "Last verified revision",
+    "selectedChanges_one": "{{count}} change selected",
+    "selectedChanges_other": "{{count}} changes selected",
     "compareUpstreamCommits": "Compare upstream commits",
     "viewUpstreamReleaseNotes": "View upstream release notes",
     "imageVerificationDetails": "Image verification details",
@@ -32,7 +44,6 @@
     "deployingBatch": "Deploying affected hosts",
     "batchQueued": "Batch queued. Waiting for the deployment run.",
     "batchTitle": "Merge and deploy queued changes",
-    "mergeIntoMain": "Merge into main",
     "cancelChange": "Cancel change",
     "cancelChangeNumber": "Cancel change #{{number}}?",
     "cancelDescription": "This closes the pull request. Its review history will remain available.",
@@ -70,9 +81,7 @@
     "legacyUnavailable": "Could not read legacy repository Actions entries.",
     "checkAgain": "Check again",
     "host": "Host",
-    "deployedRevision": "Deployed revision",
     "result": "Result",
-    "lastVerified": "Last verified",
     "actions": "Actions",
     "retryDeployment": "Retry deployment",
     "nameLogs": "{{name}} logs",
@@ -172,7 +181,6 @@
     "refreshToUseTheNewVersion": "Refresh to use the new version",
     "noUpdatesAvailable": "No updates available.",
     "releaseNotesForTag": "Release notes for {{tag}} ↗",
-    "deploymentFilesChanged": "This update changes deployment files in the private repository.",
     "breakingChanges": "This upgrade includes breaking changes. Read the migration steps above.",
     "createAPullRequestInProjectname": "Create a pull request in {{projectName}}",
     "migrationBeforeUpgrade": "On confirmation, the console creates or reuses a PR and displays its link here before updating.",
@@ -324,7 +332,6 @@
     "writeSubmitted": "Write job #{{runId}} submitted. Waiting for the result.",
     "writeSucceeded": "Job #{{runId}} updated the environment file. Redeploy to apply the new value to containers.",
     "writeFailed": "Job #{{runId}} did not succeed. Check the host operation logs and retry.",
-    "encryptionHelp": "Your browser encrypts the value. The host decrypts it and writes it to the environment file.",
     "hostVariableToUpdate": "Host variable to update",
     "undeclared": "Undeclared",
     "newHostValue": "New value for {{key}}",
@@ -389,6 +396,9 @@
     "aboutName": "About {{name}}"
   },
   "status": {
+    "noDeploymentTargets": "No hosts to deploy",
+    "partialDeployment": "Partially deployed",
+    "workflowComplete": "Workflow completed",
     "success": "Success",
     "failed": "Failed",
     "timedOut": "Timed out",
@@ -419,6 +429,10 @@
     "dismissed": "Dismissed"
   },
   "workspace": {
+    "formBaselineChanged": "Clear your unstaged input before changing the updated configuration.",
+    "hostChanged": "Host configuration updated",
+    "unstagedConflict": "Copy your edits, clear the unstaged input, and edit the updated configuration.",
+    "discardUnstaged": "Clear unstaged input",
     "noServersRegistered": "No servers registered.",
     "redeployMergedConfiguration": "Redeploy merged configuration",
     "selectServer": "Select server",
@@ -501,6 +515,7 @@
     "couldNotLoadTheCueTools": "Could not load the CUE tools"
   },
   "errors": {
+    "staleHostRun": "This run belongs to an earlier host registration. Refresh and run the operation for the current host.",
     "originMismatch": "Request origin does not match the console",
     "oauthUnconfigured": "GitHub OAuth is not configured",
     "signInRequired": "Sign in with GitHub to continue",

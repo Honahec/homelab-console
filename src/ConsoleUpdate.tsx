@@ -6,6 +6,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -218,11 +220,6 @@ export function ConsoleUpdate({ projectName, compact }: { projectName: string; c
         ))}
         {!reload && available && info && !info.deployment && (
           <>
-            {info.deploymentFiles && (
-              <p>
-                <strong>{t("updates.deploymentFilesChanged")}</strong>
-              </p>
-            )}
             {info.breaking && (
               <Alert>
                 <AlertDescription>{t("updates.breakingChanges")}</AlertDescription>
@@ -230,35 +227,41 @@ export function ConsoleUpdate({ projectName, compact }: { projectName: string; c
             )}
             {info.managed ? (
               <>
-                {info.deploymentFiles && (
-                  <div className="grid gap-1">
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        aria-describedby="private-pr-action"
-                        className="mt-1"
-                        checked={includeStarter}
-                        disabled={update.isPending}
-                        onChange={(e) => setIncludeStarter(e.target.checked)}
-                      />
-                      {t("updates.createAPullRequestInProjectname", { projectName })}
-                    </label>
-                    <p id="private-pr-action" className="pl-5 text-sm text-muted-foreground">
-                      {includeStarter
-                        ? t("updates.migrationBeforeUpgrade")
-                        : t("updates.migrationAfterUpgrade")}
-                    </p>
-                  </div>
-                )}
-                {info.breaking && (
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged === info.latest}
-                      onChange={(e) => setAcknowledged(e.target.checked ? info.latest : "")}
-                    />
-                    {t("updates.iHaveReadTheMigrationStepsAndAm")}
-                  </label>
+                {(info.deploymentFiles || info.breaking) && (
+                  <FieldGroup className="gap-4">
+                    {info.deploymentFiles && (
+                      <Field orientation="horizontal">
+                        <Checkbox
+                          id="include-starter"
+                          aria-describedby="private-pr-action"
+                          checked={includeStarter}
+                          disabled={update.isPending}
+                          onCheckedChange={setIncludeStarter}
+                        />
+                        <FieldContent>
+                          <FieldLabel htmlFor="include-starter">
+                            {t("updates.createAPullRequestInProjectname", { projectName })}
+                          </FieldLabel>
+                          <FieldDescription id="private-pr-action">
+                            {t(includeStarter ? "updates.migrationBeforeUpgrade" : "updates.migrationAfterUpgrade")}
+                          </FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    )}
+                    {info.breaking && (
+                      <Field orientation="horizontal">
+                        <Checkbox
+                          id="acknowledge-breaking"
+                          checked={acknowledged === info.latest}
+                          disabled={update.isPending}
+                          onCheckedChange={checked => setAcknowledged(checked ? info.latest : "")}
+                        />
+                        <FieldLabel htmlFor="acknowledge-breaking">
+                          {t("updates.iHaveReadTheMigrationStepsAndAm")}
+                        </FieldLabel>
+                      </Field>
+                    )}
+                  </FieldGroup>
                 )}
                 <Button
                   disabled={

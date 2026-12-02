@@ -14,7 +14,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Breadcrumb,
@@ -78,18 +78,27 @@ function NavButton({
   const { isMobile, setOpenMobile } = useSidebar();
   const Icon = brand ? Layers3 : page.icon;
   const label = brand ? t("app.name") : t(page.label);
+  const current = navigation.find(item => item.key === params.get("page"))?.key ?? "servers";
+  const active = !brand && current === page.key;
+  for (const key of ["pull", "run", "historyPage"]) params.delete(key);
+  params.set("page", page.key);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         size={brand ? "lg" : "default"}
-        isActive={!brand && (params.get("page") ?? "servers") === page.key}
+        isActive={active}
+        aria-current={active ? "page" : undefined}
+        aria-label={label}
+        render={<a href={"?" + params} />}
         tooltip={label}
-        onClick={() => {
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
           navigate({ page: page.key, pull: undefined, run: undefined, historyPage: undefined });
-          if (isMobile) {
-            setOpenMobile(false);
-            requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus());
-          }
+          if (isMobile) setOpenMobile(false);
+          requestAnimationFrame(() => {
+            (document.querySelector<HTMLElement>("main h1") ?? document.getElementById("main-content"))?.focus();
+          });
         }}
       >
         <Icon className={brand ? "text-primary" : undefined} />
@@ -163,7 +172,7 @@ export default function App() {
               <Layers3 className="size-7 text-primary" aria-hidden="true" />
               <LanguageSelect />
             </div>
-            <CardTitle className="text-2xl">{t("app.name")}</CardTitle>
+            <h1>{t("app.name")}</h1>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {session.isPending && <Spinner aria-label={t("app.checkingSignInStatus")} />}
@@ -203,22 +212,30 @@ export default function App() {
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <Sidebar collapsible="icon">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-background focus:px-4 focus:py-3 focus:ring-2 focus:ring-ring"
+        >
+          {t("app.skipToMain")}
+        </a>
+        <Sidebar collapsible="icon" role="complementary" aria-label={t("app.name")}>
           <SidebarHeader className="border-b">
             <SidebarMenu>
               <NavButton page={navigation[0]} brand />
             </SidebarMenu>
           </SidebarHeader>
           <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {navigation.map((page) => (
-                    <NavButton key={page.key} page={page} />
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+            <nav aria-label={t("app.projectNavigation")}>
+              <SidebarGroup>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {navigation.map((page) => (
+                      <NavButton key={page.key} page={page} />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </nav>
           </SidebarContent>
           <SidebarFooter>
             <ConsolePreferences projectName={selected.name} />
@@ -285,7 +302,7 @@ export default function App() {
               )}
             </div>
           </header>
-          <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
+          <div id="main-content" tabIndex={-1} className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 p-4 sm:p-6 lg:p-8">
             <PrivateDeploymentUpdate project={selected.id} />
             <Issue error={logout.error || deployment.error} />
             {page === "servers" && (

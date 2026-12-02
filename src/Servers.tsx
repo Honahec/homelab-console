@@ -1,3 +1,4 @@
+import { hostEnrollment } from "../shared/host-enrollment";
 import { MessageError } from "@/i18n/message-error";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -167,7 +168,8 @@ export function HostOperations({
   const queryClient = useQueryClient();
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
   const [form, setForm] = useState<"adopt" | "bootstrap">();
-  const storageKey = "credential-run:" + projectId + ":" + hostId;
+  const enrollment = hostEnrollment(snapshot.files["config/" + hostId + ".cue"]);
+  const storageKey = "credential-run:" + projectId + ":" + hostId + (enrollment ? ":" + enrollment : "");
   const [runId, setRunId] = useState<number | undefined>(
     () => Number(sessionStorage.getItem(storageKey)) || undefined,
   );

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -37,7 +38,7 @@ export function Operations() {
   const page = query.data;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+      <h1 tabIndex={-1} className="font-heading">
         {t("operations.title")}
       </h1>
       <Card>
@@ -67,7 +68,7 @@ export function Operations() {
           <Issue error={query.error} />
           {query.isPending && <Spinner aria-label={t("operations.loading")} />}
           {page && !page.entries.length && (
-            <p>{t(failed ? "operations.noFailures" : "operations.empty")}</p>
+            <Empty><EmptyHeader><EmptyTitle>{t(failed ? "operations.noFailures" : "operations.empty")}</EmptyTitle></EmptyHeader></Empty>
           )}
           {page && page.entries.length > 0 && (
             <ul className="divide-y">

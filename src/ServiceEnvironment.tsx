@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import type { Host } from "@/lib/cue";
@@ -34,6 +34,7 @@ export function ServiceEnvironment({
   stagedVariables,
   stageValue,
   imageSource,
+  enrollment,
 }: {
   hostId: string;
   host: Host;
@@ -44,6 +45,7 @@ export function ServiceEnvironment({
   stagedVariables: string[];
   stageValue: (key: string, payload: string) => Promise<void>;
   imageSource: string;
+  enrollment?: string;
 }) {
   const { t, i18n } = useTranslation();
   const variables = host.services[serviceId]
@@ -57,7 +59,7 @@ export function ServiceEnvironment({
   const target = sources.find((source) => source.key === selected?.key);
   const affectedServices =
     target?.file === hostId ? servicesUsingHostKey(host, hostId, target.key) : [];
-  const receipt = "env-run:" + projectId + ":" + hostId + ":" + serviceId;
+  const receipt = "env-run:" + projectId + ":" + hostId + ":" + serviceId + (enrollment ? ":" + enrollment : "");
   const [runId, setRunId] = useState<number | undefined>(
     () => Number(sessionStorage.getItem(receipt)) || undefined,
   );
@@ -261,9 +263,6 @@ export function ServiceEnvironment({
                   maxLength={8192}
                   disabled={!target?.file || pending}
                 />
-                {sources.some((source) => source.file === hostId) && (
-                  <FieldDescription>{t("environment.encryptionHelp")}</FieldDescription>
-                )}
               </Field>
               {affectedServices.length > 0 && (
                 <div aria-live="polite" className="flex flex-col gap-1 text-sm">

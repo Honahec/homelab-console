@@ -7,6 +7,9 @@ import { createTwoFilesPatch } from "diff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Plus, Server, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { hostEnrollment } from "../shared/host-enrollment";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -41,6 +44,7 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -56,7 +60,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { DraftScope, clearFormDrafts, useFormDraft, useHasFormDraft } from "./lib/form-draft";
+import { DraftBaseline, DraftScope, clearFormDrafts, useFormDraft, useFormDraftConflict, useHasFormDraft } from "./lib/form-draft";
 import { navigate, useLocationParams } from "./lib/navigation";
 import { api, ApiError, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
@@ -99,18 +103,21 @@ export function Workspace({
   const host = hosts[hostId];
   if (!host)
     return (
-      <Card>
-        <CardContent className="flex justify-between gap-3">
-          {t("workspace.noServersRegistered")}
-          <AddHost snapshot={snapshot} onChange={onChange} />
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-4">
+        <h1 tabIndex={-1}>{t("app.servers")}</h1>
+        <Empty className="border bg-card">
+          <EmptyHeader><EmptyTitle>{t("workspace.noServersRegistered")}</EmptyTitle></EmptyHeader>
+          <EmptyContent><AddHost snapshot={snapshot} onChange={onChange} /></EmptyContent>
+        </Empty>
+      </div>
     );
   const path = "config/" + hostId + ".cue";
+  const source = snapshot.files[path];
+  const enrollment = hostEnrollment(source) ?? "legacy";
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+        <h1 tabIndex={-1} className="font-heading">
           {t("app.servers")}
         </h1>
         <div className="flex flex-wrap gap-2">
@@ -159,30 +166,30 @@ export function Workspace({
           </FieldLabel>
         ))}
       </RadioGroup>
-      {snapshot.files[path] && (
-        <DraftScope.Provider
-          value={"host-draft:" + projectId + ":" + hostId + "/" + snapshot.revision}
-        >
-          <HostEditor
-            key={[snapshot.revision, hostId].join("/")}
-            redeploy={
-              <Button
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={deploying}
-                onClick={() => onDeploy(hostId)}
-              >
-                {t("workspace.redeployThisHost")}
-              </Button>
-            }
-            path={path}
-            hostId={hostId}
-            host={host}
-            snapshot={snapshot}
-            onChange={onChange}
-          />
-        </DraftScope.Provider>
+      {source && (
+        <DraftBaseline.Provider value={source}>
+          <DraftScope.Provider value={"host-draft:" + projectId + ":" + hostId + "/" + enrollment}>
+            <HostEditor
+              key={hostId + "/" + enrollment}
+              redeploy={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  disabled={deploying}
+                  onClick={() => onDeploy(hostId)}
+                >
+                  {t("workspace.redeployThisHost")}
+                </Button>
+              }
+              path={path}
+              hostId={hostId}
+              host={host}
+              snapshot={snapshot}
+              onChange={onChange}
+            />
+          </DraftScope.Provider>
+        </DraftBaseline.Provider>
       )}
     </div>
   );
@@ -233,13 +240,15 @@ function HostEditor({
     /\binitialEnv\?\s*:/.test(snapshot.files["homelab-schema.cue"] ?? "") &&
     committedHost.metadata.credentials === "managed";
   const original = snapshot.files[path];
-  const key = "host-draft:" + projectId + ":" + hostId;
+  const enrollment = hostEnrollment(original);
+  const key = "host-draft:" + projectId + ":" + hostId + (enrollment ? ":" + enrollment : "");
   const scope = useContext(DraftScope);
   const [draft, setDraft] = useState(() => readDraft(key));
+  const formConflict = useFormDraftConflict();
   const stale = draft && draft.base !== original;
   const effective = draft && !stale ? draft.source : original;
   const parsed = useQuery({
-    queryKey: ["draft-host", scope, effective],
+    queryKey: ["draft-host", scope, snapshot.revision, effective],
     enabled: effective !== original,
     queryFn: async () =>
       (
@@ -305,12 +314,13 @@ function HostEditor({
 
   async function stage(updated: string, restoring = false) {
     if (stale) throw new MessageError("workspace.staleDraft");
+    if (formConflict) throw new MessageError("workspace.formBaselineChanged");
     if (updated === effective) throw new MessageError("workspace.theConfigurationHasNoChanges");
     const inspected = await cue<Record<string, Host>>({
       action: "inspect",
       files: { ...snapshot.files, [path]: updated },
     });
-    client.setQueryData(["draft-host", scope, updated], inspected[hostId]);
+    client.setQueryData(["draft-host", scope, snapshot.revision, updated], inspected[hostId]);
     const change = {
       source: updated,
       base: original,
@@ -412,7 +422,21 @@ function HostEditor({
           </Button>
         )}
       </div>
-      {stale && <p role="alert">{t("workspace.staleDraftHelp")}</p>}
+      {stale && <Alert variant="destructive"><AlertDescription>{t("workspace.staleDraftHelp")}</AlertDescription></Alert>}
+      {formConflict && (
+        <Alert variant="destructive">
+          <AlertTitle>{t("workspace.hostChanged")}</AlertTitle>
+          <AlertDescription className="gap-2">
+            <p>{t("workspace.unstagedConflict")}</p>
+            <Button variant="outline" size="sm" className="w-fit" onClick={() => {
+              clearFormDrafts(scope);
+              setError(undefined);
+            }}>
+              {t("workspace.discardUnstaged")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Issue error={parsed.error} />
       {notice && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -453,9 +477,7 @@ function HostEditor({
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 px-2">
                   {services.length === 0 ? (
-                    <p className="px-2 text-sm text-muted-foreground">
-                      {t("workspace.noServices")}
-                    </p>
+                    <Empty><EmptyHeader><EmptyTitle>{t("workspace.noServices")}</EmptyTitle></EmptyHeader></Empty>
                   ) : (
                     <>
                       <div className="px-2 xl:hidden">
@@ -475,11 +497,11 @@ function HostEditor({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {services.map((id) => (
-                              <SelectItem key={id} value={id}>
-                                {id}
-                              </SelectItem>
-                            ))}
+                            <SelectGroup>
+                              {services.map((id) => (
+                                <SelectItem key={id} value={id}>{id}</SelectItem>
+                              ))}
+                            </SelectGroup>
                           </SelectContent>
                         </Select>
                       </div>
@@ -544,6 +566,7 @@ function HostEditor({
                           }
                           hostId={hostId}
                           revision={snapshot.revision}
+                          enrollment={enrollment}
                           host={committedHost}
                           serviceId={serviceId}
                           imageSource={host.services[serviceId].image.source}
@@ -698,7 +721,9 @@ function HostEditor({
           >
             <DialogHeader className="pr-8">
               <DialogTitle>{t("workspace.draftForHostid", { hostId })}</DialogTitle>
-              <DialogDescription>{t("workspace.deployAfterMerge")}</DialogDescription>
+              {committedHost.metadata.lifecycle === "active" && (
+                <DialogDescription>{t("workspace.deployAfterMerge")}</DialogDescription>
+              )}
             </DialogHeader>
             <div className="flex min-h-0 flex-col gap-3">
               <Issue error={submit.error} />
@@ -836,6 +861,8 @@ function ServiceEditor({
       }),
   });
   const hasStaged = compareFile && restored.data !== undefined && restored.data !== draftSource;
+  const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
+  const [portError, setPortError] = useState("");
   async function restoreSection() {
     if (hasStaged && restored.data !== undefined && !(await restoreSource(restored.data))) return;
     clearFormDrafts(scope + "/" + section);
@@ -875,11 +902,9 @@ function ServiceEditor({
   const defaultTarget =
     source.trim() === service.image.source ? service.image.target : suggestedDeploymentTag(source);
   const target = customTarget ?? defaultTarget;
-  const [imageErrors, setImageErrors] = useState<{ source?: string; target?: string }>({});
   const [ports, setPorts] = useFormDraft("network/ports", service.ports);
   const [mode, setMode] = useFormDraft("network/mode", service.compose.network_mode ?? "");
   const [networks, setNetworks] = useFormDraft("network/networks", service.compose.networks ?? []);
-  const [portError, setPortError] = useState("");
 
   const imageDirty =
     source.trim() !== service.image.source || target.trim() !== service.image.target;

@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -38,7 +40,7 @@ import { api } from "@/lib/api";
 import type { Change, ChangeDetail, DeploymentSource, Run } from "@/lib/api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CircleAlert } from "lucide-react";
-import type { DeploymentLog } from "../shared/deployment-log";
+import type { DeploymentLog, DeploymentOutcome } from "../shared/deployment-log";
 import { DeploymentOutput } from "./DeploymentOutput";
 import { Status } from "./Status";
 import { Issue } from "./Controls";
@@ -127,20 +129,21 @@ export function Changes({
     refetchInterval: number === undefined ? false : 8000,
   });
   const client = useQueryClient();
+  const [selection, setSelection] = useState<Record<number, string>>({});
   const action = useMutation({
-    mutationFn: (operation: "approve" | "merge" | "cancel") =>
+    mutationFn: (operation: "approve" | "cancel") =>
       api("changes/" + number + "/" + operation, { head: detail.data?.head }),
-    onSuccess: (_result, operation) => {
-      if (operation !== "cancel") void client.invalidateQueries({ queryKey: ["config"] });
-      return client.invalidateQueries({ queryKey: ["changes"] });
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["changes"] }),
   });
   const candidates = list.data?.changes.filter(change => change.state === "open" && !change.draft && !change.merged) ?? [];
+  const selected = candidates.filter(change => selection[change.number] === change.head);
+  const allSelected = selected.length > 0 && selected.length === candidates.length;
   const batch = useMutation({
     mutationFn: (changes: Change[]) => api<{ id: number }>("changes/queue",
       changes.map(({ number, head }) => ({ number, head }))),
     onSuccess: ({ id }) => {
       sessionStorage.setItem("merge-task:" + projectId + ":" + id, "queued");
+      setSelection({});
       void client.invalidateQueries({ queryKey: ["deployments", "list"] });
       navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
     },
@@ -152,19 +155,11 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
-          {t("app.changes")}
-        </h1>
-        {number === undefined && (candidates.length > 0 || batch.isPending) && (
-          <Button disabled={batch.isPending} onClick={() => batch.mutate([...candidates].reverse())}>
-            {batch.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
-            {batch.isPending ? t("activity.mergingChanges") : t("activity.mergeChanges", { count: candidates.length })}
-          </Button>
-        )}
-      </div>
+      <h1 tabIndex={-1} className="font-heading">
+        {detail.data?.title ?? t("app.changes")}
+      </h1>
       <Issue
-        error={(number === undefined ? list.error || batch.error : detail.error) || action.error || rollback.error}
+        error={(number === undefined ? list.error : detail.error) || batch.error || action.error || rollback.error}
       />
       {detail.isFetching && !detail.data && number !== undefined && (
         <Spinner aria-label={t("activity.loadingChanges")} />
@@ -172,14 +167,13 @@ export function Changes({
       {detail.data ? (
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="wrap-anywhere">{detail.data.title}</CardTitle>
-            <CardDescription className="font-mono">{detail.data.head.slice(0, 7)}</CardDescription>
+            <CardDescription className="flex flex-wrap gap-3 font-mono">
+              <span>PR #{detail.data.number}</span>
+              <span>{detail.data.head.slice(0, 7)}</span>
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => onSelect(undefined)}>
-                {t("activity.backToList")}
-              </Button>
               <ChangeStatus change={detail.data} />
               {isOpen && (
                 <Status
@@ -211,10 +205,10 @@ export function Changes({
                   )}
                   <Button
                     size="sm"
-                    onClick={() => action.mutate("merge")}
-                    disabled={detail.data.check !== "success" || action.isPending}
+                    onClick={() => batch.mutate([detail.data])}
+                    disabled={detail.data.check !== "success" || action.isPending || batch.isPending}
                   >
-                    {t("activity.mergeIntoMain")}
+                    {batch.isPending ? t("activity.mergingChanges") : t("activity.queueChange")}
                   </Button>
                 </>
               )}
@@ -326,34 +320,77 @@ export function Changes({
             ) : list.isPending ? (
               <Spinner aria-label={t("activity.loadingChanges")} />
             ) : list.data?.changes.length ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("activity.change")}</TableHead>
-                    <TableHead>{t("activity.status")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.data.changes.map((pull) => (
-                    <TableRow key={pull.number}>
-                      <TableCell className="whitespace-normal">
-                        <Button
-                          variant="ghost"
-                          className="h-auto max-w-full justify-start py-1.5 text-left text-base/6 wrap-anywhere whitespace-normal"
-                          onClick={() => onSelect(pull.number)}
-                        >
-                          #{pull.number} {pull.title}
-                        </Button>
-                      </TableCell>
-                      <TableCell>
-                        <ChangeStatus change={pull} />
-                      </TableCell>
+              <>
+                {selected.length > 0 && (
+                  <div role="group" aria-label={t("activity.batchActions")} className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted px-4 py-3">
+                    <span aria-live="polite">{t("activity.selectedChanges", { count: selected.length })}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button variant="ghost" disabled={batch.isPending} onClick={() => setSelection({})}>
+                        {t("activity.clearSelection")}
+                      </Button>
+                      <Button disabled={batch.isPending} onClick={() => batch.mutate([...selected].reverse())}>
+                        {batch.isPending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                        {batch.isPending ? t("activity.mergingChanges") : t("activity.mergeChanges", { count: selected.length })}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {candidates.length > 0 && (
+                        <TableHead className="w-12">
+                          <Checkbox
+                            aria-label={t("activity.selectAllChanges")}
+                            checked={allSelected}
+                            indeterminate={!allSelected && selected.length > 0}
+                            disabled={batch.isPending}
+                            onCheckedChange={checked => setSelection(checked
+                              ? Object.fromEntries(candidates.map(change => [change.number, change.head]))
+                              : {})}
+                          />
+                        </TableHead>
+                      )}
+                      <TableHead>{t("activity.change")}</TableHead>
+                      <TableHead>{t("activity.status")}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {list.data.changes.map((pull) => (
+                      <TableRow key={pull.number} data-state={selection[pull.number] === pull.head ? "selected" : undefined}>
+                        {candidates.length > 0 && (
+                          <TableCell>
+                            {pull.state === "open" && !pull.draft && !pull.merged && (
+                              <Checkbox
+                                aria-label={t("activity.selectChange", { number: pull.number })}
+                                checked={selection[pull.number] === pull.head}
+                                disabled={batch.isPending}
+                                onCheckedChange={checked => setSelection(previous => ({
+                                  ...previous, [pull.number]: checked ? pull.head : "",
+                                }))}
+                              />
+                            )}
+                          </TableCell>
+                        )}
+                        <TableCell className="whitespace-normal">
+                          <Button
+                            variant="ghost"
+                            className="h-auto max-w-full justify-start py-1.5 text-left text-base/6 wrap-anywhere whitespace-normal"
+                            onClick={() => onSelect(pull.number)}
+                          >
+                            #{pull.number} {pull.title}
+                          </Button>
+                        </TableCell>
+                        <TableCell>
+                          <ChangeStatus change={pull} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </>
             ) : (
-              <p className="text-sm text-muted-foreground">{t("activity.emptyChanges")}</p>
+              <Empty><EmptyHeader><EmptyTitle>{t("activity.emptyChanges")}</EmptyTitle></EmptyHeader></Empty>
             )}
           </CardContent>
         </Card>
@@ -399,7 +436,7 @@ export function Deployments({
   });
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">
+      <h1 tabIndex={-1} className="font-heading">
         {t("app.deployments")}
       </h1>
       <Issue error={runs.error} />
@@ -410,9 +447,9 @@ export function Deployments({
         }}
       >
         <Card>
-          <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>GitHub Actions</CardTitle>
-            {(page > 1 || runs.data?.hasNextPage) && (
+          {(page > 1 || runs.data?.hasNextPage) && (
+            <CardHeader className="flex justify-end">
+
               <nav
                 aria-label={t("activity.deploymentPagination")}
                 className="flex items-center gap-2"
@@ -437,8 +474,8 @@ export function Deployments({
                   {t("activity.nextPage")}
                 </Button>
               </nav>
-            )}
-          </CardHeader>
+            </CardHeader>
+          )}
           <CardContent className="@container">
             {runs.isError && !runs.data ? (
               <Button variant="outline" onClick={() => void runs.refetch()}>
@@ -447,7 +484,7 @@ export function Deployments({
             ) : runs.isPending ? (
               <Spinner aria-label={t("activity.loadingDeployments")} />
             ) : !runs.data?.runs.length ? (
-              <p>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</p>
+              <Empty><EmptyHeader><EmptyTitle>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</EmptyTitle></EmptyHeader></Empty>
             ) : (
               <Table>
                 <TableHeader>
@@ -490,7 +527,7 @@ export function Deployments({
                           <span className="flex flex-wrap gap-x-3 text-sm font-normal text-muted-foreground">
                             <span>{t("operations.run", { id: run.id })}</span>
                             {run.source.pull && <span>PR #{run.source.pull}</span>}
-                            {run.source.manual && <span>{t("activity.manualDeploymentDetail")}</span>}
+                            {run.source.manual && !run.source.batch && <span>{t("activity.manualDeploymentDetail")}</span>}
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
@@ -504,7 +541,7 @@ export function Deployments({
                         {run.source.batch ? "—" : run.revision.slice(0, 7)}
                       </TableCell>
                       <TableCell>
-                        <Status value={run.conclusion ?? run.status} />
+                        <Status value={run.outcome ?? (run.conclusion === "success" ? "workflow_complete" : run.conclusion ?? run.status)} />
                       </TableCell>
                       <TableCell className="hidden @2xl:table-cell">
                         <time dateTime={run.createdAt}>
@@ -552,7 +589,7 @@ interface RunDetail {
   conclusion: string | null;
   canCancel: boolean;
   reportError?: { code: string; values?: Record<string, string> };
-  superseded?: boolean;
+  outcome?: DeploymentOutcome;
   status: string | null;
   revision: string;
   source: DeploymentSource;
@@ -570,7 +607,13 @@ interface RunDetail {
   jobs: { id: number; url?: string; name: string; failedStep?: string; status: string; conclusion: string | null }[];
 }
 
-function DeploymentCancellation({ id, run }: { id: number; run: RunDetail }) {
+function DeploymentCancellation({
+  id, run, showStatus,
+}: {
+  id: number;
+  run: RunDetail;
+  showStatus: boolean;
+}) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const mutationKey = ["cancel-deployment", projectId, id, run.attempt];
@@ -598,21 +641,23 @@ function DeploymentCancellation({ id, run }: { id: number; run: RunDetail }) {
   }, [accepted, completed, client]);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-        {run.status && <Status value={run.superseded ? "superseded" : run.conclusion ?? run.status} />}
-        {run.canCancel && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pending}
-            aria-busy={pending}
-            onClick={() => cancel.mutate()}
-          >
-            {pending && <Spinner data-icon="inline-start" aria-hidden="true" />}
-            {t(pending ? "activity.cancelling" : "activity.cancelDeployment")}
-          </Button>
-        )}
-      </div>
+      {(showStatus || run.canCancel) && (
+        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+          {showStatus && run.status && <Status value={run.outcome ?? (run.conclusion === "success" ? "workflow_complete" : run.conclusion ?? run.status)} />}
+          {run.canCancel && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              aria-busy={pending}
+              onClick={() => cancel.mutate()}
+            >
+              {pending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+              {t(pending ? "activity.cancelling" : "activity.cancelDeployment")}
+            </Button>
+          )}
+        </div>
+      )}
       {accepted && completed && run.conclusion !== "cancelled" && (
         <p role="status" className="text-sm">{t("activity.finishedBeforeCancellation")}</p>
       )}
@@ -710,7 +755,7 @@ function DeploymentDetail({
       {run.data?.reportError && <Issue error={t("errors." + run.data.reportError.code, run.data.reportError.values ?? {})} />}
       {awaiting && <p role="status">{batchTask ? t("activity.batchQueued") : t("activity.dispatchPending", { dispatchedHost })}</p>}
       {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
-      {run.data?.superseded && <p role="status">{t("activity.supersededDescription")}</p>}
+      {run.data?.outcome === "superseded" && <p role="status">{t("activity.supersededDescription")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
           <p className="wrap-anywhere text-base/6 font-medium">{source.batch ? t("activity.batchTitle") : source.title}</p>
@@ -722,15 +767,89 @@ function DeploymentDetail({
             ) : (
               source.pull && <span>PR #{source.pull}</span>
             )}
-            {source.manual && (
+            {source.manual && !source.batch && (
               <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>
             )}
             {(!source.batch || run.data.results.length > 0) && <span className="font-mono">{run.data.revision.slice(0, 7)}</span>}
           </div>
         </div>
       )}
-      {run.data && <DeploymentCancellation key={run.data.attempt} id={id} run={run.data} />}
+      {run.data && (
+        <DeploymentCancellation
+          key={run.data.attempt}
+          id={id}
+          run={run.data}
+          showStatus={rows.length !== 1 || run.data.outcome !== rows[0].result.state}
+        />
+      )}
       {run.data?.batchPhase && <p role="status" className="text-sm">{t("activity." + run.data.batchPhase)}</p>}
+      {rows.length > 0 && (
+        <div className="@container">
+          <ul className="divide-y @3xl:hidden" aria-label={t("activity.hostResults")}>
+            {rows.map(({ result, canRetry, legacyCount }) => (
+              <li key={result.host} className="flex flex-col gap-3 py-4 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="wrap-anywhere font-medium">{result.host}</h3>
+                  <Status value={result.state} />
+                </div>
+                <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+                  <dt>{t("activity.targetRevision")}</dt>
+                  <dd className="font-mono">{result.revision.slice(0, 7)}</dd>
+                  <dt>{t("activity.lastVerifiedRevision")}</dt>
+                  <dd className="font-mono">{verifiedRevision(result)}</dd>
+                </dl>
+                <EnvironmentFiles files={result.environmentFiles} />
+                <HostResultActions
+                  retry={canRetry && (() => retry.mutate({ host: result.host, revision: result.revision }))}
+                  retrying={retry.isPending}
+                  host={result.host}
+                  run={id}
+                  legacyCount={legacyCount}
+                  onCleaned={() => void entries.refetch()}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className="hidden @3xl:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("activity.host")}</TableHead>
+                  <TableHead>{t("activity.targetRevision")}</TableHead>
+                  <TableHead>{t("activity.result")}</TableHead>
+                  <TableHead>{t("activity.lastVerifiedRevision")}</TableHead>
+                  {showActions && <TableHead>{t("activity.actions")}</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map(({ result, canRetry, legacyCount }) => (
+                  <TableRow key={result.host}>
+                    <TableCell>{result.host}</TableCell>
+                    <TableCell className="font-mono">{result.revision.slice(0, 7)}</TableCell>
+                    <TableCell>
+                      <Status value={result.state} />
+                      <EnvironmentFiles files={result.environmentFiles} />
+                    </TableCell>
+                    <TableCell className="font-mono">{verifiedRevision(result)}</TableCell>
+                    {showActions && (
+                      <TableCell>
+                        <HostResultActions
+                          retry={canRetry && (() => retry.mutate({ host: result.host, revision: result.revision }))}
+                          retrying={retry.isPending}
+                          host={result.host}
+                          run={id}
+                          legacyCount={legacyCount}
+                          onCleaned={() => void entries.refetch()}
+                        />
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
       {failedJobs.map(entry => (
         <div key={entry.id} className="grid gap-2 text-sm">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
@@ -783,67 +902,42 @@ function DeploymentDetail({
           </Button>
         </div>
       )}
-      {rows.length > 0 && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("activity.host")}</TableHead>
-              <TableHead>{t("activity.deployedRevision")}</TableHead>
-              <TableHead>{t("activity.result")}</TableHead>
-              <TableHead>{t("activity.lastVerified")}</TableHead>
-              {showActions && <TableHead>{t("activity.actions")}</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map(({ result, canRetry, legacyCount }) => (
-              <TableRow key={result.host}>
-                <TableCell>{result.host}</TableCell>
-                <TableCell className="font-mono">{result.revision.slice(0, 7)}</TableCell>
-                <TableCell>
-                  <Status value={result.state} />
-                  {result.environmentFiles.length > 0 && (
-                    <ul className="mt-2 space-y-1 font-mono text-sm text-muted-foreground">
-                      {result.environmentFiles.map((file) => (
-                        <li key={file}>{file}</li>
-                      ))}
-                    </ul>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono">
-                  {(result.state === "verified" ? result.revision : result.previousRevision)?.slice(
-                    0,
-                    7,
-                  ) ?? "—"}
-                </TableCell>
-                {showActions && (
-                  <TableCell>
-                    {canRetry && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={retry.isPending}
-                        onClick={() =>
-                          retry.mutate({ host: result.host, revision: result.revision })
-                        }
-                      >
-                        {t("activity.retryDeployment")}
-                      </Button>
-                    )}
-                    {legacyCount > 0 && (
-                      <LegacyCleanupDialog
-                        host={result.host}
-                        run={id}
-                        count={legacyCount}
-                        onCleaned={() => void entries.refetch()}
-                      />
-                    )}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+    </div>
+  );
+}
+
+function verifiedRevision(result: RunDetail["results"][number]) {
+  return (result.state === "verified" ? result.revision : result.previousRevision)?.slice(0, 7) ?? "—";
+}
+
+function EnvironmentFiles({ files }: { files: string[] }) {
+  return files.length > 0 && (
+    <ul className="flex flex-col gap-1 font-mono text-sm @3xl:mt-2">
+      {files.map(file => <li key={file} className="wrap-anywhere">{file}</li>)}
+    </ul>
+  );
+}
+
+function HostResultActions({
+  retry, retrying, host, run, legacyCount, onCleaned,
+}: {
+  retry: false | (() => void);
+  retrying: boolean;
+  host: string;
+  run: number;
+  legacyCount: number;
+  onCleaned: () => void;
+}) {
+  const { t } = useTranslation();
+  if (!retry && !legacyCount) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {retry && (
+        <Button size="sm" variant="outline" disabled={retrying} onClick={retry}>
+          {t("activity.retryDeployment")}
+        </Button>
       )}
+      {legacyCount > 0 && <LegacyCleanupDialog host={host} run={run} count={legacyCount} onCleaned={onCleaned} />}
     </div>
   );
 }

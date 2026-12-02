@@ -41,7 +41,7 @@ export function TraceWaterfall({
       <div
         className={cn(
           columns,
-          "sticky top-0 z-10 border-b bg-muted py-2 text-xs text-muted-foreground",
+          "sticky top-0 z-10 border-b bg-muted py-2 text-sm text-muted-foreground",
         )}
       >
         <span>{t("operations.spanRequest")}</span>
@@ -64,7 +64,7 @@ export function TraceWaterfall({
               onClick={() => onSelect(span.id)}
               className={cn(
                 columns,
-                "w-full py-2.5 text-left text-xs hover:bg-muted/50 aria-pressed:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2",
+                "w-full py-2.5 text-left text-sm hover:bg-muted/50 aria-pressed:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2",
               )}
             >
               <span style={{ paddingInlineStart: Math.min(span.depth, 4) * 10 }}>

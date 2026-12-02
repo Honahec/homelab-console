@@ -4,7 +4,7 @@ import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -55,7 +55,7 @@ export function Projects({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle>{t("projects.homelabProjects")}</CardTitle>
+            <h1>{t("projects.homelabProjects")}</h1>
             <LanguageSelect />
           </div>
           <CardDescription>{t("projects.signedInToGithubAsLogin", { login })}</CardDescription>

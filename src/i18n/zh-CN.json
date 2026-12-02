@@ -1,5 +1,7 @@
 {
   "app": {
+    "skipToMain": "跳到主要内容",
+    "projectNavigation": "项目导航",
     "name": "Homelab 控制台",
     "language": "语言",
     "servers": "服务器",
@@ -15,6 +17,15 @@
     "loadingEditor": "正在加载编辑器"
   },
   "activity": {
+    "queueChange": "将变更加入队列",
+    "batchActions": "批量操作",
+    "clearSelection": "清除选择",
+    "selectAllChanges": "选择所有可入队的变更",
+    "selectChange": "选择变更 #{{number}}",
+    "hostResults": "主机部署结果",
+    "targetRevision": "目标版本",
+    "lastVerifiedRevision": "最近验证版本",
+    "selectedChanges": "已选 {{count}} 项变更",
     "compareUpstreamCommits": "查看上游提交差异",
     "viewUpstreamReleaseNotes": "查看上游发布说明",
     "imageVerificationDetails": "镜像校验详情",
@@ -31,7 +42,6 @@
     "deployingBatch": "正在部署受影响的主机",
     "batchQueued": "合并任务已入队，正在等待部署运行。",
     "batchTitle": "合并并部署队列中的变更",
-    "mergeIntoMain": "合并到 main",
     "cancelChange": "取消变更",
     "cancelChangeNumber": "取消变更 #{{number}}？",
     "cancelDescription": "确认后将关闭此变更请求，审阅记录仍可查看。",
@@ -69,9 +79,7 @@
     "legacyUnavailable": "无法读取仓库级 Actions 旧条目。",
     "checkAgain": "重新检查",
     "host": "主机",
-    "deployedRevision": "本次版本",
     "result": "结果",
-    "lastVerified": "最近验证",
     "actions": "操作",
     "retryDeployment": "重试部署",
     "nameLogs": "{{name}} 日志",
@@ -171,7 +179,6 @@
     "refreshToUseTheNewVersion": "刷新并使用新版",
     "noUpdatesAvailable": "当前没有可安装的更新。",
     "releaseNotesForTag": "{{tag}} 发布说明 ↗",
-    "deploymentFilesChanged": "本次更新包含私库部署文件的变更。",
     "breakingChanges": "此次升级包含破坏性变更。请先阅读上方的迁移步骤。",
     "createAPullRequestInProjectname": "在 {{projectName}} 创建 Pull Request",
     "migrationBeforeUpgrade": "确认后会先创建或复用 PR，并在这里显示链接，然后更新控制台。",
@@ -323,7 +330,6 @@
     "writeSubmitted": "已提交写入任务 #{{runId}}，等待结果。",
     "writeSucceeded": "任务 #{{runId}} 已写入环境文件。重新部署后，新值会应用到容器。",
     "writeFailed": "任务 #{{runId}} 未成功，请检查主机运维记录后重试。",
-    "encryptionHelp": "新值在浏览器中加密，主机解密后写入环境文件。",
     "hostVariableToUpdate": "要更新的主机变量",
     "undeclared": "未声明",
     "newHostValue": "{{key}} 的新值",
@@ -388,6 +394,9 @@
     "aboutName": "{{name}}说明"
   },
   "status": {
+    "noDeploymentTargets": "没有待部署主机",
+    "partialDeployment": "部分部署",
+    "workflowComplete": "工作流已完成",
     "success": "成功",
     "failed": "失败",
     "timedOut": "超时",
@@ -418,6 +427,10 @@
     "dismissed": "已撤销"
   },
   "workspace": {
+    "formBaselineChanged": "请先处理未暂存输入，再修改更新后的配置。",
+    "hostChanged": "主机配置已更新",
+    "unstagedConflict": "当前输入已保留。请复制需要的修改，清除未暂存输入后重新编辑。",
+    "discardUnstaged": "清除未暂存输入",
     "noServersRegistered": "当前没有已登记的服务器。",
     "redeployMergedConfiguration": "重新部署已合并配置",
     "selectServer": "选择服务器",
@@ -499,6 +512,7 @@
     "couldNotLoadTheCueTools": "无法加载 CUE 工具"
   },
   "errors": {
+    "staleHostRun": "此运行属于之前的主机登记。请刷新后运行当前主机的操作。",
     "originMismatch": "请求来源与控制台不匹配。",
     "oauthUnconfigured": "尚未配置 GitHub OAuth。",
     "signInRequired": "请先使用 GitHub 登录。",
