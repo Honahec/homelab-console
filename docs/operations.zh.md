@@ -6,7 +6,7 @@
 
 ## 排查 GitHub 授权
 
-如果控制台显示 “GitHub did not grant access to this operation”，请检查这次操作的目标仓库。升级控制台写入 Cloudflare 连接的源码仓库，创建迁移 PR 则写入绑定的私库。
+看到「GitHub 未授予执行此操作的权限。」时，请检查这次操作的目标仓库。升级控制台写入 Cloudflare 连接的源码仓库，创建迁移 PR 则写入绑定的私库。
 
 1. 在 GitHub App 注册页打开 **Permissions & events → Repository permissions**，按安装指南中的表格检查权限。迁移 PR 涉及工作流文件时，确认 **Contents**、**Pull requests** 和 **Workflows** 均为 **Read and write**。[GitHub Apps 设置](https://github.com/settings/apps)
 2. 在目标仓库所属账号或组织的 **Installed GitHub Apps → Configure** 中检查仓库选择。已有安装新增权限后，需要安装所有者批准请求，才能使用新权限。[已安装的 GitHub Apps](https://github.com/settings/installations) · [GitHub 权限说明](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)
@@ -45,7 +45,7 @@ pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
 迁移旧主机的仓库级凭据时，另将 **Variables** 和 **Secrets** 设为 **Read and write**，用于读取旧变量并清理已迁移的仓库级变量和密钥。
 
 - **绑定已有项目**。输入 GitHub 仓库的 `owner/repository`。控制台会检查仓库是否私有、默认分支是否为 `main`，并检查 CUE 模块、配置 schema、输出定义，以及 validate、deploy 和 host-lifecycle 三个工作流。项目的主机元数据和工作流输入应与 Starter 兼容。绑定过程只读取仓库。
-- **切换项目**。在侧栏选择「切换项目」。当前选择会存入与登录用户绑定的加密 HttpOnly Cookie，有效期为 30 天。每次操作仓库时，控制台都会根据用户当前的 GitHub 授权核对仓库 ID，并检查仓库是否仍为私有。
+- 在侧栏选择「切换项目」。当前选择会存入与登录用户绑定的加密 HttpOnly Cookie，有效期为 30 天。每次操作仓库时，控制台都会根据用户当前的 GitHub 授权核对仓库 ID，并检查仓库是否仍为私有。
 
 在编辑器中添加第一台主机，然后在私有项目中合并登记该主机的清单 PR。使用已核实的 SSH 主机指纹和一次性管理员 SSH 密钥初始化主机。准备就绪后，合并该主机的服务配置。只修改 `config/<主机>.cue` 时，部署工作流只发布本次涉及且处于 active 状态的主机。修改共享部署文件时，会发布所有活跃主机。应用的实际环境变量值保存在服务器的 `/srv/homelab/env/` 下。
 

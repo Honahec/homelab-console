@@ -2,7 +2,7 @@
 
 [English](setup.md) | **中文**
 
-Homelab 控制台默认使用 English。在语言选择器中选择 **中文** 即可切换为简体中文，浏览器会记住你的选择。
+Homelab 控制台默认使用英文。在语言选择器中选择 **中文** 即可切换为简体中文。浏览器会记住你的选择。
 
 ## 配置 GitHub 登录
 
@@ -22,8 +22,8 @@ Homelab 控制台默认使用 English。在语言选择器中选择 **中文** �
 ## 部署并连接项目
 
 1. 点击 README 的 **Deploy to Cloudflare**，选择 GitHub，使用安装程序识别的构建命令。填写 Worker 密钥 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` 和 `SESSION_SECRET`。最后一项可用 `openssl rand -hex 32` 生成。[从 README 开始部署](../README.zh.md)
-2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的控制台源码仓库，然后打开控制台并使用 GitHub 登录。
-3. 选择「绑定已有项目」，填写默认分支为 `main` 的私库 `owner/repository`。也可以选择「新建私有项目」，在个人账号下创建私库。新建项目需要 GitHub 套餐支持私库部署环境。如果初始化因仓库授权暂停，在 App 安装设置中补选新仓库，再点击「继续初始化」。
+2. 将 GitHub App 回调地址的域名改为实际 Worker 域名，在 App 安装设置中补选新建的控制台源码仓库，然后打开控制台并选择「使用 GitHub 登录」。
+3. 选择「绑定已有项目」，填写默认分支为 `main` 的私库 `owner/repository`。也可以选择「新建私有项目」，在个人账号下创建私库。新建项目需要 GitHub 套餐支持私库部署环境。如果初始化因仓库授权暂停，在 App 安装设置中补选新仓库，再点击「继续初始化 _owner/repository_」。
 
 ## 配置操作日志与请求追踪
 

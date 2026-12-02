@@ -77,12 +77,12 @@ If your GitHub CLI token needs permission to change workflows, run
 
 When adopting legacy hosts that use repository-level credentials, also grant **Variables** and **Secrets** write access to read the old variables and remove migrated repository variables and secrets.
 
-- **Bind an existing project** by entering its GitHub `owner/repository`.
+- Select **Bind existing project** and enter the GitHub `owner/repository`.
   The console checks private visibility, a default branch of `main`, the CUE
   module, schema and outputs, and the validate, deploy and host-lifecycle
   workflows. The project should implement the host metadata and workflow
   inputs from the starter. Binding only reads the repository.
-- **Switch projects** from the sidebar. Selection is stored for 30 days in
+- Select **Switch project** in the sidebar. Selection is stored for 30 days in
   an encrypted, HTTP-only browser cookie tied to the signed-in user. Each
   repository operation checks the selected repository ID and private visibility
   using the user's current GitHub authorization.
@@ -92,7 +92,7 @@ private project. Bootstrap the host with its trusted SSH fingerprint and a
 disposable administrative SSH key. When ready, merge its service configuration.
 A push that changes host files under `config/<host>.cue` deploys only the affected active hosts. Changes to shared deployment files apply to all active hosts. Keep application values under `/srv/homelab/env/` on the server.
 
-Stage configuration changes across a host’s services and tabs, then review the combined host diff and open one pull request. Staged changes survive refreshes in the same browser tab. If the host already has an open console change, review that PR before submitting another. In **Change review**, queue the open, non-draft changes to start one private Deploy run. Follow it in **Deployment history**, even after closing the console. The run waits for the selected PR revisions to pass their checks and required reviews, validates their combined configuration, then updates `main` once and deploys the affected active hosts. A failed check, conflicting edit, or changed revision stops the whole batch before publication. Queue the current revisions again after resolving the cause.
+Stage configuration changes across a host’s services and tabs, then open **Review host draft** to check the combined diff and create one pull request. Staged changes survive refreshes in the same browser tab. If the host already has an open console change, review that PR before submitting another. In **Change review**, queue the open, non-draft changes to start one private Deploy run. Follow it in **Deployment history**, even after closing the console. The run waits for the selected PR revisions to pass their checks and required reviews, validates their combined configuration, then updates `main` once and deploys the affected active hosts. A failed check, conflicting edit, or changed revision stops the whole batch before publication. Queue the current revisions again after resolving the cause.
 
 Existing projects receive this capability through the Starter migration PR. The publish job uses the repository’s Actions token for a fast-forward push to `main`. Branch rules that prohibit this push or require linear history can reject a batch. Host deployment results appear individually under the same run. For environment values, finish the encrypted writes before merging or redeploying.
 
