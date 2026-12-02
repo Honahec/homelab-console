@@ -512,7 +512,13 @@
   },
   "cue": {
     "couldNotLoadTheCueRuntime": "Could not load the CUE runtime",
-    "couldNotLoadTheCueTools": "Could not load the CUE tools"
+    "couldNotLoadTheCueTools": "Could not load the CUE tools",
+    "completions": "Suggestions",
+    "diagnosticLine": "Line {{line}}",
+    "serviceSource": "{{service}} source",
+    "openHostSource": "Open host CUE",
+    "serviceDeclarationUnavailable": "Edit this service in the host CUE file.",
+    "hostInputPending": "Stage or revert the pending edits in the host CUE editor to edit this service here."
   },
   "errors": {
     "staleHostRun": "This run belongs to an earlier host registration. Refresh and run the operation for the current host.",

@@ -23,6 +23,7 @@ Before opening a pull request, run the same checks as CI:
 pnpm lint
 pnpm build
 node --experimental-strip-types --test test/*.test.mjs
+go -C cue test ./...
 go -C starter test ./...
 (cd starter && cue vet ./config)
 ```

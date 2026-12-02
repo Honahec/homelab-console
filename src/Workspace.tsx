@@ -1,7 +1,7 @@
 import { MessageError } from "@/i18n/message-error";
 import { useTranslation } from "react-i18next";
 import { EditMark, editState } from "./EditMark";
-import { useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createTwoFilesPatch } from "diff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,7 +59,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DraftBaseline, DraftScope, clearFormDrafts, useFormDraft, useFormDraftConflict, useHasFormDraft } from "./lib/form-draft";
 import { navigate, useLocationParams } from "./lib/navigation";
 import { api, ApiError, projectId } from "@/lib/api";
@@ -72,6 +72,7 @@ import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
 import { cue, options, suggestedDeploymentTag, validImage, validPort } from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
+import type { CueRange } from "@/lib/cue-client";
 import { EnumField, Issue, ListFieldHeader, NetworkField, SectionActions } from "./Controls";
 import {
   RemoveService,
@@ -81,6 +82,8 @@ import {
   SiteSettings,
 } from "./AdvancedForms";
 import type { Edit } from "./AdvancedForms";
+
+const CueSourceForm = lazy(() => import("./CueSourceForm"));
 
 export function Workspace({
   snapshot,
@@ -392,7 +395,7 @@ function HostEditor({
     }
   }
 
-  async function previewSource(event: FormEvent) {
+  async function previewSource(event: FormEvent, service?: { path: string[]; text: string }) {
     event.preventDefault();
     if (staging.current) return;
     staging.current = true;
@@ -401,7 +404,9 @@ function HostEditor({
     try {
       if (sourceEdit && sourceEdit.base !== effective)
         throw new MessageError("workspace.sourceBaselineChanged");
-      const updated = await cue<string>({ action: "format", source });
+      const updated = await cue<string>(service
+        ? { action: "format-service", source: service.text, original: effective, path: service.path }
+        : { action: "format", source });
       await stage(updated);
       setSourceEdit(undefined);
     } catch (caught) {
@@ -553,6 +558,29 @@ function HostEditor({
                     hostId={hostId}
                     busy={isStaging || Boolean(stale)}
                     restoreSource={restoreSource}
+                    cuePanel={
+                      <ServiceCuePanel
+                        filename={path}
+                        files={snapshot.files}
+                        hostId={hostId}
+                        serviceId={serviceId}
+                        original={original}
+                        effective={effective}
+                        baseline={sourceEdit?.base ?? effective}
+                        source={source}
+                        busy={isStaging}
+                        onChange={setSource}
+                        onReset={() => {
+                          setSourceEdit(undefined);
+                          setError(undefined);
+                        }}
+                        onSubmit={previewSource}
+                        openHostSource={() => {
+                          setError(undefined);
+                          setTab("source");
+                        }}
+                      />
+                    }
                     environment={
                       <>
                         <ServiceEnvironment
@@ -666,38 +694,22 @@ function HostEditor({
                 <CardDescription className="font-mono">{path}</CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={previewSource}>
-                  <FieldGroup>
-                    <Field>
-                      <div className="flex items-center gap-1">
-                        <FieldLabel htmlFor="cue-source">
-                          {t("workspace.hostConfiguration")}
-                        </FieldLabel>
-                        <EditMark state={editState(original, effective, source)} />
-                      </div>
-                      <Textarea
-                        id="cue-source"
-                        rows={12}
-                        value={source}
-                        onChange={(event) => setSource(event.target.value)}
-                        spellCheck={false}
-                        className="font-mono"
-                      />
-                    </Field>
-                    <div>
-                      <Button type="submit">{t("workspace.formatAndStage")}</Button>
-                      {source !== effective && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setSourceEdit(undefined)}
-                        >
-                          {t("workspace.revertInput")}
-                        </Button>
-                      )}
-                    </div>
-                  </FieldGroup>
-                </form>
+                <Suspense fallback={<Skeleton className="h-60" />}>
+                  <CueSourceForm
+                    filename={path}
+                    files={snapshot.files}
+                    label={t("workspace.hostConfiguration")}
+                    value={source}
+                    state={editState(original, effective, source)}
+                    busy={isStaging}
+                    onChange={setSource}
+                    onSubmit={previewSource}
+                    onReset={source !== effective ? () => {
+                      setSourceEdit(undefined);
+                      setError(undefined);
+                    } : undefined}
+                  />
+                </Suspense>
               </CardContent>
             </Card>
           </TabsContent>
@@ -765,6 +777,76 @@ function HostEditor({
   );
 }
 
+function ServiceCuePanel({
+  filename, files, hostId, serviceId, original, effective, baseline, source, busy,
+  onChange, onReset, onSubmit, openHostSource,
+}: {
+  filename: string;
+  files: Snapshot["files"];
+  hostId: string;
+  serviceId: string;
+  original: string;
+  effective: string;
+  baseline: string;
+  source: string;
+  busy: boolean;
+  onChange: (text: string) => void;
+  onReset: () => void;
+  onSubmit: (event: FormEvent, service: { path: string[]; text: string }) => Promise<void>;
+  openHostSource: () => void;
+}) {
+  const { t } = useTranslation();
+  const path = ["hosts", hostId, "services", serviceId];
+  const rangeQuery = useQuery({
+    queryKey: ["service-source", hostId, serviceId, original, baseline],
+    queryFn: async () => {
+      const locate = (source: string) => cue<CueRange | null>({ action: "service-range", source, path });
+      const range = await locate(baseline);
+      const originalRange = baseline === original ? range : await locate(original);
+      return { range, originalRange };
+    },
+    retry: false,
+    staleTime: Infinity,
+  });
+  if (rangeQuery.isPending) return <Skeleton className="h-60" />;
+  const range = rangeQuery.data?.range;
+  const prefix = range ? baseline.slice(0, range.from) : "";
+  const suffix = range ? baseline.slice(range.to) : "";
+  const inScope = source.length >= prefix.length + suffix.length &&
+    source.startsWith(prefix) && source.endsWith(suffix);
+  if (!range || !inScope) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <Issue error={rangeQuery.error} />
+        <p className="text-muted-foreground">
+          {t(inScope ? "cue.serviceDeclarationUnavailable" : "cue.hostInputPending")}
+        </p>
+        <Button variant="outline" onClick={openHostSource}>{t("cue.openHostSource")}</Button>
+      </div>
+    );
+  }
+  const text = source.slice(prefix.length, source.length - suffix.length);
+  const before = rangeQuery.data?.originalRange;
+  const staged = baseline.slice(range.from, range.to);
+  return (
+    <Suspense fallback={<Skeleton className="h-60" />}>
+      <CueSourceForm
+        filename={filename}
+        files={files}
+        prefix={prefix}
+        suffix={suffix}
+        label={t("cue.serviceSource", { service: serviceId })}
+        value={text}
+        state={editState(before ? original.slice(before.from, before.to) : undefined, staged, text)}
+        busy={busy}
+        onChange={(value) => onChange(prefix + value + suffix)}
+        onSubmit={(event) => onSubmit(event, { path, text })}
+        onReset={source !== effective ? onReset : undefined}
+      />
+    </Suspense>
+  );
+}
+
 function readImage(values: FormData): Service["image"] {
   return {
     source: String(values.get("source") ?? "").trim(),
@@ -793,6 +875,7 @@ function ServiceEditor({
   hostId,
   busy,
   restoreSource,
+  cuePanel,
   original,
   serviceId,
   host,
@@ -805,6 +888,7 @@ function ServiceEditor({
   hostId: string;
   busy: boolean;
   restoreSource: (updated: string) => Promise<boolean>;
+  cuePanel: ReactNode;
   original?: Service;
   environment: ReactNode;
   clearError: () => void;
@@ -816,12 +900,12 @@ function ServiceEditor({
   const service = host.services[serviceId];
   const sectionParam = useLocationParams().get("section");
   const section = (
-    ["image", "network", "startup", "environment", "resources", "mounts"].includes(
+    ["image", "network", "startup", "environment", "resources", "mounts", "source"].includes(
       sectionParam ?? "",
     )
       ? sectionParam
       : "image"
-  ) as SettingsSection;
+  ) as SettingsSection | "source";
   const tabList = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = tabList.current;
@@ -840,7 +924,8 @@ function ServiceEditor({
   const [visitedEnvironment, setVisitedEnvironment] = useState(section === "environment");
   const scope = useContext(DraftScope);
   const hasInput = useHasFormDraft(section);
-  const compareFile = Boolean(original) && baseSource !== draftSource;
+  const restorePaths = section === "source" ? [] : sectionFields[section];
+  const compareFile = restorePaths.length > 0 && Boolean(original) && baseSource !== draftSource;
   const restored = useQuery({
     queryKey: ["restore-service-section", scope, section, baseSource, draftSource],
     enabled: compareFile,
@@ -851,7 +936,7 @@ function ServiceEditor({
         action: "restore",
         original: baseSource,
         source: draftSource,
-        paths: sectionFields[section].map((path) => [
+        paths: restorePaths.map((path) => [
           "hosts",
           hostId,
           "services",
@@ -996,7 +1081,7 @@ function ServiceEditor({
           {serviceId}
         </CardTitle>
         <CardAction className="flex items-center gap-1">
-          <ServiceSettingsHelp section={section} />
+          {section !== "source" && <ServiceSettingsHelp section={section} />}
           <RemoveService serviceId={serviceId} edit={edit} />
         </CardAction>
       </CardHeader>
@@ -1021,7 +1106,11 @@ function ServiceEditor({
             <TabsTrigger value="startup">{t("serviceTabs.startup")}</TabsTrigger>
             <TabsTrigger value="resources">{t("serviceTabs.resources")}</TabsTrigger>
             <TabsTrigger value="mounts">{t("serviceTabs.mounts")}</TabsTrigger>
+            <TabsTrigger value="source">CUE</TabsTrigger>
           </TabsList>
+          <TabsContent value="source" className="min-w-0">
+            {cuePanel}
+          </TabsContent>
           <TabsContent value="image">
             <form onSubmit={reviewImage}>
               <FieldGroup>

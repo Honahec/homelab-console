@@ -39,6 +39,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: node --experimental-strip-types --test test/*.test.mjs
+      - run: go -C cue test ./...
       - name: Lint private project's generated workflows
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

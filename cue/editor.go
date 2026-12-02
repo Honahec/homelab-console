@@ -26,6 +26,9 @@ type request struct {
 	Action   string                     `json:"action"`
 	Files    map[string]string          `json:"files"`
 	Source   string                     `json:"source"`
+	Filename string                     `json:"filename"`
+	Offset   int                        `json:"offset"`
+	Range    *sourceRange               `json:"range"`
 	Path     []string                   `json:"path"`
 	Values   map[string]json.RawMessage `json:"values"`
 	Remove   []string                   `json:"remove"`
@@ -44,12 +47,7 @@ func run(req request) (any, error) {
 		}
 		return string(pem.EncodeToMemory(block)), nil
 	case "inspect":
-		files := fstest.MapFS{}
-		for name, source := range req.Files {
-			files[name] = &fstest.MapFile{Data: []byte(source)}
-		}
-		instances := load.Instances([]string{"./config"}, &load.Config{FS: files, SkipImports: true})
-		pkg := cuecontext.New().BuildInstance(instances[0])
+		pkg := buildPackage(req.Files)
 		if err := pkg.Validate(); err != nil {
 			return nil, fmt.Errorf("evaluate package: %s", errors.Details(err, nil))
 		}
@@ -61,6 +59,14 @@ func run(req request) (any, error) {
 	case "format":
 		source, err := format.Source([]byte(req.Source))
 		return string(source), err
+	case "service-range":
+		return serviceRange(req.Source, req.Path)
+	case "format-service":
+		return formatService(req.Original, req.Source, req.Path)
+	case "diagnostics":
+		return diagnostics(req), nil
+	case "complete":
+		return complete(req), nil
 	case "restore":
 		return restoreFields(req)
 	case "edit":
@@ -68,6 +74,15 @@ func run(req request) (any, error) {
 	default:
 		return nil, fmt.Errorf("unknown editor action %q", req.Action)
 	}
+}
+
+func buildPackage(sources map[string]string) cue.Value {
+	files := fstest.MapFS{}
+	for name, source := range sources {
+		files[name] = &fstest.MapFile{Data: []byte(source)}
+	}
+	instances := load.Instances([]string{"./config"}, &load.Config{FS: files, SkipImports: true})
+	return cuecontext.New().BuildInstance(instances[0])
 }
 
 func editFields(req request) (string, error) {

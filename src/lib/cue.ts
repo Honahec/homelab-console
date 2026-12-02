@@ -1,13 +1,6 @@
-import { MessageError } from "@/i18n/message-error";
 import Ajv2020 from "ajv/dist/2020";
 import schema from "../generated/host-schema.json";
-import wasmRuntimeUrl from "../generated/wasm_exec.js?url";
-
-const editorParts = import.meta.glob<string>("../generated/editor.wasm.part-*", {
-  eager: true,
-  import: "default",
-  query: "?url&no-inline",
-});
+export { cue } from "./cue-client";
 
 export interface Port {
   published: number;
@@ -71,72 +64,6 @@ export interface Host {
   networks: Record<string, unknown>;
   caddy: { sites: Record<string, Site> };
   topLevel?: { volumes?: Record<string, unknown> };
-}
-
-type EditorRequest =
-  | { action: "new-key" }
-  | { action: "inspect"; files: Record<string, string> }
-  | { action: "format"; source: string }
-  | { action: "restore"; source: string; original: string; paths: string[][] }
-  | {
-      action: "edit";
-      source: string;
-      path: string[];
-      values?: Record<string, unknown>;
-      remove?: string[];
-    };
-
-type Runtime = {
-  importObject: WebAssembly.Imports;
-  run(instance: WebAssembly.Instance): Promise<void>;
-};
-type GoGlobals = typeof globalThis & {
-  Go: new () => Runtime;
-  homelabCue: (request: string) => string;
-};
-const runtime = globalThis as GoGlobals;
-let ready: Promise<void> | undefined;
-
-async function loadEditor() {
-  const [parts] = await Promise.all([
-    Promise.all(
-      Object.keys(editorParts).sort().map(async (name) => {
-        const response = await fetch(editorParts[name]);
-        if (!response.ok) throw new MessageError("cue.couldNotLoadTheCueRuntime");
-        return response.arrayBuffer();
-      }),
-    ),
-    new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = wasmRuntimeUrl;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new MessageError("cue.couldNotLoadTheCueTools"));
-      document.head.append(script);
-    }),
-  ]);
-  const go = new runtime.Go();
-  const binary = new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"));
-  const { instance } = await WebAssembly.instantiateStreaming(
-    new Response(binary, {
-      headers: { "Content-Type": "application/wasm" },
-    }),
-    go.importObject,
-  );
-  void go.run(instance);
-}
-
-export async function cue<T>(request: EditorRequest): Promise<T> {
-  ready ??= loadEditor().catch((error: unknown) => {
-    ready = undefined;
-    throw error;
-  });
-  await ready;
-  const response = JSON.parse(runtime.homelabCue(JSON.stringify(request))) as {
-    error?: string;
-    value: T;
-  };
-  if (response.error) throw new Error(response.error);
-  return response.value;
 }
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });

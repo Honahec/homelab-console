@@ -94,6 +94,8 @@ A push that changes host files under `config/<host>.cue` deploys only the affect
 
 Stage configuration changes across a host’s services and tabs, then open **Review host draft** to check the combined diff and create a pull request. Staged changes survive refreshes in the same browser tab. If the host already has an open console change, review that PR before submitting another.
 
+Open a service’s **CUE** tab to edit its declaration. The editor highlights syntax, suggests fields and values from the project’s CUE schema, and marks errors by line. Use **Suggestions** or Ctrl+Space to show completions. **Format and stage** adds the edit to the host draft. For services assembled from multiple declarations, use the host’s **CUE** tab.
+
 In **Change review**, select the PRs to queue, or open a PR to queue it on its own. The run waits for checks and required reviews on the selected commits. It validates the configuration after combining those changes with the current `main`, then updates `main` once. A conflict, failed validation, or a change to `main` during validation stops publication. Follow the run in **Deployment history**, even after closing the console.
 
 The publish job uses the repository’s Actions token to fast-forward `main` to the validated commit. Branch rules can block that push. For projects with an older Starter that lacks queuing, review and merge in GitHub or request and review a Starter migration PR from the console.

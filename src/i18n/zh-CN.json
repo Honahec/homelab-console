@@ -509,7 +509,13 @@
   },
   "cue": {
     "couldNotLoadTheCueRuntime": "无法加载 CUE 运行时",
-    "couldNotLoadTheCueTools": "无法加载 CUE 工具"
+    "couldNotLoadTheCueTools": "无法加载 CUE 工具",
+    "completions": "补全建议",
+    "diagnosticLine": "第 {{line}} 行",
+    "serviceSource": "{{service}} 源码",
+    "openHostSource": "打开主机 CUE",
+    "serviceDeclarationUnavailable": "请在主机 CUE 文件中编辑此服务。",
+    "hostInputPending": "请先在主机 CUE 编辑器中暂存或撤销当前输入，再回到这里编辑此服务。"
   },
   "errors": {
     "staleHostRun": "此运行属于之前的主机登记。请刷新后运行当前主机的操作。",
