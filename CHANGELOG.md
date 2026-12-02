@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.0.0
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- **Breaking:** Project operation logs and request traces now use Cloudflare Workers Observability. Before upgrading, set the console Worker secrets `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID and `OBSERVABILITY_API_TOKEN` to a token with **Workers Observability Write** on that account. The upgrade permanently clears operation logs stored in the old Durable Object. After upgrading, expand **Request trace** in the operation log to inspect spans, durations and errors.
+- Paste `KEY=value` lines from a dotenv file into the service environment form to fill multiple fields at once. Draft values are visible while you edit them.
+- Fixed a redirect handling issue that prevented the console Worker from resolving public Docker Hub and GHCR `:latest` images to digests.
+
+### 中文
+
+- **破坏性变更：** 项目操作日志和请求追踪现由 Cloudflare Workers Observability 提供。升级前，请在控制台 Worker 的密钥设置中，将 `OBSERVABILITY_ACCOUNT_ID` 设为 Cloudflare 账户 ID，将 `OBSERVABILITY_API_TOKEN` 设为对该账户具有 **Workers Observability Write** 权限的令牌。升级会永久清除旧 Durable Object 中的操作日志。升级后，可在操作日志中展开请求追踪，查看各步骤的耗时和错误。
+- 在服务环境变量表单中粘贴 dotenv 文件里的多行 `KEY=value`，即可一次填入多个字段。编辑草稿时可直接查看变量值。
+- 修复了控制台 Worker 处理重定向时导致 Docker Hub 和 GHCR 公开镜像的 `:latest` 标签无法解析为摘要的问题。
+
 ## v2.3.0
 
 <!-- private-deployment-files: true -->
