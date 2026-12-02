@@ -83,9 +83,11 @@ export function InitialEnvironmentFields({
             <Input
               id={id + row.id + "value"}
               name="envValue"
-              type="password"
+              type="text"
               required={pg && row.name === password}
-              autoComplete="new-password"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
             />
           </Field>
           <Button

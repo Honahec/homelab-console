@@ -252,14 +252,14 @@ export function ServiceEnvironment({
                 <Input
                   key={selected.key}
                   id="service-env-value"
-                  type={selected.draft ? "password" : "text"}
+                  type="text"
                   required={
                     selected.draft &&
                     selected.name === "POSTGRES_PASSWORD" &&
                     isOfficialPostgres(imageSource)
                   }
                   name="value"
-                  autoComplete={selected.draft ? "new-password" : "off"}
+                  autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
                   onChange={() => {
