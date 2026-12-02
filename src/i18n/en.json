@@ -515,7 +515,7 @@
     "couldNotLoadTheCueTools": "Could not load the CUE tools",
     "completions": "Suggestions",
     "diagnosticLine": "Line {{line}}",
-    "serviceSource": "{{service}} source",
+    "serviceSource": "{{service}} configuration file",
     "openHostSource": "Open host CUE",
     "serviceDeclarationUnavailable": "Edit this service in the host CUE file.",
     "hostInputPending": "Stage or revert the pending edits in the host CUE editor to edit this service here."

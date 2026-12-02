@@ -512,7 +512,7 @@
     "couldNotLoadTheCueTools": "无法加载 CUE 工具",
     "completions": "补全建议",
     "diagnosticLine": "第 {{line}} 行",
-    "serviceSource": "{{service}} 源码",
+    "serviceSource": "{{service}} 配置文件",
     "openHostSource": "打开主机 CUE",
     "serviceDeclarationUnavailable": "请在主机 CUE 文件中编辑此服务。",
     "hostInputPending": "请先在主机 CUE 编辑器中暂存或撤销当前输入，再回到这里编辑此服务。"
