@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.0.1
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Queue a single configuration PR or a selection from **Change review**. The workflow validates the combined configuration before updating `main`. If your Starter predates deployment queuing, you can merge changes in GitHub until you apply the Starter migration.
+- **Deployment history** shows verified and partial deployments, hosts waiting for environment variables, and the target and last verified revisions. Deployment and host operations queue per host. If a deployment fails after updating Caddy’s configuration, the Starter restores the previous Caddy configuration.
+- Search the request timeline in **Operation log** and select a call to inspect its result and timing. Host setup and retirement results are scoped to the current host registration when a host name is reused.
+- To apply the deployment fixes in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 可在「变更审查」中将单个或多个配置 PR 加入部署队列。工作流会先验证合并后的配置，再更新 `main`。若现有 Starter 尚未支持部署队列，可在应用 Starter 迁移前通过 GitHub 合并变更。
+- 「部署历史」会显示已验证、部分部署和等待环境变量等结果，以及目标提交和最近一次验证通过的提交。部署和主机操作按主机排队。如果更新 Caddy 配置后部署失败，Starter 会恢复上一次的 Caddy 配置。
+- 可在「操作日志」中搜索请求时间线，选择一条调用查看结果和耗时。重复使用主机名时，控制台只显示当前注册对应的主机初始化和退役结果。
+- 现有私有项目如需应用部署修复，请在升级时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.0.0
 
 <!-- private-deployment-files: false -->
