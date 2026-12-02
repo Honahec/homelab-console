@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -77,5 +78,55 @@ func writeTestFile(t *testing.T, path, content string, mode os.FileMode) {
 	}
 	if err := os.Chmod(path, mode); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDeployPreservesVerifiedCaddyfileOnFailure(t *testing.T) {
+	for _, failure := range []string{"preflight", "verification"} {
+		t.Run(failure, func(t *testing.T) {
+			root := t.TempDir()
+			previous := filepath.Join(root, "releases", "previous", "node")
+			candidate := filepath.Join(root, "releases", "candidate", "node")
+			runtime := filepath.Join(root, "runtime", "node")
+			ops := filepath.Join(filepath.Dir(candidate), "ops")
+			bin := filepath.Join(root, "bin")
+			for _, path := range []string{previous, candidate, runtime, ops, bin, filepath.Join(root, "env")} {
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			runtimeFile := filepath.Join(runtime, "Caddyfile")
+			writeTestFile(t, runtimeFile, "old\n", 0o644)
+			writeTestFile(t, filepath.Join(candidate, "Caddyfile"), "new\n", 0o644)
+			writeTestFile(t, filepath.Join(candidate, "compose.yaml"), "services: {}\n", 0o644)
+			writeTestFile(t, filepath.Join(root, "env", "node.env"), "", 0o600)
+			writeTestFile(t, filepath.Join(bin, "docker"), "#!/bin/sh\nexit 0\n", 0o755)
+			writeTestFile(t, filepath.Join(ops, "init-databases.sh"), "#!/bin/sh\nexit 0\n", 0o755)
+			writeTestFile(t, filepath.Join(ops, "verify.sh"), "#!/bin/sh\ntest \"$(cat \"$RUNTIME_CADDY\")\" = new || exit 2\nexit 3\n", 0o755)
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("RUNTIME_CADDY", runtimeFile)
+			if err := os.Symlink(previous, filepath.Join(root, "current")); err != nil {
+				t.Fatal(err)
+			}
+
+			args := []string{"--host", "node", "--config", candidate, "--root", root}
+			want := "exit status 3"
+			if failure == "preflight" {
+				args = append(args, "--min-free-kb", "18446744073709551615")
+				want = "insufficient disk space"
+			}
+			if err := deploy(args); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("deploy() = %v, want %q", err, want)
+			}
+			got, err := os.ReadFile(runtimeFile)
+			if err != nil || string(got) != "old\n" {
+				t.Fatalf("runtime Caddyfile = %q, %v", got, err)
+			}
+			current, err := os.Readlink(filepath.Join(root, "current"))
+			if err != nil || current != previous {
+				t.Fatalf("current = %q, %v", current, err)
+			}
+		})
 	}
 }

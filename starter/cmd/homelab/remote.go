@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -123,7 +124,7 @@ func checkPreflight(options preflightOptions) error {
 	return nil
 }
 
-func deploy(args []string) error {
+func deploy(args []string) (deployErr error) {
 	flags := flag.NewFlagSet("deploy", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	host := flags.String("host", "", "host name")
@@ -146,13 +147,6 @@ func deploy(args []string) error {
 	} else if err != nil {
 		return err
 	}
-	runtime := filepath.Join(*root, "runtime", *host)
-	if err := os.MkdirAll(runtime, 0o755); err != nil {
-		return err
-	}
-	if err := copyFile(filepath.Join(*config, "Caddyfile"), filepath.Join(runtime, "Caddyfile"), 0o644); err != nil {
-		return err
-	}
 	if err := replaceSymlink(*config, filepath.Join(*root, "candidate")); err != nil {
 		return err
 	}
@@ -162,18 +156,49 @@ func deploy(args []string) error {
 	if err := runCommand("", nil, filepath.Join(opsDir, "init-databases.sh"), *host, *config); err != nil {
 		return err
 	}
+	runtime := filepath.Join(*root, "runtime", *host)
+	if err := os.MkdirAll(runtime, 0o755); err != nil {
+		return err
+	}
+	caddyfile := filepath.Join(runtime, "Caddyfile")
+	previous, err := os.ReadFile(caddyfile)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	hadCaddyfile := err == nil
+	next, err := os.ReadFile(filepath.Join(*config, "Caddyfile"))
+	if err != nil {
+		return err
+	}
 	envFile := filepath.Join(*root, "env", *host+".env")
 	compose := filepath.Join(*config, "compose.yaml")
 	composeArgs := []string{"compose", "--env-file", envFile, "-f", compose}
-	if err := runCommand("", nil, "docker", append(composeArgs, "up", "-d", "--pull", "never", "--remove-orphans", "--wait", "--wait-timeout", "180")...); err != nil {
-		return err
-	}
 	services, err := commandOutput("", "docker", append(composeArgs, "config", "--services")...)
 	if err != nil {
 		return err
 	}
+	current := filepath.Join(*root, "current")
+	previousRelease, err := os.Readlink(current)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !hadCaddyfile || !bytes.Equal(previous, next) {
+		if err := writeCaddyfile(caddyfile, next); err != nil {
+			return err
+		}
+		defer func() {
+			if deployErr != nil {
+				if err := restoreCaddyfile(caddyfile, previous, hadCaddyfile, previousRelease, envFile); err != nil {
+					deployErr = errors.Join(deployErr, fmt.Errorf("restore previous Caddy configuration: %w", err))
+				}
+			}
+		}()
+	}
+	if err := runCommand("", nil, "docker", append(composeArgs, "up", "-d", "--pull", "never", "--remove-orphans", "--wait", "--wait-timeout", "180")...); err != nil {
+		return err
+	}
 	if containsLine(services, "caddy") {
-		if err := reconcileCaddy(composeArgs, filepath.Join(runtime, "Caddyfile")); err != nil {
+		if err := reconcileCaddy(composeArgs, caddyfile); err != nil {
 			return err
 		}
 	}
@@ -183,7 +208,31 @@ func deploy(args []string) error {
 	if err := runCommand("", nil, filepath.Join(opsDir, "cleanup-images.sh"), *host, *config); err != nil {
 		return err
 	}
-	return replaceSymlink(*config, filepath.Join(*root, "current"))
+	return replaceSymlink(*config, current)
+}
+
+func restoreCaddyfile(path string, previous []byte, existed bool, release, envFile string) error {
+	if !existed {
+		return os.Remove(path)
+	}
+	if err := writeCaddyfile(path, previous); err != nil {
+		return err
+	}
+	if release == "" {
+		return nil
+	}
+	if !filepath.IsAbs(release) {
+		release = filepath.Join(filepath.Dir(filepath.Dir(envFile)), release)
+	}
+	args := []string{"compose", "--env-file", envFile, "-f", filepath.Join(release, "compose.yaml")}
+	services, err := commandOutput("", "docker", append(args, "config", "--services")...)
+	if err != nil {
+		return err
+	}
+	if containsLine(services, "caddy") {
+		return reconcileCaddy(args, path)
+	}
+	return nil
 }
 
 func checkoutLegacyOperations(root, host, revision string) (string, error) {
@@ -298,24 +347,17 @@ func rootedPath(root, path string) string {
 	return filepath.Join(root, strings.TrimPrefix(path, "/srv/homelab/"))
 }
 
-func copyFile(source, target string, mode os.FileMode) error {
-	input, err := os.Open(source)
+func writeCaddyfile(path string, content []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".caddy-*")
 	if err != nil {
 		return err
 	}
-	defer input.Close()
-	output, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
-	if err != nil {
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(content)
+	if err := errors.Join(writeErr, file.Chmod(0o644), file.Close()); err != nil {
 		return err
 	}
-	if _, err := io.Copy(output, input); err != nil {
-		output.Close()
-		return err
-	}
-	if err := output.Close(); err != nil {
-		return err
-	}
-	return os.Chmod(target, mode)
+	return os.Rename(file.Name(), path)
 }
 
 func replaceSymlink(target, link string) error {

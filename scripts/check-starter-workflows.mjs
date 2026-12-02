@@ -10,4 +10,7 @@ for (const { path, contents } of files) {
   await mkdir(dirname(destination), { recursive: true });
   await writeFile(destination, Buffer.from(contents, "base64"));
 }
-execFileSync("actionlint", [], { cwd: root, stdio: "inherit" });
+// GitHub supports queue: max. actionlint 1.7.12 predates that keyword.
+execFileSync("actionlint", [
+  "-ignore", 'unexpected key "queue" for "concurrency" section',
+], { cwd: root, stdio: "inherit" });
