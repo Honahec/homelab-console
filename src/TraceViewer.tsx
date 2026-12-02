@@ -31,8 +31,7 @@ export function TraceViewer({ trace }: { trace: OperationTrace }) {
   const selected = visible.find((span) => span.id === selection) ?? visible[0];
   const rows = selected
     ? [
-        [t("operations.endpoint"), selected.destination],
-        [t("operations.httpStatus"), selected.httpStatus],
+        [t("operations.spanRequest"), title(selected)],
         [
           t("operations.duration"),
           selected.durationMs === undefined ? undefined : duration(selected.durationMs),
@@ -49,11 +48,6 @@ export function TraceViewer({ trace }: { trace: OperationTrace }) {
                 second: "2-digit",
               }),
         ],
-        [t("operations.service"), selected.service],
-        ["Span", selected.name],
-        ["Span ID", selected.id],
-        [t("operations.parentSpan"), selected.parentId],
-        ...Object.entries(selected.attributes ?? {}),
       ]
     : [];
   return (
@@ -92,15 +86,16 @@ export function TraceViewer({ trace }: { trace: OperationTrace }) {
           >
             <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
               <h3 className="text-sm font-medium">{t("operations.spanDetails")}</h3>
-              {selected.httpStatus ? (
-                <Badge variant={selected.httpStatus >= 400 ? "destructive" : "secondary"}>
-                  HTTP {selected.httpStatus}
-                </Badge>
-              ) : (
-                selected.status === "error" && (
+              <div className="flex flex-wrap gap-1">
+                {selected.httpStatus !== undefined && (
+                  <Badge variant={selected.httpStatus >= 400 ? "destructive" : "secondary"}>
+                    HTTP {selected.httpStatus}
+                  </Badge>
+                )}
+                {selected.status === "error" && (selected.httpStatus ?? 0) < 400 && (
                   <Badge variant="destructive">{t("operations.requestFailed")}</Badge>
-                )
-              )}
+                )}
+              </div>
             </header>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 p-3 text-xs">
               {rows

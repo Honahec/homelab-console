@@ -635,8 +635,6 @@
     "endpoint": "接口",
     "trace": "请求追踪",
     "started": "开始时间",
-    "service": "服务",
-    "parentSpan": "父 Span ID",
     "spanRequest": "请求",
     "spanDetails": "调用详情",
     "findSpan": "搜索请求",

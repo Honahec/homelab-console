@@ -175,6 +175,7 @@ test("verified project receives sanitized errors, and revoked access prevents re
     "http.request.method": "GET",
     "http.response.status_code": 503,
     "cloudflare.colo": "SIN",
+    "faas.invoked_region": "APAC",
     "http.request.header.authorization": "private-detail",
   };
   spanRows[1].source = JSON.stringify(spanRows[1].source);
@@ -189,13 +190,11 @@ test("verified project receives sanitized errors, and revoked access prevents re
     id: "child",
     parentId: "root",
     name: "fetch",
-    service: "homelab-console",
     method: "GET",
     destination: "api.example/repos/example/lab",
     startMs: 1796151100000,
     durationMs: 549,
     httpStatus: 503,
-    attributes: { "cloudflare.colo": "SIN" },
   });
   assert.doesNotMatch(JSON.stringify(trace), /private-detail/);
   rows = [rows[1]];

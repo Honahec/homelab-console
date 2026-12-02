@@ -25,14 +25,12 @@ export interface TraceSpan {
   id: string;
   name: string;
   parentId?: string;
-  service: string;
   startMs?: number;
   durationMs?: number;
   status?: string;
   httpStatus?: number;
   method?: string;
   destination?: string;
-  attributes: Record<string, string | number>;
 }
 
 export interface OperationTrace {

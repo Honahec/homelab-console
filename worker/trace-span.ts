@@ -4,7 +4,6 @@ interface SpanMetadata {
   spanId: string;
   spanName: string;
   parentSpanId?: string;
-  service: string;
   duration?: number;
   startTime?: number;
   endTime?: number;
@@ -46,7 +45,7 @@ function destination(value: unknown, base: unknown) {
   }
 }
 
-// Only project selected attributes. Raw events may include headers, query strings or payloads.
+// Extract request and timing fields from telemetry, which can contain sensitive data.
 export function traceSpan(meta: SpanMetadata, source: unknown, root?: OperationEntry): TraceSpan {
   if (typeof source === "string" && source.trimStart().startsWith("{")) {
     try {
@@ -62,24 +61,10 @@ export function traceSpan(meta: SpanMetadata, source: unknown, root?: OperationE
   const end = milliseconds(meta.endTimeNs) ?? meta.endTime;
   const method = get("http.request.method") ?? root?.method;
   const status = Number(get("http.response.status_code") ?? meta.statusCode ?? root?.status);
-  const details: TraceSpan["attributes"] = {};
-  for (const key of [
-    "cloudflare.colo",
-    "cloudflare.ray_id",
-    "cloudflare.script_version.id",
-    "faas.invoked_region",
-    "network.protocol.version",
-    "http.request.body.size",
-    "http.response.body.size",
-  ]) {
-    const value = get(key);
-    if (typeof value === "number" || typeof value === "string") details[key] = value;
-  }
   return {
     id: meta.spanId,
     parentId: meta.parentSpanId,
     name: meta.spanName,
-    service: meta.service,
     method: typeof method === "string" ? method : undefined,
     destination:
       destination(get("url.full") ?? get("url.path") ?? meta.url, get("server.address")) ??
@@ -90,6 +75,5 @@ export function traceSpan(meta: SpanMetadata, source: unknown, root?: OperationE
       (start !== undefined && end !== undefined && end >= start ? end - start : root?.durationMs),
     httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined,
     status: meta.spanStatus,
-    attributes: details,
   };
 }
