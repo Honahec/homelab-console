@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import type { OperationTrace } from "../shared/operation-log.ts";
+import { traceSpan } from "./trace-span.ts";
 import { ConsoleError } from "./console-error.ts";
 import type { Environment } from "./session.ts";
 import manifest from "../package.json" with { type: "json" };
@@ -47,6 +48,11 @@ const eventsResponse = z.object({
             duration: z.number().optional(),
             spanStatus: z.string().optional(),
             startTime: z.number().optional(),
+            endTime: z.number().optional(),
+            startTimeNs: z.string().optional(),
+            endTimeNs: z.string().optional(),
+            url: z.string().optional(),
+            statusCode: z.number().optional(),
           }),
         }),
       ),
@@ -150,7 +156,8 @@ export async function operationTrace(c: Context<Environment>) {
   const requestId = z.uuid().parse(c.req.param("requestId"));
   const [event] = await queryEvents(c, [...projectFilters(c), equals("requestId", requestId)], 1);
   const trace: OperationTrace = { spans: [] };
-  if (!event || projectEntry(c, event)?.requestId !== requestId) return c.json(trace);
+  const entry = event && projectEntry(c, event);
+  if (!entry || entry.requestId !== requestId) return c.json(trace);
   const { traceId, spanId } = event.$metadata;
   if (!traceId || !spanId) return c.json(trace);
   trace.traceId = traceId;
@@ -164,33 +171,39 @@ export async function operationTrace(c: Context<Environment>) {
   );
   // A distributed trace can include other invocations. Start at the verified operation's span.
   const spans = rows
-    .map((row) => row.$metadata)
-    .filter(
-      (span) =>
-        span.service === scriptName(c) && span.traceId === traceId && span.spanId && span.spanName,
-    )
-    .sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0));
+    .flatMap(({ $metadata: meta, source }) => {
+      if (
+        meta.service !== scriptName(c) ||
+        meta.traceId !== traceId ||
+        !meta.spanId ||
+        !meta.spanName
+      )
+        return [];
+      return [
+        traceSpan(
+          { ...meta, spanId: meta.spanId, spanName: meta.spanName },
+          source,
+          meta.spanId === spanId ? entry : undefined,
+        ),
+      ];
+    })
+    .sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity));
   const children = new Map<string, typeof spans>();
   for (const span of spans) {
-    if (!span.parentSpanId) continue;
-    const siblings = children.get(span.parentSpanId);
+    if (!span.parentId) continue;
+    const siblings = children.get(span.parentId);
     if (siblings) siblings.push(span);
-    else children.set(span.parentSpanId, [span]);
+    else children.set(span.parentId, [span]);
   }
-  const root = spans.find((span) => span.spanId === spanId);
+  const root = spans.find((span) => span.id === spanId);
   const queue = root ? [root] : [...(children.get(spanId) ?? [])].reverse();
   const visited = new Set<string>();
   while (queue.length) {
     const span = queue.pop()!;
-    if (visited.has(span.spanId!)) continue;
-    visited.add(span.spanId!);
-    trace.spans.push({
-      id: span.spanId!,
-      name: span.spanName!,
-      durationMs: span.duration,
-      status: span.spanStatus,
-    });
-    queue.push(...[...(children.get(span.spanId!) ?? [])].reverse());
+    if (visited.has(span.id)) continue;
+    visited.add(span.id);
+    trace.spans.push(span);
+    queue.push(...[...(children.get(span.id) ?? [])].reverse());
   }
   trace.truncated = rows.length === 2000;
   return c.json(trace);

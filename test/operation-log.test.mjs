@@ -158,11 +158,45 @@ test("verified project receives sanitized errors, and revoked access prevents re
     $metadata: { ...metadata, spanId: id, parentSpanId: parent, spanName: "fetch", duration: 2 },
     source: { secret: "private-detail" },
   }));
+  spanRows[0].source = {
+    attributes: {
+      http: { request: { method: "GET" } },
+      "url.path": "/api/deployments/45?token=private-detail",
+    },
+  };
+  delete spanRows[1].$metadata.duration;
+  Object.assign(spanRows[1].$metadata, {
+    startTimeNs: "1796151100000000000",
+    endTimeNs: "1796151100549000000",
+  });
+  spanRows[1].source = {
+    "url.full":
+      "https://user:private-detail@api.example/repos/example/lab?token=private-detail#private-detail",
+    "http.request.method": "GET",
+    "http.response.status_code": 503,
+    "cloudflare.colo": "SIN",
+    "http.request.header.authorization": "private-detail",
+  };
+  spanRows[1].source = JSON.stringify(spanRows[1].source);
   const trace = await (await call(tracePath)).json();
   assert.deepEqual(
     trace.spans.map((s) => s.id),
     ["root", "child"],
   );
+  assert.equal(trace.spans[0].destination, "/api/deployments/45");
+  assert.equal(trace.spans[0].httpStatus, 403);
+  assert.deepEqual(trace.spans[1], {
+    id: "child",
+    parentId: "root",
+    name: "fetch",
+    service: "homelab-console",
+    method: "GET",
+    destination: "api.example/repos/example/lab",
+    startMs: 1796151100000,
+    durationMs: 549,
+    httpStatus: 503,
+    attributes: { "cloudflare.colo": "SIN" },
+  });
   assert.doesNotMatch(JSON.stringify(trace), /private-detail/);
   rows = [rows[1]];
   assert.deepEqual((await (await call(tracePath)).json()).spans, []);

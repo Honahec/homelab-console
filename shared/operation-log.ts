@@ -21,8 +21,22 @@ export interface OperationPage {
   next: string | null;
 }
 
+export interface TraceSpan {
+  id: string;
+  name: string;
+  parentId?: string;
+  service: string;
+  startMs?: number;
+  durationMs?: number;
+  status?: string;
+  httpStatus?: number;
+  method?: string;
+  destination?: string;
+  attributes: Record<string, string | number>;
+}
+
 export interface OperationTrace {
   traceId?: string;
-  spans: { id: string; name: string; durationMs?: number; status?: string }[];
+  spans: TraceSpan[];
   truncated?: boolean;
 }

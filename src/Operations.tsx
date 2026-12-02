@@ -9,6 +9,14 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { api, projectId } from "./lib/api";
 import type { OperationPage, OperationTrace } from "../shared/operation-log";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { TraceViewer } from "./TraceViewer";
 import { navigate } from "./lib/navigation";
 import { Issue } from "./Controls";
 
@@ -177,43 +185,35 @@ function RequestTrace({ requestId }: { requestId: string }) {
     retry: false,
   });
   return (
-    <details className="mt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer">{t("operations.trace")}</summary>
-      {open && (
-        <div className="mt-2 flex flex-col gap-2">
-          {query.isFetching && <Spinner aria-label={t("operations.loadingTrace")} />}
-          <Issue error={query.error} />
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button size="sm" variant="outline" className="mt-3" />}>
+        {t("operations.trace")}
+      </DialogTrigger>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[min(90rem,95vw)]">
+        <DialogHeader className="pr-8">
+          <DialogTitle>{t("operations.trace")}</DialogTitle>
           {query.data?.traceId && (
-            <p className="break-all font-mono">Trace ID {query.data.traceId}</p>
+            <p className="wrap-anywhere font-mono text-xs text-muted-foreground">
+              Trace ID {query.data.traceId}
+            </p>
           )}
-          {query.data?.spans.length === 0 && <p>{t("operations.noTrace")}</p>}
-          {Boolean(query.data?.spans.length) && (
-            <ul className="divide-y">
-              {query.data?.spans.map((span) => (
-                <li key={span.id} className="flex flex-wrap items-center gap-x-3 py-1">
-                  <span className="break-all font-mono">{span.name}</span>
-                  {span.durationMs !== undefined && <span>{span.durationMs} ms</span>}
-                  {span.status === "error" && (
-                    <Badge variant="destructive">{t("operations.requestFailed")}</Badge>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {query.data?.truncated && <p>{t("operations.partialTrace")}</p>}
-          {(query.isError || query.data?.spans.length === 0) && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="self-start"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {t("operations.refresh")}
-            </Button>
-          )}
-        </div>
-      )}
-    </details>
+        </DialogHeader>
+        {query.isFetching && <Spinner aria-label={t("operations.loadingTrace")} />}
+        <Issue error={query.error} />
+        {query.data?.spans.length === 0 && <p>{t("operations.noTrace")}</p>}
+        {query.data && query.data.spans.length > 0 && <TraceViewer trace={query.data} />}
+        {query.data?.truncated && <p>{t("operations.partialTrace")}</p>}
+        {(query.isError || query.data?.spans.length === 0) && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {t("operations.refresh")}
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

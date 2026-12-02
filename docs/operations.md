@@ -111,7 +111,7 @@ in the deployment history.
 
 ## Find an operation or deployment failure
 
-Open **Operation log** in the bound project, select **Failures only**, and expand **Request details** to match a request ID. Expand **Request trace** to inspect spans, durations and errors for that invocation. The console queries retained Cloudflare Observability data from the last seven days. Requests from before tracing was enabled or still being ingested may have logs only. For authorization errors, check the account ID and token permissions in the [setup guide](setup.md).
+Open **Operation log** in the bound project, select **Failures only**, and expand **Request details** to match a request ID. Open **Request trace** to see the request timeline. Select a row to inspect its destination, HTTP status, timing and span attributes. The console queries retained Cloudflare Observability data from the last seven days. Requests from before tracing was enabled or still being ingested may have logs only. For authorization errors, check the account ID and token permissions in the [setup guide](setup.md).
 
 For sign-in, binding failures, console updates, or operations rejected before the Worker verified the repository, search the console’s Cloudflare Workers Logs for `console.operation` and the request ID. Retention there follows the Cloudflare plan. The application records operation metadata, status and diagnostic codes. Request bodies, cookies, tokens, configuration and job output are excluded from the operation entries.
 
