@@ -155,7 +155,7 @@ export function Changes({
   const isOpen = detail.data?.state === "open" && !detail.data.merged;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="font-heading">
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight wrap-anywhere">
         {detail.data?.title ?? t("app.changes")}
       </h1>
       <Issue
@@ -436,7 +436,7 @@ export function Deployments({
   });
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <h1 tabIndex={-1} className="font-heading">
+      <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight wrap-anywhere">
         {t("app.deployments")}
       </h1>
       <Issue error={runs.error} />

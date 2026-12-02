@@ -55,7 +55,7 @@ export function Projects({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <h1>{t("projects.homelabProjects")}</h1>
+            <h1 className="font-heading text-base leading-snug font-medium">{t("projects.homelabProjects")}</h1>
             <LanguageSelect />
           </div>
           <CardDescription>{t("projects.signedInToGithubAsLogin", { login })}</CardDescription>

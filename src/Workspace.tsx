@@ -104,7 +104,7 @@ export function Workspace({
   if (!host)
     return (
       <div className="flex flex-col gap-4">
-        <h1 tabIndex={-1}>{t("app.servers")}</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight">{t("app.servers")}</h1>
         <Empty className="border bg-card">
           <EmptyHeader><EmptyTitle>{t("workspace.noServersRegistered")}</EmptyTitle></EmptyHeader>
           <EmptyContent><AddHost snapshot={snapshot} onChange={onChange} /></EmptyContent>
@@ -117,7 +117,7 @@ export function Workspace({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 tabIndex={-1} className="font-heading">
+        <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight wrap-anywhere">
           {t("app.servers")}
         </h1>
         <div className="flex flex-wrap gap-2">

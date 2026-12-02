@@ -172,7 +172,7 @@ export default function App() {
               <Layers3 className="size-7 text-primary" aria-hidden="true" />
               <LanguageSelect />
             </div>
-            <h1>{t("app.name")}</h1>
+            <h1 className="font-heading text-2xl leading-snug font-medium">{t("app.name")}</h1>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {session.isPending && <Spinner aria-label={t("app.checkingSignInStatus")} />}
