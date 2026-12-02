@@ -5,6 +5,7 @@ import {
   defaultBranch,
   fileAt,
   hostPattern,
+  hostSourceAt,
   mainRevision,
   openChange,
   protectedFiles,
@@ -12,6 +13,8 @@ import {
   revisionPattern,
 } from "./github.ts";
 import type { Environment } from "./session.ts";
+import { hostEnrollment } from "../shared/host-enrollment.ts";
+import { ConsoleError } from "./console-error.ts";
 
 export const serverRoutes = new Hono<Environment>();
 const production = "production";
@@ -191,21 +194,84 @@ serverRoutes.get("/encryption-key", async (c) => {
   return c.json({ keyId: data.key_id, publicKey: data.key });
 });
 
+async function enrollmentRevisions(target: Repo, host: string, enrollment: string, heads: string[]) {
+  const revisions = [...new Set(heads)].filter(head => revisionPattern.test(head));
+  if (!revisions.length) return new Set<string>();
+  const fields = revisions.map((revision, index) =>
+    'r' + index + ':object(expression:"' + revision + ':config/' + host + '.cue"){...on Blob{text}}'
+  );
+  const data = await target.client.graphql<{
+    repository: Record<string, { text?: string | null } | null>;
+  }>('query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){' + fields.join(" ") + '}}', {
+    owner: target.owner, repo: target.repo,
+  });
+  return new Set(revisions.filter((_, index) =>
+    hostEnrollment(data.repository["r" + index]?.text ?? undefined) === enrollment
+  ));
+}
+
+async function requireCurrentEnrollment(
+  target: Repo,
+  host: string,
+  current: string,
+  observed: string,
+  requireUnchanged: boolean,
+) {
+  const currentSource = await hostSourceAt(target, host, current);
+  const observedSource = current === observed ? currentSource : await hostSourceAt(target, host, observed);
+  const enrollment = hostEnrollment(currentSource);
+  if (!currentSource || !observedSource ||
+      (enrollment ? enrollment !== hostEnrollment(observedSource) : currentSource !== observedSource)) {
+    throw new ConsoleError(409, "The result belongs to an earlier host registration.", "staleHostRun");
+  }
+  if (requireUnchanged && currentSource !== observedSource)
+    throw new ConsoleError(409, "The host changed since retirement.", "staleRetirement");
+  return enrollment;
+}
+
 serverRoutes.get("/:host", async (c) => {
   const host = hostId.parse(c.req.param("host"));
   const target = repository(c);
   const { owner, repo, client } = target;
-  const { data } = await client.request(
-    "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
-    {
+  const [{ data }, source] = await Promise.all([
+    client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
       repo,
       workflow_id: "host-lifecycle.yml",
       branch: defaultBranch,
       per_page: 100,
-    },
-  );
-  const runs = data.workflow_runs.filter((run) => run.display_title.endsWith(" · " + host));
+    }),
+    hostSourceAt(target, host, defaultBranch),
+  ]);
+  const enrollment = hostEnrollment(source);
+  let runs = data.workflow_runs.filter((run) => run.display_title.endsWith(" · " + host));
+  if (enrollment) {
+    const revisions = await enrollmentRevisions(target, host, enrollment, runs.map(run => run.head_sha));
+    runs = runs.filter(run => revisions.has(run.head_sha));
+  } else {
+    // A legacy inventory can still have runs from before its ID was reused.
+    const retirement = runs.findIndex(run =>
+      run.display_title === "retire · " + host && run.status === "completed");
+    if (retirement >= 0) {
+      const restarted = runs.slice(0, retirement).some(run => run.display_title === "bootstrap · " + host);
+      runs = runs.slice(0, restarted ? retirement : retirement + 1);
+    }
+
+    if (source) {
+      // If an unmarked host file changed, show the current action again so the
+      // operator can run it against the updated inventory.
+      const latest = new Map<string, typeof runs[number]>();
+      for (const run of runs) {
+        if (!latest.has(run.display_title)) latest.set(run.display_title, run);
+      }
+      const credentials = [...latest.values()].filter(run =>
+        !run.display_title.startsWith("environment · ") && run.conclusion === "success");
+      const stale = new Set(await Promise.all(credentials.map(async run =>
+        await hostSourceAt(target, host, run.head_sha) === source ? "" : run.display_title
+      )));
+      runs = runs.filter(run => !stale.has(run.display_title));
+    }
+  }
   const requested = c.req.query("run");
   const runId = requested ? z.coerce.number().int().positive().parse(requested) : undefined;
   const isCredentialRun = (title: string) =>
@@ -229,7 +295,8 @@ serverRoutes.get("/:host", async (c) => {
       if (
         item.path !== ".github/workflows/host-lifecycle.yml" ||
         item.head_branch !== defaultBranch ||
-        !(progress === "ssh" ? isCredentialRun(item.display_title) : item.display_title === "environment · " + host)
+        !(progress === "ssh" ? isCredentialRun(item.display_title) : item.display_title === "environment · " + host) ||
+        (enrollment && hostEnrollment(await hostSourceAt(target, host, item.head_sha)) !== enrollment)
       )
         return c.json({ error: "任务与当前主机的操作不匹配。", code: "wrongHostOperation" }, 409);
       runs.push(item);
@@ -678,6 +745,22 @@ serverRoutes.post("/:host/finish", async (c) => {
       { bootstrap: "bootstrapped", adopt: "adopted", retire: "retired" }[body.operation]
   ) {
     return c.json({ error: "The result does not match the selected host operation", code: "wrongResult" }, 409);
+  }
+  const enrollment = await requireCurrentEnrollment(
+    target, host, body.revision, result.revision, body.operation === "retire",
+  );
+  if (!enrollment && body.revision !== result.revision) {
+    const boundary = (body.operation === "retire" ? "bootstrap" : "retire") + " · " + host;
+    const newer = client.paginate.iterator("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
+      owner, repo, workflow_id: "host-lifecycle.yml", branch: defaultBranch,
+      created: ">=" + run.created_at, per_page: 100,
+    });
+    for await (const page of newer) {
+      if (page.data.some(item => item.display_title === boundary &&
+          (item.created_at > run.created_at || (item.created_at === run.created_at && Number(item.id) > Number(run.id))))) {
+        throw new ConsoleError(409, "The result belongs to an earlier host registration.", "staleHostRun");
+      }
+    }
   }
   const key = prefix(host);
   if (body.operation === "bootstrap" || body.operation === "adopt") {

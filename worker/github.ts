@@ -168,3 +168,17 @@ export async function fileAt(
     throw new Error("Expected a repository file");
   return fileText(data.content);
 }
+
+
+export async function hostSourceAt(
+  target: ReturnType<typeof repository>,
+  host: string,
+  ref: string,
+) {
+  try {
+    return await fileAt(target, "config/" + host + ".cue", ref);
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 404) return undefined;
+    throw error;
+  }
+}

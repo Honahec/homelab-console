@@ -1,3 +1,4 @@
+import type { DeploymentOutcome } from "../../shared/deployment-log";
 import { MessageError } from "@/i18n/message-error";
 // Capture the repository displayed by this document, including in older open tabs.
 export const projectId = new URLSearchParams(location.search).get("project");
@@ -73,6 +74,7 @@ export interface Run {
   revision: string;
   status: string;
   conclusion: string | null;
+  outcome?: DeploymentOutcome;
   createdAt: string;
   attempt: number;
   source: DeploymentSource;

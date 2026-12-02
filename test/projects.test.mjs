@@ -120,7 +120,7 @@ test("cancellation targets the current deployment attempt and waits for GitHub's
       [path]: run,
       ["GET /repos/tester/lab/commits/" + run.head_sha + "/pulls"]: [],
       [path + "/jobs"]: { jobs: [] },
-      [path + "/artifacts"]: { artifacts: [] },
+      [path + "/artifacts"]: { total_count: 0, artifacts: [] },
     })[key];
   });
   const request = await browser();
@@ -168,7 +168,7 @@ test("failed run details retain the last error and record only the diagnosis in 
       [path]: run,
       [jobPath]: job,
       [path + "/jobs"]: { total_count: 1, jobs: [job] },
-      [path + "/artifacts"]: { artifacts: [] },
+      [path + "/artifacts"]: { total_count: 0, artifacts: [] },
       ["GET /repos/tester/lab/commits/" + run.head_sha + "/pulls"]: [],
     })[key];
   });
@@ -202,7 +202,7 @@ test("deployment history follows workflow run pages and stops at the last page",
     return ({
       "GET /repos/tester/lab": meta,
       "GET /repos/tester/lab/git/trees/main": tree,
-      "GET /repos/tester/lab/actions/artifacts": { artifacts: [] },
+      "GET /repos/tester/lab/actions/artifacts": { total_count: 0, artifacts: [] },
       "GET /repos/tester/lab/pulls": [],
     })[key];
   });
@@ -458,6 +458,7 @@ test("host status reads its encryption recipient from a later production variabl
     return ({
       "GET /repos/tester/lab": meta,
       "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/contents/config%2Fnode.cue": { status: 404 },
       "GET /repos/tester/lab/actions/workflows/host-lifecycle.yml/runs": { workflow_runs: [] },
     })[key];
   });
@@ -480,6 +481,7 @@ test("SSH progress follows the dispatched run before the workflow list catches u
   const calls = mockGitHub(t, (key) => {
     if (key.endsWith("/git/trees/main")) return tree;
     if (key.endsWith("/tester/lab")) return meta;
+    if (key.endsWith("/contents/config%2Fnode.cue")) return { status: 404 };
     if (key.endsWith("/production/variables")) return { total_count: 0, variables: [] };
     if (key.endsWith("/host-lifecycle.yml/runs")) return { workflow_runs: [] };
     if (key.endsWith("/runs/42")) return visible ? {
@@ -510,6 +512,7 @@ test("failed migrations report the age dependency only for its exact diagnostic"
   mockGitHub(t, key => {
     if (key.endsWith("/git/trees/main")) return tree;
     if (key.endsWith("/tester/lab")) return meta;
+    if (key.endsWith("/contents/config%2Fnode.cue")) return { status: 404 };
     if (key.endsWith("/production/variables")) return { total_count: 0, variables: [] };
     if (key.endsWith("/host-lifecycle.yml/runs")) return { workflow_runs: [{
       id: 42, display_title: "adopt · node", status: "completed", conclusion: "failure", run_attempt: 1,
@@ -572,6 +575,7 @@ test("host submissions reserve one branch, recognize legacy PRs and recover an i
     key = decodeURIComponent(key);
     if (key === "GET /repos/tester/lab") return meta;
     if (key.endsWith("/git/trees/main")) return tree;
+    if (key.endsWith("/contents/config/edge.cue")) return { status: 404 };
     if (key.endsWith("/git/ref/heads/main")) return { object: { sha: revision } };
     if (key === "GET /repos/tester/lab/pulls") {
       const head = url.searchParams.get("head")?.replace("tester:", "");
@@ -640,4 +644,113 @@ test("queueing a batch dispatches one private Deploy task with the selected revi
   assert.equal(response.status, 202);
   assert.deepEqual(await response.json(), { id: 88 });
   assert.equal(calls.filter(key => key === dispatch).length, 1);
+});
+
+test("a single change uses the same validated workflow as a batch", async (t) => {
+  const head = "a".repeat(40);
+  const change = { state: "open", base: { ref: "main" }, head: {
+    sha: head, ref: "console/hosts/node/0", repo: { full_name: "tester/lab" },
+  } };
+  const calls = mockGitHub(t, (key, body) => {
+    if (key.endsWith("/dispatches")) {
+      assert.deepEqual(JSON.parse(body.inputs.changes), [{ number: 17, head }]);
+      return { workflow_run_id: 52 };
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/pulls/17": change,
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  assert.equal((await request("changes/17/merge", { head: "b".repeat(40) }, "9")).status, 409);
+  const queued = await request("changes/17/merge", { head }, "9");
+  assert.equal(queued.status, 202);
+  assert.deepEqual(await queued.json(), { id: 52 });
+  assert.ok(calls.every(key => !key.endsWith("/merge")));
+});
+
+test("deployment history distinguishes a workflow completed while waiting for environment values", async (t) => {
+  const revision = "a".repeat(40);
+  const result = { host: "node", revision, observedAt: "2026-12-02T08:20:04Z", state: "missing_env", environmentFiles: ["wiki.env"] };
+  const run = {
+    id: 52, head_sha: revision, status: "completed", conclusion: "success", run_attempt: 1,
+    path: ".github/workflows/deploy.yml", created_at: "2026-12-02T08:10:00Z",
+    run_started_at: "2026-12-02T08:20:00Z", display_title: "Example deployment",
+  };
+  const outcome = "deployment-outcome-missing_env";
+  const started = { name: outcome, created_at: result.observedAt, workflow_run: { id: run.id } };
+  const outdated = { ...started, name: "deployment-outcome-verified", created_at: "2026-12-02T08:15:04Z" };
+  const hostArtifact = { name: "deployment-node-1", id: 15, expired: false };
+  const report = new Response(zipSync({ "deployment-result.json": new TextEncoder().encode(JSON.stringify(result)) }));
+  mockGitHub(t, (key, _, url) => {
+    if (key.endsWith("/artifacts/15/zip")) return report;
+    if (key.endsWith("/actions/artifacts")) {
+      const artifacts = [started, outdated].filter(item => item.name === url.searchParams.get("name"));
+      return { total_count: artifacts.length, artifacts };
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/pulls": [],
+      "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": { workflow_runs: [run] },
+      "GET /repos/tester/lab/actions/runs/52": run,
+      "GET /repos/tester/lab/actions/runs/52/artifacts": { total_count: 2, artifacts: [started, hostArtifact] },
+      "GET /repos/tester/lab/actions/runs/52/jobs": { total_count: 1, jobs: [{ id: 1, name: "Deploy Example", conclusion: "success" }] },
+      ["GET /repos/tester/lab/commits/" + revision + "/pulls"]: [],
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const { runs } = await (await request("deployments", undefined, "9")).json();
+  assert.equal(runs[0].outcome, "missing_env");
+  const detail = await (await request("deployments/52", undefined, "9")).json();
+  assert.equal(detail.outcome, "missing_env");
+  assert.deepEqual(detail.results, [result]);
+});
+
+test("a server with a reused ID ignores and rejects results from its previous registration", async (t) => {
+  const older = "a".repeat(40);
+  const current = "b".repeat(40);
+  const newerFile = "// homelab-enrollment: " + current + "\n\npackage homelab\n";
+  const olderFile = newerFile.replace(current, older);
+  const oldRun = {
+    id: 10, path: ".github/workflows/host-lifecycle.yml", head_branch: "main", head_sha: older,
+    display_title: "bootstrap · node", status: "completed", conclusion: "success", run_attempt: 1,
+  };
+  const result = {
+    host: "node", revision: older, state: "bootstrapped", recipient: "age1example",
+  };
+  const calls = mockGitHub(t, (key, body, url) => {
+    key = decodeURIComponent(key);
+    if (key.endsWith("/contents/config/node.cue")) {
+      const text = url.searchParams.get("ref") === older ? olderFile : newerFile;
+      return { type: "file", encoding: "base64", content: Buffer.from(text).toString("base64") };
+    }
+    if (key === "POST /graphql") {
+      assert.match(body.query, new RegExp(older + ":config/node.cue"));
+      return { data: { repository: { r0: { text: olderFile } } } };
+    }
+    if (key.endsWith("/artifacts/15/zip"))
+      return new Response(zipSync({ "host-result.json": new TextEncoder().encode(JSON.stringify(result)) }));
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/git/ref/heads/main": { object: { sha: current } },
+      "GET /repos/tester/lab/environments/production/variables": { total_count: 0, variables: [] },
+      "GET /repos/tester/lab/actions/workflows/host-lifecycle.yml/runs": { workflow_runs: [oldRun] },
+      "GET /repos/tester/lab/actions/runs/10": oldRun,
+      "GET /repos/tester/lab/actions/runs/10/artifacts": { artifacts: [{ name: "host-result-1", id: 15, expired: false }] },
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const host = await (await request("hosts/node", undefined, "9")).json();
+  assert.deepEqual(host.runs, []);
+  assert.equal(host.ready, false);
+  const finish = await request("hosts/node/finish", { revision: current, run: 10, operation: "bootstrap" }, "9");
+  assert.equal(finish.status, 409);
+  assert.equal((await finish.json()).code, "staleHostRun");
+  assert.ok(calls.every(key => !key.startsWith("DELETE") && !key.startsWith("POST /repos")));
 });

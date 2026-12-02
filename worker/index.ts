@@ -9,6 +9,7 @@ import {
   fileText,
   github,
   hostPattern,
+  hostSourceAt,
   mainRevision,
   openChange,
   protectedFiles,
@@ -38,6 +39,8 @@ import { checkUpdates, applyUpdate } from "./updates.ts";
 
 import { listOperations, operationTrace } from "./observability.ts";
 import { recordOperation } from "./operation-log.ts";
+import { hostEnrollment, withHostEnrollment } from "../shared/host-enrollment.ts";
+import type { DeploymentOutcome } from "../shared/deployment-log.ts";
 
 const app = new Hono<Environment>();
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
@@ -231,30 +234,41 @@ app.post("/api/changes", async (c) => {
   c.set("hostTarget", input.host);
   const file = input.host + ".cue";
   if (protectedFiles.has(file)) return c.json({ error: "Choose a host file", code: "chooseHostFile" }, 400);
-  const { owner, repo, client } = repository(c);
-  if ((await mainRevision(client, owner, repo)) !== input.revision) {
+  const target = repository(c);
+  if ((await mainRevision(target.client, target.owner, target.repo)) !== input.revision) {
     return c.json({ error: "main changed. Reload the configuration before submitting.", code: "staleSubmission" }, 409);
   }
-  return c.json({ number: await openChange({ owner, repo, client }, input) }, 201);
+  const current = await hostSourceAt(target, input.host, input.revision);
+  const enrollment = current === undefined ? input.revision : hostEnrollment(current);
+  const source = withHostEnrollment(input.source, enrollment);
+  return c.json({ number: await openChange(target, { ...input, source }) }, 201);
 });
 
-app.post("/api/changes/queue", async (c) => {
-  const changes = z.array(z.object({ number: z.number().int().positive(), head: revisionSchema }))
-    .min(1).max(60).refine(items => new Set(items.map(item => item.number)).size === items.length)
-    .parse(await c.req.json());
-  const { owner, repo, client } = repository(c);
+const queuedChange = z.object({ number: z.number().int().positive(), head: revisionSchema });
+
+async function queueChanges(
+  { owner, repo, client }: ReturnType<typeof repository>,
+  changes: z.infer<typeof queuedChange>[],
+) {
   try {
     const { data } = await client.request("POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches", {
       owner, repo, workflow_id: "deploy.yml", ref: defaultBranch,
       inputs: { changes: JSON.stringify(changes) },
       headers: { "X-GitHub-Api-Version": "2026-03-10" },
     });
-    return c.json({ id: data.workflow_run_id }, 202);
+    return { id: data.workflow_run_id };
   } catch (error) {
     if (error instanceof Error && "status" in error && error.status === 422 && /unexpected inputs/i.test(error.message))
       throw new ConsoleError(409, "Update the private deployment workflow to queue changes.", "batchUpdateRequired");
     throw error;
   }
+}
+
+app.post("/api/changes/queue", async (c) => {
+  const changes = z.array(queuedChange)
+    .min(1).max(60).refine(items => new Set(items.map(item => item.number)).size === items.length)
+    .parse(await c.req.json());
+  return c.json(await queueChanges(repository(c), changes), 202);
 });
 
 app.get("/api/changes/:number", async (c) => {
@@ -428,31 +442,7 @@ app.post("/api/changes/:number/:operation", async (c) => {
   }
   if (pull.state !== "open" || pull.draft || pull.mergeable === false)
     return c.json({ error: "Review the pull request before merging.", code: "mergeUnavailable" }, 409);
-  const { data } = await client.request(
-    "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs",
-    {
-      owner,
-      repo,
-      workflow_id: "validate.yml",
-      head_sha: head,
-      event: "pull_request",
-      per_page: 10,
-    },
-  );
-  if (data.workflow_runs[0]?.conclusion !== "success") {
-    return c.json({ error: "Wait for the Validate workflow to pass", code: "validationPending" }, 409);
-  }
-  const { data: result } = await client.request(
-    "PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge",
-    {
-      owner,
-      repo,
-      pull_number: pullNumber,
-      sha: head,
-    },
-  );
-  if (!result.merged) throw new ConsoleError(409, "GitHub did not merge the change.", "changeRejected");
-  return c.json({ ok: true, revision: result.sha });
+  return c.json(await queueChanges({ owner, repo, client }, [{ number: pullNumber, head }]), 202);
 });
 
 type DeploymentPull = {
@@ -488,10 +478,40 @@ function deploymentSource(
   return { title, manual, pull: merge ? Number(merge[1]) : undefined };
 }
 
+const outcomeArtifacts = new Map<string, DeploymentOutcome>([
+  ["deployment-outcome-verified", "verified"],
+  ["deployment-outcome-missing_env", "missing_env"],
+  ["deployment-outcome-partial", "partial"],
+  ["superseded-deployment", "superseded"],
+  ["deployment-outcome-superseded", "superseded"],
+  ["deployment-outcome-no_targets", "no_targets"],
+]);
+
+function deploymentOutcome(
+  run: { conclusion: string | null; run_started_at?: string | null; created_at: string },
+  markers: { name: string; created_at?: string | null }[],
+  states?: string[],
+  expected?: number,
+): DeploymentOutcome | undefined {
+  if (run.conclusion === "cancelled") return;
+  const complete = Boolean(states?.length && states.length === expected);
+  if (complete && states?.every(state => state === "verified")) return "verified";
+  if (complete && states?.every(state => state === "missing_env")) return "missing_env";
+  if (complete && states?.every(state => state === "superseded")) return "superseded";
+  if (states?.includes("verified") && !states.every(state => state === "verified")) return "partial";
+  if (run.conclusion !== "success") return;
+  const started = Date.parse(run.run_started_at || run.created_at);
+  const latest = markers
+    .filter(marker => outcomeArtifacts.has(marker.name) && Date.parse(marker.created_at ?? "") >= started)
+    .sort((a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""))[0];
+  if (latest) return outcomeArtifacts.get(latest.name);
+  return "workflow_complete";
+}
+
 app.get("/api/deployments", async (c) => {
   const page = numberSchema.parse(c.req.query("page") ?? 1);
   const { owner, repo, client } = repository(c);
-  const [runs, pulls, skipped] = await Promise.all([
+  const [runs, pulls, artifacts] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
       repo,
@@ -511,10 +531,18 @@ app.get("/api/deployments", async (c) => {
         per_page: 100,
       })
       .then(({ data }) => data, () => []),
-    client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
-      owner, repo, name: "superseded-deployment", per_page: 100,
-    }).then(({data}) => new Map(data.artifacts.map(artifact => [Number(artifact.workflow_run?.id), artifact.created_at ?? ""])), () => new Map<number, string>()),
+    Promise.all([...outcomeArtifacts.keys()].map(name => client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
+      owner, repo, name, per_page: 100,
+    }).then(({ data }) => data.artifacts, () => []))),
   ]);
+  const markers = artifacts.flat();
+  const byRun = new Map<number, typeof markers>();
+  for (const artifact of markers) {
+    const id = Number(artifact.workflow_run?.id);
+    const group = byRun.get(id);
+    if (group) group.push(artifact);
+    else byRun.set(id, [artifact]);
+  }
   const byRevision = new Map(
     pulls
       .filter((pull) => pull.merged_at && pull.merge_commit_sha)
@@ -526,7 +554,8 @@ app.get("/api/deployments", async (c) => {
       id: run.id,
       revision: run.head_sha,
       status: run.status,
-      conclusion: run.conclusion === "success" && (skipped.get(Number(run.id)) ?? "") >= (run.run_started_at || run.created_at) ? "superseded" : run.conclusion,
+      conclusion: run.conclusion,
+      outcome: run.status === "completed" ? deploymentOutcome(run, byRun.get(Number(run.id)) ?? []) : undefined,
       createdAt: run.created_at,
       attempt: run.run_attempt,
       source: deploymentSource(run, byRevision.get(run.head_sha)),
@@ -640,10 +669,11 @@ app.get("/api/deployments/:id", async (c) => {
   const run = await deploymentRun(target, run_id);
   const [jobs, artifacts, pulls] = await Promise.all([
     client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
-    client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
+    client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
       owner,
       repo,
       run_id,
+      per_page: 100,
     }),
     client
       .request("GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls", {
@@ -658,7 +688,7 @@ app.get("/api/deployments/:id", async (c) => {
     ? jobOutput(target, firstFailed, c.get("session").token, true).catch(() => undefined)
     : undefined;
   const reports = await Promise.allSettled(
-    artifacts.data.artifacts
+    artifacts
       .filter(
         (entry) =>
           entry.name.startsWith("deployment-") &&
@@ -691,8 +721,11 @@ app.get("/api/deployments/:id", async (c) => {
     ? (activeJob.steps?.some(step => step.name === "Wait for queued PRs and combine changes" && step.conclusion === "success")
       ? "validatingBatch" : "waitingChecks")
     : activeJob.name === "Merge validated batch into main" ? "publishingBatch" : "deployingBatch");
+  const outcome = run.status === "completed" ? deploymentOutcome(
+    run, artifacts.filter(artifact => !artifact.expired), results.map(result => result.state), jobs.filter(job => job.name?.startsWith("Deploy ")).length,
+  ) : undefined;
   return c.json({
-    superseded: run.conclusion === "success" && !results.length && artifacts.data.artifacts.some(a => a.name === "superseded-deployment" && (a.created_at ?? "") >= (run.run_started_at || run.created_at)),
+    outcome,
     attempt: run.run_attempt ?? 1,
     conclusion: run.conclusion,
     canCancel: run.head_branch === defaultBranch && run.status !== "completed",

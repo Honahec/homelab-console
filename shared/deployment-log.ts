@@ -24,3 +24,12 @@ export function logLine(raw: string) {
     text: output.slice(marker?.[0].length ?? 0),
   };
 }
+
+
+export type DeploymentOutcome =
+  | "verified"
+  | "missing_env"
+  | "partial"
+  | "superseded"
+  | "no_targets"
+  | "workflow_complete";
