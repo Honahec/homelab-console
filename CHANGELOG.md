@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.0
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- The service **CUE** tab highlights syntax, suggests fields and values from the project’s CUE schema, and marks errors by line. Select **Format and stage** to add your edit to the host draft. If a service spans multiple declarations, edit it in the host’s **CUE** tab.
+- Docker Hub `:latest` lookups can authenticate with your Docker Hub account. To enable this, add your Docker ID as `DOCKERHUB_USERNAME` and a read-only personal access token as `DOCKERHUB_TOKEN` in the console Worker’s secrets.
+
+### 中文
+
+- 服务的「CUE」页签支持语法高亮，按项目的 CUE 规则提供字段和值的补全建议，并标记出错行。点击「格式化并暂存」可将改动加入主机草稿。如果服务由多段声明组成，请在主机的「CUE」页签编辑。
+- 查询 Docker Hub 镜像的 `:latest` 标签时可使用 Docker Hub 账号认证。要启用认证，请在控制台 Worker 的密钥设置中，将 `DOCKERHUB_USERNAME` 设为 Docker ID，将 `DOCKERHUB_TOKEN` 设为只读个人访问令牌。
+
 ## v3.0.1
 
 <!-- private-deployment-files: true -->
