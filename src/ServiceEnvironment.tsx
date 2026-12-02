@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -194,15 +193,6 @@ export function ServiceEnvironment({
               <DialogTitle className="break-all pr-6">
                 {t("environment.setANewValueForName", { name: selected.name })}
               </DialogTitle>
-              <DialogDescription className="wrap-anywhere">
-                {selected.draft
-                  ? t("environment.draftValueHelp")
-                  : sources.length > 1
-                    ? t("environment.selectTheHostVariableToUpdate")
-                    : target?.file === hostId
-                      ? t("environment.updateHostVariableKey", { key: target.key })
-                      : t("environment.encryptionHelp")}
-              </DialogDescription>
             </DialogHeader>
             <form
               className="flex flex-col gap-4"
@@ -248,7 +238,9 @@ export function ServiceEnvironment({
                 </RadioGroup>
               )}
               <Field>
-                <FieldLabel htmlFor="service-env-value">{t("environment.newValue")}</FieldLabel>
+                <FieldLabel htmlFor="service-env-value">{sources.length === 1 && target?.file === hostId && target.key !== selected.name
+                    ? t("environment.newHostValue", { key: target.key })
+                    : t("environment.newValue")}</FieldLabel>
                 <Input
                   key={selected.key}
                   id="service-env-value"
