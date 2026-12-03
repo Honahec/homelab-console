@@ -363,6 +363,10 @@ jobs:
           set -eu
           shopt -s nullglob
           reports=("$RUNNER_TEMP"/host-results/*/deployment-result.json)
+          # download-artifact extracts a single match directly into the destination.
+          if [ -f "$RUNNER_TEMP/host-results/deployment-result.json" ]; then
+            reports+=("$RUNNER_TEMP/host-results/deployment-result.json")
+          fi
           expected=$(jq 'length' <<< "$MATRIX")
           if [ "$SUPERSEDED" = true ]; then
             result=superseded
