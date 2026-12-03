@@ -710,6 +710,54 @@ test("deployment history distinguishes a workflow completed while waiting for en
   assert.deepEqual(detail.results, [result]);
 });
 
+test("deployment history confirms a verified host when the workflow omitted its outcome artifact", async (t) => {
+  const revision = "a".repeat(40);
+  const result = { host: "node", revision, observedAt: "2026-12-02T08:21:04Z", state: "verified", environmentFiles: [] };
+  const run = {
+    id: 52, head_sha: revision, status: "completed", conclusion: "success", run_attempt: 1,
+    path: ".github/workflows/deploy.yml", created_at: "2026-12-02T08:20:00Z",
+    run_started_at: "2026-12-02T08:20:00Z", display_title: "Example deployment",
+  };
+  const jobs = [{ id: 1, name: "Deploy Example", run_attempt: 1, started_at: "2026-12-02T08:21:00Z", conclusion: "success",
+    steps: [{ name: "Deploy exact revision", conclusion: "success", number: 1 }],
+  }, { id: 2, name: "Record deployment outcome", conclusion: "success" }];
+  const artifacts = [{ id: 15, name: "deployment-node-1", expired: false }];
+  const report = zipSync({ "deployment-result.json": new TextEncoder().encode(JSON.stringify(result)) });
+  mockGitHub(t, key => ({
+    "GET /repos/tester/lab": meta,
+    "GET /repos/tester/lab/git/trees/main": tree,
+    "GET /repos/tester/lab/pulls": [],
+    "GET /repos/tester/lab/actions/artifacts": { total_count: 0, artifacts: [] },
+    "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": { workflow_runs: [run] },
+    "GET /repos/tester/lab/actions/runs/52": run,
+    "GET /repos/tester/lab/actions/runs/52/artifacts": { total_count: artifacts.length, artifacts },
+    "GET /repos/tester/lab/actions/runs/52/jobs": { total_count: jobs.length, jobs },
+    "GET /repos/tester/lab/actions/artifacts/15/zip": new Response(report),
+    ["GET /repos/tester/lab/commits/" + revision + "/pulls"]: [],
+  })[key]);
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const history = async () => (await (await request("deployments", undefined, "9")).json()).runs[0].outcome;
+  const detail = async () => (await request("deployments/52", undefined, "9")).json();
+
+  assert.equal(await history(), "verified");
+  const verified = await detail();
+  assert.deepEqual(verified.results, [result]);
+  assert.equal(verified.outcome, "verified");
+
+  run.run_attempt++;
+  run.run_started_at = "2026-12-02T09:00:00Z";
+  assert.equal(await history(), "workflow_complete");
+  assert.equal((await detail()).outcome, "workflow_complete");
+
+  jobs[0].started_at = "2026-12-02T09:01:00Z";
+  jobs[0].run_attempt = 2;
+  jobs[0].steps[0].conclusion = "skipped";
+  jobs[0].steps.push({ name: "Deployment pending environment configuration", conclusion: "success", number: 2 });
+  assert.equal(await history(), "missing_env");
+  assert.equal((await detail()).outcome, "missing_env");
+});
+
 test("a server with a reused ID ignores and rejects results from its previous registration", async (t) => {
   const older = "a".repeat(40);
   const current = "b".repeat(40);

@@ -488,8 +488,15 @@ const outcomeArtifacts = new Map<string, DeploymentOutcome>([
   ["deployment-outcome-no_targets", "no_targets"],
 ]);
 
+type DeploymentRunConclusion = {
+  conclusion: string | null;
+  run_attempt?: number;
+  run_started_at?: string | null;
+  created_at: string;
+};
+
 function deploymentOutcome(
-  run: { conclusion: string | null; run_started_at?: string | null; created_at: string },
+  run: DeploymentRunConclusion,
   markers: { name: string; created_at?: string | null }[],
   states?: string[],
   expected?: number,
@@ -509,9 +516,46 @@ function deploymentOutcome(
   return "workflow_complete";
 }
 
+function deploymentOutcomeFromJobs(run: DeploymentRunConclusion, jobs: DeploymentJob[]) {
+  const started = Date.parse(run.run_started_at || run.created_at);
+  const hosts = jobs.filter(job => job.name?.startsWith("Deploy "));
+  const states: string[] = [];
+  for (const job of hosts) {
+    const currentAttempt = job.run_attempt === undefined
+      ? Date.parse(job.started_at ?? "") >= started
+      : job.run_attempt === (run.run_attempt ?? 1);
+    if (job.conclusion !== "success" || !currentAttempt) return;
+    const completedSteps = job.steps?.filter(step => step.conclusion === "success") ?? [];
+    if (completedSteps.some(step => step.name === "Deploy exact revision")) states.push("verified");
+    else if (completedSteps.some(step => step.name === "Deployment pending environment configuration")) states.push("missing_env");
+    else return;
+  }
+  return deploymentOutcome(run, [], states, hosts.length);
+}
+
+async function historyOutcomeFromJobs(
+  { client, owner, repo }: ReturnType<typeof repository>,
+  run: DeploymentRunConclusion & { id: number | bigint },
+  cacheKey: string,
+): Promise<DeploymentOutcome> {
+  // Share the lookup across history polls after GitHub has confirmed Actions access.
+  const cache = typeof caches === "undefined" ? undefined : await caches.open("deployment-history").catch(() => undefined);
+  const cached = await cache?.match(cacheKey).catch(() => undefined);
+  if (cached) return (await cached.text()) as DeploymentOutcome;
+  const response = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", {
+    owner, repo, run_id: Number(run.id), filter: "latest", per_page: 100,
+  }).catch(() => undefined);
+  if (!response) return "workflow_complete";
+  const outcome = (response.headers.link?.includes('rel="next"')
+    ? undefined : deploymentOutcomeFromJobs(run, response.data.jobs)) ?? "workflow_complete";
+  await cache?.put(cacheKey, new Response(outcome, { headers: { "Cache-Control": "max-age=300" } })).catch(() => undefined);
+  return outcome;
+}
+
 app.get("/api/deployments", async (c) => {
   const page = numberSchema.parse(c.req.query("page") ?? 1);
-  const { owner, repo, client } = repository(c);
+  const target = repository(c);
+  const { owner, repo, client } = target;
   const [runs, pulls, artifacts] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
@@ -549,18 +593,28 @@ app.get("/api/deployments", async (c) => {
       .filter((pull) => pull.merged_at && pull.merge_commit_sha)
       .map((pull) => [pull.merge_commit_sha, pull]),
   );
-  return c.json({
-    hasNextPage: runs.headers.link?.includes('rel="next"') ?? false,
-    runs: runs.data.workflow_runs.map((run) => ({
+  const history = await Promise.all(runs.data.workflow_runs.map(async (run) => {
+    let outcome = run.status === "completed" ? deploymentOutcome(run, byRun.get(Number(run.id)) ?? []) : undefined;
+    if (outcome === "workflow_complete") {
+      const key = new URL(`/api/deployments/${run.id}/job-outcome`, c.req.url);
+      key.searchParams.set("project", c.get("project").id);
+      key.searchParams.set("attempt", String(run.run_attempt ?? 1));
+      outcome = await historyOutcomeFromJobs(target, run, key.href);
+    }
+    return {
       id: run.id,
       revision: run.head_sha,
       status: run.status,
       conclusion: run.conclusion,
-      outcome: run.status === "completed" ? deploymentOutcome(run, byRun.get(Number(run.id)) ?? []) : undefined,
+      outcome,
       createdAt: run.created_at,
       attempt: run.run_attempt,
       source: deploymentSource(run, byRevision.get(run.head_sha)),
-    })),
+    };
+  }));
+  return c.json({
+    hasNextPage: runs.headers.link?.includes('rel="next"') ?? false,
+    runs: history,
   });
 });
 
@@ -635,6 +689,9 @@ app.post("/api/deployments/:id/cancel", async (c) => {
 
 interface DeploymentJob {
   id: number | bigint;
+  name?: string;
+  run_attempt?: number;
+  started_at?: string | null;
   conclusion: string | null;
   steps?: { name: string; number: number; conclusion: string | null; started_at?: string | null; completed_at?: string | null }[];
 }
@@ -722,9 +779,10 @@ app.get("/api/deployments/:id", async (c) => {
     ? (activeJob.steps?.some(step => step.name === "Wait for queued PRs and combine changes" && step.conclusion === "success")
       ? "validatingBatch" : "waitingChecks")
     : activeJob.name === "Merge validated batch into main" ? "publishingBatch" : "deployingBatch");
-  const outcome = run.status === "completed" ? deploymentOutcome(
+  let outcome = run.status === "completed" ? deploymentOutcome(
     run, artifacts.filter(artifact => !artifact.expired), results.map(result => result.state), jobs.filter(job => job.name?.startsWith("Deploy ")).length,
   ) : undefined;
+  if (outcome === "workflow_complete") outcome = deploymentOutcomeFromJobs(run, jobs) ?? outcome;
   return c.json({
     outcome,
     attempt: run.run_attempt ?? 1,
