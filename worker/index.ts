@@ -449,10 +449,7 @@ app.post("/api/changes/:number/:operation", async (c) => {
 type DeploymentPull = {
   number: number;
   title: string;
-  merged_at: string | null;
-  merge_commit_sha: string | null;
-  base: { repo: { full_name: string } };
-  head: { ref: string; repo: { full_name: string } | null };
+  consoleChange: boolean;
 };
 
 function deploymentSource(
@@ -467,9 +464,7 @@ function deploymentSource(
       title: pull.title,
       manual,
       pull: pull.number,
-      consoleChange:
-        pull.head.ref.startsWith(branchPrefix) &&
-        pull.head.repo?.full_name.toLowerCase() === pull.base.repo.full_name.toLowerCase(),
+      consoleChange: pull.consoleChange,
     };
   }
   const [subject, ...body] = run.head_commit?.message.trim().split(/\r?\n/) ?? [];
@@ -477,6 +472,39 @@ function deploymentSource(
   const title =
     (merge ? body.find((line) => line.trim())?.trim() : subject) || run.display_title || "部署";
   return { title, manual, pull: merge ? Number(merge[1]) : undefined };
+}
+
+async function deploymentPulls({ owner, repo, client }: ReturnType<typeof repository>) {
+  const data = await client.graphql<{
+    repository: { pullRequests: { nodes: ({
+      number: number;
+      title: string;
+      headRefName: string;
+      isCrossRepository: boolean;
+      mergeCommit: { oid: string } | null;
+    } | null)[] | null } } | null;
+  }>(`
+    query DeploymentPulls($owner: String!, $repo: String!, $base: String!) {
+      repository(owner: $owner, name: $repo) {
+        pullRequests(
+          baseRefName: $base, states: [MERGED], first: 100,
+          orderBy: {field: UPDATED_AT, direction: DESC}
+        ) {
+          nodes { number title headRefName isCrossRepository mergeCommit { oid } }
+        }
+      }
+    }
+  `, { owner, repo, base: defaultBranch }).catch(() => undefined);
+  const byRevision = new Map<string, DeploymentPull>();
+  for (const pull of data?.repository?.pullRequests.nodes ?? []) {
+    if (!pull?.mergeCommit) continue;
+    byRevision.set(pull.mergeCommit.oid, {
+      number: pull.number,
+      title: pull.title,
+      consoleChange: !pull.isCrossRepository && pull.headRefName.startsWith(branchPrefix),
+    });
+  }
+  return byRevision;
 }
 
 const outcomeArtifacts = new Map<string, DeploymentOutcome>([
@@ -556,7 +584,7 @@ app.get("/api/deployments", async (c) => {
   const page = numberSchema.parse(c.req.query("page") ?? 1);
   const target = repository(c);
   const { owner, repo, client } = target;
-  const [runs, pulls, artifacts] = await Promise.all([
+  const [runs, byRevision, artifacts] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
       repo,
@@ -564,18 +592,9 @@ app.get("/api/deployments", async (c) => {
       branch: defaultBranch,
       per_page: 30,
       page,
+      exclude_pull_requests: true,
     }),
-    client
-      .request("GET /repos/{owner}/{repo}/pulls", {
-        owner,
-        repo,
-        base: defaultBranch,
-        state: "closed",
-        sort: "updated",
-        direction: "desc",
-        per_page: 100,
-      })
-      .then(({ data }) => data, () => []),
+    deploymentPulls(target),
     Promise.all([...outcomeArtifacts.keys()].map(name => client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
       owner, repo, name, per_page: 100,
     }).then(({ data }) => data.artifacts, () => []))),
@@ -588,11 +607,6 @@ app.get("/api/deployments", async (c) => {
     if (group) group.push(artifact);
     else byRun.set(id, [artifact]);
   }
-  const byRevision = new Map(
-    pulls
-      .filter((pull) => pull.merged_at && pull.merge_commit_sha)
-      .map((pull) => [pull.merge_commit_sha, pull]),
-  );
   const history = await Promise.all(runs.data.workflow_runs.map(async (run) => {
     let outcome = run.status === "completed" ? deploymentOutcome(run, byRun.get(Number(run.id)) ?? []) : undefined;
     if (outcome === "workflow_complete") {
@@ -773,7 +787,13 @@ app.get("/api/deployments/:id", async (c) => {
   const pull = pulls.find(
     (pull) => pull.merged_at && pull.base.ref === defaultBranch && pull.merge_commit_sha === run.head_sha,
   );
-  const source = deploymentSource(run, pull);
+  const source = deploymentSource(run, pull && {
+    number: pull.number,
+    title: pull.title,
+    consoleChange:
+      pull.head.ref.startsWith(branchPrefix) &&
+      pull.head.repo?.full_name.toLowerCase() === pull.base.repo.full_name.toLowerCase(),
+  });
   const activeJob = source.batch && jobs.find(job => job.status === "in_progress");
   const batchPhase = activeJob && (activeJob.name === "validate"
     ? (activeJob.steps?.some(step => step.name === "Wait for queued PRs and combine changes" && step.conclusion === "success")

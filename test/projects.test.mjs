@@ -240,20 +240,30 @@ test("failed run details retain the last error and record only the diagnosis in 
 
 test("deployment history follows workflow run pages and stops at the last page", async (t) => {
   const pages = [];
-  mockGitHub(t, (key, _body, url) => {
+  const revision = "a".repeat(40);
+  mockGitHub(t, (key, body, url) => {
     if (key.endsWith("/actions/workflows/deploy.yml/runs")) {
       const page = url.searchParams.get("page");
       pages.push(page);
       assert.equal(url.searchParams.get("branch"), "main");
       assert.equal(url.searchParams.get("per_page"), "30");
+      assert.equal(url.searchParams.get("exclude_pull_requests"), "true");
       const headers = page === "1" ? { Link: '<https://api.github.com/example?page=2>; rel="next"' } : {};
-      return Response.json({ workflow_runs: [{ id: Number(page), display_title: "Example deployment" }] }, { headers });
+      return Response.json({
+        workflow_runs: [{ id: Number(page), head_sha: revision, display_title: "Example deployment" }],
+      }, { headers });
+    }
+    if (key === "POST /graphql") {
+      assert.deepEqual(body.variables, { owner: "tester", repo: "lab", base: "main" });
+      return { data: { repository: { pullRequests: { nodes: [
+        { number: 14, title: "Example configuration change", headRefName: "console/hosts/node/0",
+          isCrossRepository: false, mergeCommit: { oid: revision } },
+      ] } } } };
     }
     return ({
       "GET /repos/tester/lab": meta,
       "GET /repos/tester/lab/git/trees/main": tree,
       "GET /repos/tester/lab/actions/artifacts": { total_count: 0, artifacts: [] },
-      "GET /repos/tester/lab/pulls": [],
     })[key];
   });
   const request = await browser();
@@ -261,6 +271,9 @@ test("deployment history follows workflow run pages and stops at the last page",
   const first = await (await request("deployments", undefined, "9")).json();
   assert.equal(first.hasNextPage, true);
   assert.equal(first.runs[0].id, 1);
+  assert.deepEqual(first.runs[0].source, {
+    title: "Example configuration change", manual: false, pull: 14, consoleChange: true,
+  });
   const last = await (await request("deployments?page=2", undefined, "9")).json();
   assert.equal(last.hasNextPage, false);
   assert.equal(last.runs[0].id, 2);
@@ -743,7 +756,7 @@ test("deployment history distinguishes a workflow completed while waiting for en
     return ({
       "GET /repos/tester/lab": meta,
       "GET /repos/tester/lab/git/trees/main": tree,
-      "GET /repos/tester/lab/pulls": [],
+      "POST /graphql": { data: { repository: { pullRequests: { nodes: [] } } } },
       "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": { workflow_runs: [run] },
       "GET /repos/tester/lab/actions/runs/52": run,
       "GET /repos/tester/lab/actions/runs/52/artifacts": { total_count: 2, artifacts: [started, hostArtifact] },
@@ -776,7 +789,7 @@ test("deployment history confirms a verified host when the workflow omitted its 
   mockGitHub(t, key => ({
     "GET /repos/tester/lab": meta,
     "GET /repos/tester/lab/git/trees/main": tree,
-    "GET /repos/tester/lab/pulls": [],
+    "POST /graphql": { data: { repository: { pullRequests: { nodes: [] } } } },
     "GET /repos/tester/lab/actions/artifacts": { total_count: 0, artifacts: [] },
     "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": { workflow_runs: [run] },
     "GET /repos/tester/lab/actions/runs/52": run,
