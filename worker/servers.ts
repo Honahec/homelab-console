@@ -231,8 +231,14 @@ async function requireCurrentEnrollment(
 
 serverRoutes.get("/:host", async (c) => {
   const host = hostId.parse(c.req.param("host"));
+  const requested = c.req.query("run");
+  const runId = requested ? z.coerce.number().int().positive().parse(requested) : undefined;
+  const progress = c.req.query("progress");
   const target = repository(c);
   const { owner, repo, client } = target;
+  const variables = environmentVariables(target);
+  // Run validation can return before the environment lookup is needed.
+  void variables.catch(() => undefined);
   const [{ data }, source] = await Promise.all([
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
@@ -272,12 +278,9 @@ serverRoutes.get("/:host", async (c) => {
       runs = runs.filter(run => !stale.has(run.display_title));
     }
   }
-  const requested = c.req.query("run");
-  const runId = requested ? z.coerce.number().int().positive().parse(requested) : undefined;
   const isCredentialRun = (title: string) =>
     title === "bootstrap · " + host || title === "adopt · " + host;
   const run = runId ? runs.find((item) => item.id === runId) : runs[0];
-  const progress = c.req.query("progress");
   if (runId && !run && (progress === "ssh" || progress === "environment")) {
     // The dispatch ID may be readable before it appears in the workflow listing.
     const found = await client
@@ -305,11 +308,11 @@ serverRoutes.get("/:host", async (c) => {
   }
   const latest = runs[0];
   const progressRun =
-    c.req.query("progress") === "ssh" && latest && isCredentialRun(latest.display_title)
+    progress === "ssh" && latest && isCredentialRun(latest.display_title)
       ? latest
       : undefined;
   const [vars, jobs] = await Promise.all([
-    environmentVariables(target),
+    variables,
     progressRun
       ? client
           .request(

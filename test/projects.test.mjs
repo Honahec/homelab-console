@@ -61,7 +61,7 @@ function mockGitHub(t, handle) {
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const key = (options.method ?? "GET") + " " + new URL(url).pathname;
     calls.push(key);
-    const result = handle(key, options.body && JSON.parse(options.body), new URL(url));
+    const result = await handle(key, options.body && JSON.parse(options.body), new URL(url));
     assert.notEqual(result, undefined, key);
     const response = result instanceof Response ? result :
       Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
@@ -646,9 +646,11 @@ test("host status reads its encryption recipient from a later production variabl
   const recipient = "age1example";
   const firstPage = Array.from({ length: 30 }, (_, i) => ({ name: `EXAMPLE_${i}`, value: "value" }));
   const pages = [];
+  let variablesStarted = false;
   let hasNextPage = false;
-  mockGitHub(t, (key, _body, url) => {
+  mockGitHub(t, async (key, _body, url) => {
     if (key === "GET " + variablesPath) {
+      variablesStarted = true;
       const page = url.searchParams.get("page") ?? "1";
       pages.push(page);
       if (page === "2") {
@@ -659,11 +661,15 @@ test("host status reads its encryption recipient from a later production variabl
         headers: hasNextPage ? { Link: `<${url.href}>; rel="next"` } : {},
       });
     }
+    if (key.endsWith("/host-lifecycle.yml/runs")) {
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(variablesStarted, true);
+      return { workflow_runs: [] };
+    }
     return ({
       "GET /repos/tester/lab": meta,
       "GET /repos/tester/lab/git/trees/main": tree,
       "GET /repos/tester/lab/contents/config%2Fnode.cue": { status: 404 },
-      "GET /repos/tester/lab/actions/workflows/host-lifecycle.yml/runs": { workflow_runs: [] },
     })[key];
   });
   const request = await browser();
@@ -671,6 +677,7 @@ test("host status reads its encryption recipient from a later production variabl
   assert.equal((await request("hosts/node", undefined, "9")).status, 502);
 
   hasNextPage = true;
+  variablesStarted = false;
   const result = await request("hosts/node", undefined, "9");
   assert.equal(result.status, 200);
   const status = await result.json();
