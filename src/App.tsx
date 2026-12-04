@@ -52,6 +52,7 @@ import { Changes, Deployments } from "./Activity";
 import { ConsoleUpdate } from "./ConsoleUpdate";
 import { PrivateDeploymentUpdate } from "./PrivateDeploymentUpdate";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
+import { useDispatchDeployment } from "./lib/deployments";
 import { Operations } from "./Operations";
 import { Projects } from "./Projects";
 
@@ -146,6 +147,7 @@ export default function App() {
       };
     },
   });
+  const configuration = config.data;
   const queryClient = useQueryClient();
   const logout = useMutation({
     mutationFn: () => api("auth/logout", {}),
@@ -153,14 +155,8 @@ export default function App() {
       location.replace("/");
     },
   });
-  const deployment = useMutation({
-    mutationFn: (host: string) =>
-      api<{ id: number }>("deployments", { host, revision: config.data?.snapshot.revision }),
-    onSuccess: ({ id }, host) => {
-      sessionStorage.setItem("deployment:" + projectId + ":" + id, host);
-      navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
-      void queryClient.invalidateQueries({ queryKey: ["deployments"] });
-    },
+  const deployment = useDispatchDeployment((id) => {
+    navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
   });
 
   if (!session.data?.login) {
@@ -314,11 +310,11 @@ export default function App() {
                   </div>
                 )}
                 <Issue error={config.error} />
-                {config.data && (
+                {configuration && (
                   <Suspense fallback={<Spinner aria-label={t("app.loadingEditor")} />}>
                     <Workspace
-                      {...config.data}
-                      onDeploy={(host) => deployment.mutate(host)}
+                      {...configuration}
+                      onDeploy={(host) => deployment.mutate({ host, revision: configuration.snapshot.revision })}
                       deploying={deployment.isPending}
                       onChange={(number) => {
                         setPull(number);

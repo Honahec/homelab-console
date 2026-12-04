@@ -1,5 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
+import {
+  deploymentListKey,
+  isRecentSubmission,
+  reconcileDeploymentSubmissions,
+  recordDeploymentSubmission,
+  useDeploymentSubmissions,
+  useDispatchDeployment,
+  type DeploymentSubmission,
+} from "./lib/deployments";
 import { projectId, ApiError } from "./lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -142,9 +151,8 @@ export function Changes({
     mutationFn: (changes: Change[]) => api<{ id: number }>("changes/queue",
       changes.map(({ number, head }) => ({ number, head }))),
     onSuccess: ({ id }) => {
-      sessionStorage.setItem("merge-task:" + projectId + ":" + id, "queued");
+      recordDeploymentSubmission(client, id);
       setSelection({});
-      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
       navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
     },
   });
@@ -429,11 +437,31 @@ export function Deployments({
     else navigate({ page: "deployments", run: undefined }, { replace: true });
   }
   const popup = useRef<HTMLDivElement>(null);
+  const client = useQueryClient();
+  const submissions = useDeploymentSubmissions();
   const runs = useQuery({
-    queryKey: ["deployments", "list", page],
+    queryKey: [...deploymentListKey, page],
     queryFn: () => api<{ runs: Run[]; hasNextPage: boolean }>(`deployments?page=${page}`),
-    refetchInterval: 10000,
+    refetchInterval: () => page === 1 && submissions.some(isRecentSubmission) ? 5000 : 10000,
   });
+  const historyPage = runs.data;
+  useEffect(() => {
+    if (historyPage) reconcileDeploymentSubmissions(client, historyPage.runs);
+  }, [client, historyPage]);
+  const historyRuns = historyPage?.runs ?? [];
+  const listedIds = new Set(historyRuns.map((run) => run.id));
+  const pending = page === 1 ? submissions.filter(({ id }) => !listedIds.has(id)) : [];
+  const visibleRuns = [
+    ...pending.map(({ id, submittedAt, target }): Omit<Run, "attempt"> => ({
+      id,
+      revision: target?.revision ?? "",
+      status: "submitted",
+      conclusion: null,
+      createdAt: new Date(submittedAt).toISOString(),
+      source: { manual: true, batch: !target, title: target ? t("activity.deployHost", { host: target.host }) : "" },
+    })),
+    ...historyRuns,
+  ];
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h1 tabIndex={-1} className="text-3xl font-semibold tracking-tight wrap-anywhere">
@@ -476,16 +504,13 @@ export function Deployments({
               </nav>
             </CardHeader>
           )}
-          <CardContent className="@container">
-            {runs.isError && !runs.data ? (
-              <Button variant="outline" onClick={() => void runs.refetch()}>
+          <CardContent className="@container flex flex-col gap-3">
+            {runs.isError && !runs.data && (
+              <Button className="self-start" variant="outline" onClick={() => void runs.refetch()}>
                 {t("activity.retryLoadingDeployments")}
               </Button>
-            ) : runs.isPending ? (
-              <Spinner aria-label={t("activity.loadingDeployments")} />
-            ) : !runs.data?.runs.length ? (
-              <Empty><EmptyHeader><EmptyTitle>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</EmptyTitle></EmptyHeader></Empty>
-            ) : (
+            )}
+            {visibleRuns.length > 0 ? (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -495,12 +520,12 @@ export function Deployments({
                     </TableHead>
                     <TableHead>{t("activity.status")}</TableHead>
                     <TableHead className="hidden @2xl:table-cell">
-                      {t("activity.started")}
+                      {t("activity.created")}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(runs.data?.runs ?? []).map((run) => (
+                  {visibleRuns.map((run) => (
                     <TableRow
                       key={run.id}
                       className="cursor-pointer"
@@ -552,6 +577,10 @@ export function Deployments({
                   ))}
                 </TableBody>
               </Table>
+            ) : runs.isPending ? (
+              <Spinner aria-label={t("activity.loadingDeployments")} />
+            ) : runs.data && (
+              <Empty><EmptyHeader><EmptyTitle>{t(page === 1 ? "activity.noDeploymentsYet" : "activity.emptyDeploymentPage")}</EmptyTitle></EmptyHeader></Empty>
             )}
           </CardContent>
         </Card>
@@ -570,6 +599,7 @@ export function Deployments({
             <DeploymentDetail
               key={selected}
               id={selected}
+              submission={submissions.find(({ id }) => id === selected)}
               revision={revision}
               onChange={onChange}
               onDispatch={(next) => {
@@ -636,7 +666,7 @@ function DeploymentCancellation({
   const completed = run.status === "completed";
   useEffect(() => {
     if (accepted && completed) {
-      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
+      void client.invalidateQueries({ queryKey: deploymentListKey });
     }
   }, [accepted, completed, client]);
   return (
@@ -666,32 +696,39 @@ function DeploymentCancellation({
   );
 }
 
+function isRunPending(error: Error | null) {
+  return !error || (error instanceof ApiError && error.key === "errors.runNotFound");
+}
+
 function DeploymentDetail({
   id,
+  submission,
   revision,
   onDispatch,
   onChange,
 }: {
   id: number;
+  submission?: DeploymentSubmission;
   revision?: string;
   onDispatch: (id: number) => void;
   onChange: (pull: number) => void;
 }) {
   const { t } = useTranslation();
   const [selectedJob, selectJob] = useState<number>();
+  // Keep the confirmation in the open dialog if the list catches up before the detail.
+  const [submitted] = useState(submission);
+  const dispatchedHost = submitted ? submitted.target?.host : sessionStorage.getItem("deployment:" + projectId + ":" + id);
+  const batchTask = submitted ? !submitted.target : sessionStorage.getItem("merge-task:" + projectId + ":" + id) === "queued";
   const client = useQueryClient();
-  const retry = useMutation({
-    mutationFn: (target: { host: string; revision: string }) =>
-      api<{ id: number }>("deployments", target),
-    onSuccess: ({ id: nextRun }) => {
-      onDispatch(nextRun);
-      void client.invalidateQueries({ queryKey: ["deployments", "list"] });
-    },
-  });
+  const retry = useDispatchDeployment(onDispatch);
   const run = useQuery({
     queryKey: ["deployments", id],
     queryFn: () => api<RunDetail>("deployments/" + id),
-    refetchInterval: (entry) => (entry.state.data?.status === "completed" ? false : 8000),
+    refetchInterval: ({ state }) => {
+      if (state.data?.status === "completed") return false;
+      return submitted && !state.data && isRecentSubmission(submitted) && isRunPending(state.error)
+        ? 2000 : 8000;
+    },
   });
   const batchFinished = run.data?.source.batch && run.data.status === "completed";
   useEffect(() => {
@@ -736,12 +773,8 @@ function DeploymentDetail({
     enabled: Boolean(job && !preview),
   });
   const output = preview ?? log.data;
-  const dispatchedHost = sessionStorage.getItem("deployment:" + projectId + ":" + id);
-  const batchTask = sessionStorage.getItem("merge-task:" + projectId + ":" + id);
-  const awaiting =
-    (dispatchedHost || batchTask) &&
-    !run.data &&
-    (!run.error || (run.error instanceof ApiError && run.error.key === "errors.runNotFound"));
+  const showSubmission = (dispatchedHost || batchTask) && !run.data;
+  const awaiting = showSubmission && isRunPending(run.error);
   const source = run.data?.source;
   const consolePull = source?.consoleChange ? source.pull : undefined;
   return (
@@ -751,10 +784,16 @@ function DeploymentDetail({
       tabIndex={0}
       className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0"
     >
+      {showSubmission && (
+        <Alert role="status">
+          {awaiting && <Spinner aria-hidden="true" />}
+          <AlertTitle>{batchTask ? t("activity.batchQueued") : t("activity.dispatchPending", { dispatchedHost })}</AlertTitle>
+          {awaiting && <AlertDescription>{t("activity.syncingDeployment")}</AlertDescription>}
+        </Alert>
+      )}
       <Issue error={(!awaiting && run.error) || log.error || retry.error} />
       {run.data?.reportError && <Issue error={t("errors." + run.data.reportError.code, run.data.reportError.values ?? {})} />}
-      {awaiting && <p role="status">{batchTask ? t("activity.batchQueued") : t("activity.dispatchPending", { dispatchedHost })}</p>}
-      {run.isPending && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
+      {run.isPending && !showSubmission && <Spinner aria-label={t("activity.loadingDeploymentResults")} />}
       {run.data?.outcome === "superseded" && <p role="status">{t("activity.supersededDescription")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">

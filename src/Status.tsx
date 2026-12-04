@@ -15,6 +15,7 @@ const status: Record<string, { label: string; variant: ComponentProps<typeof Bad
     stale: { label: "status.stale", variant: "secondary" },
     completed: { label: "status.conclusionUnavailable", variant: "secondary" },
     in_progress: { label: "status.inProgress", variant: "info" },
+    submitted: { label: "status.submitted", variant: "info" },
     queued: { label: "status.queued", variant: "info" },
     requested: { label: "status.requested", variant: "info" },
     pending: { label: "status.pending", variant: "info" },
