@@ -32,6 +32,7 @@ import type { Environment } from "./session.ts";
 
 import { resolveLatestImage } from "./image-registry.ts";
 import { projectRoutes, requireProject } from "./projects.ts";
+import { openProjectCache } from "./project-cache.ts";
 import { HTTPException } from "hono/http-exception";
 
 import { starterStatus, syncStarter } from "./starter-update.ts";
@@ -516,6 +517,59 @@ const outcomeArtifacts = new Map<string, DeploymentOutcome>([
   ["deployment-outcome-no_targets", "no_targets"],
 ]);
 
+type DeploymentMarker = { name: string; created_at?: string | null };
+type DeploymentMarkerSnapshot = {
+  readAt: number;
+  markers: (DeploymentMarker & { runId: string })[];
+};
+type ProjectCache = Awaited<ReturnType<typeof openProjectCache>>;
+
+function deploymentRuns({ owner, repo, client }: ReturnType<typeof repository>, page: number) {
+  return client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
+    owner,
+    repo,
+    workflow_id: "deploy.yml",
+    branch: defaultBranch,
+    per_page: 30,
+    page,
+    exclude_pull_requests: true,
+  });
+}
+
+async function deploymentMarkers(
+  { owner, repo, client }: ReturnType<typeof repository>,
+  cache: ProjectCache,
+  runs: ReturnType<typeof deploymentRuns>,
+) {
+  const key = "deployment-markers";
+  const cached = await cache?.match(key);
+  const snapshot = await cached?.json<DeploymentMarkerSnapshot>().catch(() => undefined);
+  if (snapshot) {
+    // Check Actions access and refresh when a successful run may have published a new marker.
+    const { data } = await runs;
+    const needsRefresh = data.workflow_runs.some(run =>
+      run.status === "completed" && run.conclusion === "success" &&
+      Date.parse(run.updated_at) >= snapshot.readAt,
+    );
+    if (!needsRefresh) return snapshot.markers;
+  }
+
+  // GitHub's run timestamps have second precision.
+  const readAt = Math.floor(Date.now() / 1000) * 1000;
+  const lists = await Promise.all([...outcomeArtifacts.keys()].map(name =>
+    client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
+      owner, repo, name, per_page: 100,
+    }).then(({ data }) => data.artifacts, () => undefined),
+  ));
+  const markers = lists.flatMap(list => (list ?? []).flatMap(artifact => {
+    const id = artifact.workflow_run?.id;
+    return id == null ? [] : [{ runId: String(id), name: artifact.name, created_at: artifact.created_at }];
+  }));
+  if (lists.every(list => list !== undefined))
+    await cache?.put(key, JSON.stringify({ readAt, markers }), 25);
+  return markers;
+}
+
 type DeploymentRunConclusion = {
   conclusion: string | null;
   run_attempt?: number;
@@ -525,7 +579,7 @@ type DeploymentRunConclusion = {
 
 function deploymentOutcome(
   run: DeploymentRunConclusion,
-  markers: { name: string; created_at?: string | null }[],
+  markers: DeploymentMarker[],
   states?: string[],
   expected?: number,
 ): DeploymentOutcome | undefined {
@@ -564,57 +618,41 @@ function deploymentOutcomeFromJobs(run: DeploymentRunConclusion, jobs: Deploymen
 async function historyOutcomeFromJobs(
   { client, owner, repo }: ReturnType<typeof repository>,
   run: DeploymentRunConclusion & { id: number | bigint },
-  cacheKey: string,
+  cache: ProjectCache,
 ): Promise<DeploymentOutcome> {
-  // Share the lookup across history polls after GitHub has confirmed Actions access.
-  const cache = typeof caches === "undefined" ? undefined : await caches.open("deployment-history").catch(() => undefined);
-  const cached = await cache?.match(cacheKey).catch(() => undefined);
-  if (cached) return (await cached.text()) as DeploymentOutcome;
+  const key = "deployment-job-outcome/" + run.id + "/" + (run.run_attempt ?? 1);
+  const cached = await cache?.match(key);
+  const saved = await cached?.text().catch(() => undefined);
+  if (saved) return saved as DeploymentOutcome;
   const response = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", {
     owner, repo, run_id: Number(run.id), filter: "latest", per_page: 100,
   }).catch(() => undefined);
-  if (!response) return "workflow_complete";
-  const outcome = (response.headers.link?.includes('rel="next"')
-    ? undefined : deploymentOutcomeFromJobs(run, response.data.jobs)) ?? "workflow_complete";
-  await cache?.put(cacheKey, new Response(outcome, { headers: { "Cache-Control": "max-age=300" } })).catch(() => undefined);
-  return outcome;
+  const outcome = response && !response.headers.link?.includes('rel="next"')
+    ? deploymentOutcomeFromJobs(run, response.data.jobs)
+    : undefined;
+  if (outcome && outcome !== "workflow_complete") await cache?.put(key, outcome, 300);
+  return outcome ?? "workflow_complete";
 }
 
 app.get("/api/deployments", async (c) => {
   const page = numberSchema.parse(c.req.query("page") ?? 1);
   const target = repository(c);
-  const { owner, repo, client } = target;
-  const [runs, byRevision, artifacts] = await Promise.all([
-    client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
-      owner,
-      repo,
-      workflow_id: "deploy.yml",
-      branch: defaultBranch,
-      per_page: 30,
-      page,
-      exclude_pull_requests: true,
-    }),
+  const cache = await openProjectCache(c);
+  const runsRequest = deploymentRuns(target, page);
+  const [runs, byRevision, markers] = await Promise.all([
+    runsRequest,
     deploymentPulls(target),
-    Promise.all([...outcomeArtifacts.keys()].map(name => client.request("GET /repos/{owner}/{repo}/actions/artifacts", {
-      owner, repo, name, per_page: 100,
-    }).then(({ data }) => data.artifacts, () => []))),
+    deploymentMarkers(target, cache, runsRequest),
   ]);
-  const markers = artifacts.flat();
-  const byRun = new Map<number, typeof markers>();
+  const byRun = new Map<string, DeploymentMarker[]>();
   for (const artifact of markers) {
-    const id = Number(artifact.workflow_run?.id);
-    const group = byRun.get(id);
+    const group = byRun.get(artifact.runId);
     if (group) group.push(artifact);
-    else byRun.set(id, [artifact]);
+    else byRun.set(artifact.runId, [artifact]);
   }
   const history = await Promise.all(runs.data.workflow_runs.map(async (run) => {
-    let outcome = run.status === "completed" ? deploymentOutcome(run, byRun.get(Number(run.id)) ?? []) : undefined;
-    if (outcome === "workflow_complete") {
-      const key = new URL(`/api/deployments/${run.id}/job-outcome`, c.req.url);
-      key.searchParams.set("project", c.get("project").id);
-      key.searchParams.set("attempt", String(run.run_attempt ?? 1));
-      outcome = await historyOutcomeFromJobs(target, run, key.href);
-    }
+    let outcome = run.status === "completed" ? deploymentOutcome(run, byRun.get(String(run.id)) ?? []) : undefined;
+    if (outcome === "workflow_complete") outcome = await historyOutcomeFromJobs(target, run, cache);
     return {
       id: run.id,
       revision: run.head_sha,

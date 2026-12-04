@@ -71,6 +71,32 @@ function mockGitHub(t, handle) {
   return calls;
 }
 
+function mockProjectCache(t) {
+  const entries = new Map();
+  const cache = {
+    async match(key) {
+      const entry = entries.get(key);
+      if (entry && entry.expiresAt > Date.now()) return new Response(entry.body);
+    },
+    async put(key, response) {
+      const ttl = Number(response.headers.get("Cache-Control").match(/^max-age=(\d+)$/)?.[1]);
+      assert.ok(ttl > 0);
+      const body = await response.arrayBuffer();
+      entries.set(key, { body, expiresAt: Date.now() + ttl * 1000 });
+    },
+  };
+  const original = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { open: async () => cache },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "caches", original);
+    else delete globalThis.caches;
+  });
+  return cache;
+}
+
 test("bind verifies private layout and rejects stale tabs and changed visibility before repository operations", async (t) => {
   let visibility = "public";
   let layout = { tree: [] };
@@ -279,6 +305,82 @@ test("deployment history follows workflow run pages and stops at the last page",
   assert.equal(last.runs[0].id, 2);
   assert.equal((await request("deployments?page=0", undefined, "9")).status, 400);
   assert.deepEqual(pages, ["1", "2"]);
+});
+
+test("deployment history shares markers across pages and refreshes them when a run completes", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  mockProjectCache(t);
+  const run = {
+    id: 52, head_sha: "a".repeat(40), display_title: "Example deployment",
+    status: "completed", conclusion: "success", run_attempt: 1,
+    created_at: new Date(now - 60_000).toISOString(),
+    run_started_at: new Date(now - 60_000).toISOString(),
+    updated_at: new Date(now - 30_000).toISOString(),
+  };
+  const verified = "deployment-outcome-verified";
+  const missingEnv = "deployment-outcome-missing_env";
+  const artifact = (name, created_at) => ({ name, created_at, workflow_run: { id: run.id } });
+  const markers = [artifact(verified, run.updated_at)];
+  let denyActions = false;
+  let failOneList = false;
+  const calls = mockGitHub(t, (key, _body, url) => {
+    if (key.endsWith("/actions/artifacts")) {
+      const name = url.searchParams.get("name");
+      if (failOneList && name === missingEnv) return { status: 503 };
+      return { artifacts: markers.filter(marker => marker.name === name) };
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "POST /graphql": { data: { repository: { pullRequests: { nodes: [] } } } },
+      "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": denyActions
+        ? { status: 403 } : { workflow_runs: [run] },
+      "GET /repos/tester/lab/actions/runs/52/jobs": { jobs: [] },
+    })[key];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const read = async (outcome, page = 1) => {
+    const response = await request("deployments?page=" + page, undefined, "9");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal((await response.json()).runs[0].outcome, outcome);
+  };
+  const artifactCalls = () => calls.filter(key => key.endsWith("/actions/artifacts")).length;
+
+  await read("verified");
+  assert.equal(artifactCalls(), 6);
+  now += 10_000;
+  await read("verified", 2);
+  assert.equal(artifactCalls(), 6);
+
+  denyActions = true;
+  assert.equal((await request("deployments", undefined, "9")).status, 403);
+  assert.equal(artifactCalls(), 6);
+  denyActions = false;
+
+  run.status = "in_progress";
+  run.conclusion = null;
+  run.run_attempt = 2;
+  run.run_started_at = new Date(now).toISOString();
+  await read(undefined);
+  assert.equal(artifactCalls(), 6);
+  now += 5_000;
+  run.status = "completed";
+  run.conclusion = "success";
+  run.updated_at = new Date(now - 2_000).toISOString();
+  markers.push(artifact(missingEnv, run.updated_at));
+  await read("missing_env");
+  assert.equal(artifactCalls(), 12);
+
+  now += 26_000;
+  failOneList = true;
+  await read("workflow_complete");
+  assert.equal(artifactCalls(), 18);
+  failOneList = false;
+  await read("missing_env");
+  assert.equal(artifactCalls(), 24);
 });
 
 test("create seeds only a new private project and resumes after environment setup fails", async (t) => {
@@ -774,6 +876,7 @@ test("deployment history distinguishes a workflow completed while waiting for en
 });
 
 test("deployment history confirms a verified host when the workflow omitted its outcome artifact", async (t) => {
+  mockProjectCache(t);
   const revision = "a".repeat(40);
   const result = { host: "node", revision, observedAt: "2026-12-02T08:21:04Z", state: "verified", environmentFiles: [] };
   const run = {
@@ -786,7 +889,7 @@ test("deployment history confirms a verified host when the workflow omitted its 
   }, { id: 2, name: "Record deployment outcome", conclusion: "success" }];
   const artifacts = [{ id: 15, name: "deployment-node-1", expired: false }];
   const report = zipSync({ "deployment-result.json": new TextEncoder().encode(JSON.stringify(result)) });
-  mockGitHub(t, key => ({
+  const calls = mockGitHub(t, key => ({
     "GET /repos/tester/lab": meta,
     "GET /repos/tester/lab/git/trees/main": tree,
     "POST /graphql": { data: { repository: { pullRequests: { nodes: [] } } } },
@@ -804,6 +907,8 @@ test("deployment history confirms a verified host when the workflow omitted its 
   const detail = async () => (await request("deployments/52", undefined, "9")).json();
 
   assert.equal(await history(), "verified");
+  assert.equal(await history(), "verified");
+  assert.equal(calls.filter(key => key.endsWith("/runs/52/jobs")).length, 1);
   const verified = await detail();
   assert.deepEqual(verified.results, [result]);
   assert.equal(verified.outcome, "verified");
