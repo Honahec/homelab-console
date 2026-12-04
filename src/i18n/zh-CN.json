@@ -178,6 +178,7 @@
     "currentIsLive": "{{current}} 已上线。",
     "refreshToUseTheNewVersion": "刷新并使用新版",
     "noUpdatesAvailable": "当前没有可安装的更新。",
+    "loadingReleaseNotes": "正在加载发布说明…",
     "releaseNotesForTag": "{{tag}} 发布说明 ↗",
     "breakingChanges": "此次升级包含破坏性变更。请先阅读上方的迁移步骤。",
     "createAPullRequestInProjectname": "在 {{projectName}} 创建 Pull Request",

@@ -180,6 +180,7 @@
     "currentIsLive": "{{current}} is live.",
     "refreshToUseTheNewVersion": "Refresh to use the new version",
     "noUpdatesAvailable": "No updates available.",
+    "loadingReleaseNotes": "Loading release notes…",
     "releaseNotesForTag": "Release notes for {{tag}} ↗",
     "breakingChanges": "This upgrade includes breaking changes. Read the migration steps above.",
     "createAPullRequestInProjectname": "Create a pull request in {{projectName}}",

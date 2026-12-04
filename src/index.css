@@ -154,6 +154,65 @@
   --sidebar-ring: var(--ring);
 }
 
+@layer components {
+  .release-notes {
+    @apply min-w-0 wrap-anywhere;
+  }
+
+  .release-notes > * + *,
+  .release-notes li > :is(p, ul, ol, blockquote, pre) + * {
+    @apply mt-2;
+  }
+
+  .release-notes :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-semibold;
+  }
+
+  .release-notes ul {
+    @apply list-disc pl-5;
+  }
+
+  .release-notes ol {
+    @apply list-decimal pl-5;
+  }
+
+  .release-notes li + li {
+    @apply mt-1;
+  }
+
+  .release-notes .task-list-item {
+    @apply list-none;
+  }
+
+  .release-notes input[type="checkbox"] {
+    @apply mr-1;
+  }
+
+  .release-notes a {
+    @apply underline underline-offset-2;
+  }
+
+  .release-notes a:focus-visible {
+    @apply rounded-xs outline-2 outline-offset-2 outline-ring;
+  }
+
+  .release-notes blockquote {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+
+  .release-notes :not(pre) > code {
+    @apply rounded bg-muted px-1 py-0.5 text-sm;
+  }
+
+  .release-notes pre {
+    @apply overflow-x-auto rounded-md bg-muted p-3 text-sm;
+  }
+
+  .release-notes :is(th, td) {
+    @apply border-b px-2 py-1.5 text-start;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;}

@@ -2,7 +2,7 @@ import { Tag } from "lucide-react";
 import { MessageError } from "@/i18n/message-error";
 import { releaseNotes } from "./i18n/release-notes";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,14 @@ type Status = {
   releases: { tag: string; notes: string }[];
 };
 const project = "https://github.com/Honahec/homelab-console";
+const ReleaseNotes = lazy(() =>
+  import("./ReleaseNotes").catch(() => ({
+    // A tab opened before a console rollout may no longer have its renderer chunk.
+    default: ({ notes, language }: { notes: string; language: string }) => (
+      <div className="wrap-anywhere whitespace-pre-wrap">{releaseNotes(notes, language)}</div>
+    ),
+  })),
+);
 
 function DeploymentProgress({ deployment }: { deployment: ConsoleDeployment }) {
   const { t } = useTranslation();
@@ -193,108 +201,100 @@ export function ConsoleUpdate({ projectName, compact }: { projectName: string; c
         )}
         {!reload && info?.deployment && <DeploymentProgress deployment={info.deployment} />}
         {!reload && info && !available && <p>{t("updates.noUpdatesAvailable")}</p>}
-        {info?.releases.map(({ tag, notes }) => (
-          <section key={tag} className="grid gap-2 text-base/6">
-            <a
-              className="font-medium underline"
-              href={project + "/releases/tag/" + tag}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("updates.releaseNotesForTag", { tag })}
-            </a>
-            <ul className="grid list-disc gap-1 pl-5">
-              {releaseNotes(notes, i18n.language)
-                .trim()
-                .split(/\n(?=[-*] )/)
-                .map((line, i) => (
-                  <li key={i} className="whitespace-pre-line">
-                    {line
-                      .trim()
-                      .replace(/^[-*] /, "")
-                      .replaceAll("**", "")}
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
-        {!reload && available && info && !info.deployment && (
-          <>
-            {info.breaking && (
-              <Alert>
-                <AlertDescription>{t("updates.breakingChanges")}</AlertDescription>
-              </Alert>
-            )}
-            {info.managed ? (
-              <>
-                {(info.deploymentFiles || info.breaking) && (
-                  <FieldGroup className="gap-4">
-                    {info.deploymentFiles && (
-                      <Field orientation="horizontal">
-                        <Checkbox
-                          id="include-starter"
-                          aria-describedby="private-pr-action"
-                          checked={includeStarter}
-                          disabled={update.isPending}
-                          onCheckedChange={setIncludeStarter}
-                        />
-                        <FieldContent>
-                          <FieldLabel htmlFor="include-starter">
-                            {t("updates.createAPullRequestInProjectname", { projectName })}
-                          </FieldLabel>
-                          <FieldDescription id="private-pr-action">
-                            {t(includeStarter ? "updates.migrationBeforeUpgrade" : "updates.migrationAfterUpgrade")}
-                          </FieldDescription>
-                        </FieldContent>
-                      </Field>
-                    )}
-                    {info.breaking && (
-                      <Field orientation="horizontal">
-                        <Checkbox
-                          id="acknowledge-breaking"
-                          checked={acknowledged === info.latest}
-                          disabled={update.isPending}
-                          onCheckedChange={checked => setAcknowledged(checked ? info.latest : "")}
-                        />
-                        <FieldLabel htmlFor="acknowledge-breaking">
-                          {t("updates.iHaveReadTheMigrationStepsAndAm")}
-                        </FieldLabel>
-                      </Field>
-                    )}
-                  </FieldGroup>
-                )}
-                <Button
-                  disabled={
-                    status.isFetching ||
-                    status.isError ||
-                    !!info.deploymentError ||
-                    update.isPending ||
-                    (info.breaking && acknowledged !== info.latest)
-                  }
-                  onClick={() => update.mutate(info.latest)}
+        <Suspense fallback={<p role="status">{t("updates.loadingReleaseNotes")}</p>}>
+          {info?.releases.map(({ tag, notes }) => (
+            <section key={tag} className="grid min-w-0 gap-2 text-base/6">
+              <h3 className="font-medium">
+                <a
+                  className="underline"
+                  href={project + "/releases/tag/" + tag}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  {starter.isPending
-                    ? t("updates.checkingPrivateChanges")
-                    : update.isPending
-                      ? t("updates.updatingDeploymentBranch")
-                      : t("updates.confirmUpdateToLatest", { latest: info.latest })}
-                </Button>
-              </>
-            ) : (
-              <a
-                className="underline"
-                href={
-                  project +
-                  (i18n.language === "zh-CN"
-                    ? "/blob/latest/docs/setup.zh.md#更新已安装的控制台"
-                    : "/blob/latest/docs/setup.md#update-an-installed-console")
-                }
-              >
-                {t("updates.updateInstructions")}
-              </a>
-            )}
-          </>
-        )}
+                  {t("updates.releaseNotesForTag", { tag })}
+                </a>
+              </h3>
+              <ReleaseNotes notes={notes} language={i18n.language} project={project} tag={tag} />
+            </section>
+          ))}
+          {!reload && available && info && !info.deployment && (
+            <>
+              {info.breaking && (
+                <Alert>
+                  <AlertDescription>{t("updates.breakingChanges")}</AlertDescription>
+                </Alert>
+              )}
+              {info.managed ? (
+                <>
+                  {(info.deploymentFiles || info.breaking) && (
+                    <FieldGroup className="gap-4">
+                      {info.deploymentFiles && (
+                        <Field orientation="horizontal">
+                          <Checkbox
+                            id="include-starter"
+                            aria-describedby="private-pr-action"
+                            checked={includeStarter}
+                            disabled={update.isPending}
+                            onCheckedChange={setIncludeStarter}
+                          />
+                          <FieldContent>
+                            <FieldLabel htmlFor="include-starter">
+                              {t("updates.createAPullRequestInProjectname", { projectName })}
+                            </FieldLabel>
+                            <FieldDescription id="private-pr-action">
+                              {t(includeStarter ? "updates.migrationBeforeUpgrade" : "updates.migrationAfterUpgrade")}
+                            </FieldDescription>
+                          </FieldContent>
+                        </Field>
+                      )}
+                      {info.breaking && (
+                        <Field orientation="horizontal">
+                          <Checkbox
+                            id="acknowledge-breaking"
+                            checked={acknowledged === info.latest}
+                            disabled={update.isPending}
+                            onCheckedChange={checked => setAcknowledged(checked ? info.latest : "")}
+                          />
+                          <FieldLabel htmlFor="acknowledge-breaking">
+                            {t("updates.iHaveReadTheMigrationStepsAndAm")}
+                          </FieldLabel>
+                        </Field>
+                      )}
+                    </FieldGroup>
+                  )}
+                  <Button
+                    disabled={
+                      status.isFetching ||
+                      status.isError ||
+                      !!info.deploymentError ||
+                      update.isPending ||
+                      (info.breaking && acknowledged !== info.latest)
+                    }
+                    onClick={() => update.mutate(info.latest)}
+                  >
+                    {starter.isPending
+                      ? t("updates.checkingPrivateChanges")
+                      : update.isPending
+                        ? t("updates.updatingDeploymentBranch")
+                        : t("updates.confirmUpdateToLatest", { latest: info.latest })}
+                  </Button>
+                </>
+              ) : (
+                <a
+                  className="underline"
+                  href={
+                    project +
+                    (i18n.language === "zh-CN"
+                      ? "/blob/latest/docs/setup.zh.md#更新已安装的控制台"
+                      : "/blob/latest/docs/setup.md#update-an-installed-console")
+                  }
+                >
+                  {t("updates.updateInstructions")}
+                </a>
+              )}
+            </>
+          )}
+        </Suspense>
         <Button
           variant="outline"
           aria-busy={status.isFetching}
