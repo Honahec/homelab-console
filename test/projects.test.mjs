@@ -875,6 +875,72 @@ test("deployment history distinguishes a workflow completed while waiting for en
   assert.deepEqual(detail.results, [result]);
 });
 
+test("completed deployment reports are reused while the current artifact and Actions access are verified", async (t) => {
+  mockProjectCache(t);
+  const revision = "a".repeat(40);
+  const run = {
+    id: 52, head_sha: revision, status: "completed", conclusion: "success", run_attempt: 1,
+    path: ".github/workflows/deploy.yml", created_at: "2026-12-02T08:10:00Z",
+  };
+  const result = { host: "node", revision, observedAt: "2026-12-02T08:20:04Z", state: "verified", environmentFiles: [] };
+  const artifact = { name: "deployment-node-1", id: 15, expired: false };
+  let denyArtifactList = false;
+  let corruptReport = true;
+  const calls = mockGitHub(t, key => {
+    if (key.endsWith("/zip"))
+      return corruptReport
+        ? new Response(zipSync({ "deployment-result.json": new TextEncoder().encode("{}") }))
+        : new Response(zipSync({ "deployment-result.json": new TextEncoder().encode(JSON.stringify(result)) }));
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/actions/runs/52": run,
+      "GET /repos/tester/lab/actions/runs/52/jobs": { total_count: 0, jobs: [] },
+      "GET /repos/tester/lab/actions/runs/52/artifacts": denyArtifactList
+        ? { status: 403 } : { total_count: 1, artifacts: [artifact] },
+      ["GET /repos/tester/lab/commits/" + revision + "/pulls"]: [],
+    })[key];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const detail = async () => {
+    const response = await request("deployments/52", undefined, "9");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    return response.json();
+  };
+  const zipCalls = () => calls.filter(key => key.endsWith("/zip")).length;
+
+  assert.equal((await detail()).reportError.code, "artifactUnavailable");
+  corruptReport = false;
+  assert.deepEqual((await detail()).results, [result]);
+  assert.deepEqual((await detail()).results, [result]);
+  assert.equal(zipCalls(), 2);
+
+  denyArtifactList = true;
+  assert.equal((await request("deployments/52", undefined, "9")).status, 403);
+  denyArtifactList = false;
+  artifact.expired = true;
+  assert.deepEqual((await detail()).results, []);
+  assert.equal(zipCalls(), 2);
+
+  run.run_attempt = 2;
+  artifact.expired = false;
+  assert.deepEqual((await detail()).results, []);
+  artifact.name = "deployment-node-2";
+  artifact.id = 32;
+  result.state = "missing_env";
+  run.status = "in_progress";
+  assert.deepEqual((await detail()).results, [result]);
+  assert.deepEqual((await detail()).results, [result]);
+  assert.equal(zipCalls(), 4);
+  run.status = "completed";
+  assert.deepEqual((await detail()).results, [result]);
+  assert.deepEqual((await detail()).results, [result]);
+  assert.equal(zipCalls(), 5);
+  assert.equal(calls.filter(key => key.endsWith("/runs/52/artifacts")).length, 10);
+});
+
 test("deployment history confirms a verified host when the workflow omitted its outcome artifact", async (t) => {
   mockProjectCache(t);
   const revision = "a".repeat(40);

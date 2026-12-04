@@ -777,6 +777,7 @@ app.get("/api/deployments/:id", async (c) => {
   const target = repository(c);
   const { owner, repo, client } = target;
   const run = await deploymentRun(target, run_id);
+  const attempt = run.run_attempt ?? 1;
   const [jobs, artifacts, pulls] = await Promise.all([
     client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
     client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
@@ -797,19 +798,30 @@ app.get("/api/deployments/:id", async (c) => {
   const previewRequest = run.status === "completed" && firstFailed
     ? jobOutput(target, firstFailed, c.get("session").token, true).catch(() => undefined)
     : undefined;
+  const reportCache = run.status === "completed" ? await openProjectCache(c) : undefined;
   const reports = await Promise.allSettled(
     artifacts
       .filter(
         (entry) =>
           entry.name.startsWith("deployment-") &&
-          entry.name.endsWith("-" + run.run_attempt) &&
+          entry.name.endsWith("-" + attempt) &&
           !entry.expired,
       )
-      .map(async (entry) =>
-        deployResult.parse(
+      .map(async (entry) => {
+        // The current artifact list confirms Actions access and that this report is still available.
+        const key = "deployment-report/" + run_id + "/" + attempt + "/" + entry.id;
+        const cached = await reportCache?.match(key);
+        const saved = await cached?.json<unknown>().then(
+          data => deployResult.safeParse(data).data, () => undefined,
+        );
+        if (saved) return saved;
+
+        const report = deployResult.parse(
           await readArtifact(target, entry.id, "deployment-result.json", c.get("session").token),
-        ),
-      ),
+        );
+        await reportCache?.put(key, JSON.stringify(report), 300);
+        return report;
+      }),
   );
   const preview = await previewRequest;
   if (run.conclusion === "failure" || run.conclusion === "timed_out") {
@@ -843,7 +855,7 @@ app.get("/api/deployments/:id", async (c) => {
   if (outcome === "workflow_complete") outcome = deploymentOutcomeFromJobs(run, jobs) ?? outcome;
   return c.json({
     outcome,
-    attempt: run.run_attempt ?? 1,
+    attempt,
     conclusion: run.conclusion,
     canCancel: run.head_branch === defaultBranch && run.status !== "completed",
     status: run.status,
