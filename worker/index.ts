@@ -165,7 +165,14 @@ app.get("/api/images/resolve", async (c) => {
 
 app.get("/api/config", async (c) => {
   const { owner, repo, client } = repository(c);
+  // Read the current ref with the caller's Contents permission before using its snapshot.
   const revision = await mainRevision(client, owner, repo);
+  const cache = await openProjectCache(c);
+  const key = "config/" + revision;
+  const headers = { "Content-Type": "application/json" };
+  const cached = await cache?.match(key);
+  if (cached?.body) return c.body(cached.body, { headers });
+
   const { data } = await client.request("GET /repos/{owner}/{repo}/contents/{path}", {
     owner,
     repo,
@@ -194,7 +201,9 @@ app.get("/api/config", async (c) => {
       return [path, fileText(file.content)] as const;
     }),
   );
-  return c.json({ revision, files: Object.fromEntries(files) });
+  const snapshot = JSON.stringify({ revision, files: Object.fromEntries(files) });
+  await cache?.put(key, snapshot, 900);
+  return c.body(snapshot, { headers });
 });
 
 app.get("/api/changes", async (c) => {

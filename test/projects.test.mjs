@@ -139,8 +139,10 @@ test("GitHub JSON reads preserve integers outside the safe range and digit strin
   });
 });
 
-test("configuration reads preserve a host file with many encrypted initial values", async (t) => {
-  const revision = "a".repeat(40);
+test("configuration snapshots preserve encrypted values and are scoped by repository and revision", async (t) => {
+  const cache = mockProjectCache(t);
+  let revision = "a".repeat(40);
+  let denyContents = false;
   const values = Array.from({ length: 320 }, (_, index) =>
     `  EXAMPLE_${index}: "-----BEGIN AGE ENCRYPTED FILE-----\\n${"a".repeat(450)}\\n-----END AGE ENCRYPTED FILE-----\\n"\n`,
   ).join("");
@@ -151,8 +153,10 @@ test("configuration reads preserve a host file with many encrypted initial value
     "config/00-package.cue": "package homelab\n",
     "config/node.cue": "package homelab\n// 配置示例\nhosts: node: services: web: initialEnv: {\n" + values + "}\n",
   };
-  mockGitHub(t, (key, _body, url) => {
-    const file = decodeURIComponent(key).split("/contents/")[1];
+  const otherMeta = { ...meta, id: 10, name: "lab-other", full_name: "tester/lab-other" };
+  const calls = mockGitHub(t, (key, _body, url) => {
+    const path = decodeURIComponent(key);
+    const file = path.split("/contents/")[1];
     if (file) {
       assert.equal(url.searchParams.get("ref"), revision);
       if (file === "config") return Object.keys(files).filter(path => path.startsWith("config/"))
@@ -164,15 +168,50 @@ test("configuration reads preserve a host file with many encrypted initial value
     }
     return ({
       "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab-other": otherMeta,
       "GET /repos/tester/lab/git/trees/main": tree,
-      "GET /repos/tester/lab/git/ref/heads/main": { object: { sha: revision } },
-    })[decodeURIComponent(key)];
+      "GET /repos/tester/lab-other/git/trees/main": tree,
+      "GET /repos/tester/lab/git/ref/heads/main": denyContents ? { status: 403 } : { object: { sha: revision } },
+      "GET /repos/tester/lab-other/git/ref/heads/main": { object: { sha: revision } },
+    })[path];
   });
   const request = await browser();
   assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
-  const config = await request("config", undefined, "9");
-  assert.equal(config.status, 200);
-  assert.deepEqual(await config.json(), { revision, files });
+  const read = async (project = "9") => {
+    const response = await request("config", undefined, project);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.match(response.headers.get("Content-Type"), /^application\/json/);
+    assert.deepEqual(await response.json(), { revision, files });
+    return response.headers.get("X-Request-Id");
+  };
+  const contentCalls = () => calls.filter(key => key.includes("/contents/")).length;
+
+  const first = await read();
+  assert.equal(contentCalls(), 6);
+  const repeated = await read();
+  assert.equal(contentCalls(), 6);
+  assert.ok(first && repeated);
+  assert.notEqual(repeated, first);
+  assert.equal(calls.filter(key => key.includes("/git/ref/")).length, 2);
+
+  denyContents = true;
+  assert.equal((await request("config", undefined, "9")).status, 403);
+  assert.equal(contentCalls(), 6);
+  denyContents = false;
+  revision = "b".repeat(40);
+  await read();
+  assert.equal(contentCalls(), 12);
+
+  assert.equal((await request("projects/bind", { name: "tester/lab-other" })).status, 200);
+  assert.equal((await request("config", undefined, "9")).status, 409);
+  await read("10");
+  assert.equal(contentCalls(), 18);
+
+  t.mock.method(cache, "match", async () => { throw new Error("cache read failed"); });
+  t.mock.method(cache, "put", async () => { throw new Error("cache write failed"); });
+  await read("10");
+  assert.equal(contentCalls(), 24);
 });
 
 test("cancellation targets the current deployment attempt and waits for GitHub's conclusion", async (t) => {
