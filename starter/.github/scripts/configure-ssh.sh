@@ -18,25 +18,49 @@ test -s "$keyfile"
 install -d -m 700 "$ssh_dir"
 observed=$(mktemp)
 trap 'rm "$observed"' EXIT
-if ! ssh-keyscan -T 10 -p "$port" -t ed25519,ecdsa,rsa "$host" > "$observed" 2>/dev/null; then
-  ssh-keyscan -T 10 -p "$port" -t ed25519 "$host" > "$observed" 2>/dev/null
-fi
+
+scan_host_keys() {
+  ssh-keyscan -T 10 -p "$port" -t "$1" "$host" > "$observed" 2>/dev/null
+}
+
+match_pinned_key() {
+  while IFS= read -r entry; do
+    case "$entry" in ""|\#*) continue ;; esac
+    reported=$(printf '%s\n' "$entry" | ssh-keygen -l -E sha256 -f - | awk '{print $2}')
+    if [ "$reported" = "$fingerprint" ]; then
+      printf '%s\n' "$entry"
+    fi
+  done < "$observed" > "$matched"
+  test -s "$matched"
+}
+
 if [ -n "$fingerprint" ]; then
   matched=$(mktemp)
   trap 'rm "$observed" "$matched"' EXIT
-  while IFS= read -r entry; do
-    case "$entry" in ""|\#*) continue ;; esac
-    reported=$(printf '%s\n' "$entry" | ssh-keygen -lf - | awk '{print $2}')
-    if [ "$reported" = "$fingerprint" ]; then
-      printf '%s\n' "$entry" >> "$matched"
+  # Each key type opens a connection. Probe one at a time to reduce MaxStartups drops.
+  for retry_delay in 0 3; do
+    if [ "$retry_delay" -gt 0 ]; then
+      sleep "$retry_delay"
     fi
-  done < "$observed"
+    for key_type in ed25519 ecdsa rsa; do
+      if ! scan_host_keys "$key_type"; then
+        printf 'SSH host key scan returned no %s key\n' "$key_type" >&2
+        continue
+      fi
+      if match_pinned_key; then
+        break 2
+      fi
+    done
+  done
   if [ ! -s "$matched" ]; then
     echo "SSH host key fingerprint does not match" >&2
     exit 1
   fi
   install -m 600 "$matched" "$ssh_dir/known_hosts"
 else
+  if ! scan_host_keys ed25519,ecdsa,rsa; then
+    scan_host_keys ed25519
+  fi
   install -m 600 "$observed" "$ssh_dir/known_hosts"
 fi
 cat > "$ssh_dir/config" <<CONFIG
