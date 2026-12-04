@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.2
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- **Deployment history** shows host redeployments and queued change batches as **Submitted** immediately. The status updates when GitHub Actions lists the run.
+- The host page labels the action **Redeploy this host**. New manual runs identify the target host or show **Redeploy all active hosts** in the title. To get these titles in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 「部署历史」会立即将主机重新部署任务和已入队的批量变更显示为「已提交」，并在 GitHub Actions 返回运行记录后更新状态。
+- 主机页面的操作按钮改为「重新部署此主机」。新的手动运行会在标题中显示目标主机，或显示「重新部署所有启用的主机」。现有私有项目如需使用新的标题，请在升级时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.1.1
 
 <!-- private-deployment-files: true -->
