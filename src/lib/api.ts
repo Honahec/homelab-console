@@ -64,6 +64,8 @@ export interface ChangeDetail extends Change {
 export interface DeploymentSource {
   title: string;
   manual: boolean;
+  // A null host explicitly targets all active hosts.
+  host?: string | null;
   batch?: boolean;
   pull?: number;
   consoleChange?: boolean;

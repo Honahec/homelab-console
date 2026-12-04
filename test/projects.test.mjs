@@ -346,6 +346,58 @@ test("deployment history follows workflow run pages and stops at the last page",
   assert.deepEqual(pages, ["1", "2"]);
 });
 
+test("manual deployments are titled by their target independently of the revision's pull request", async (t) => {
+  const revision = "a".repeat(40);
+  const pullTitle = "Update sample configuration";
+  const cases = [
+    { title: "Redeploy host demo-edge", source: { manual: true, host: "demo-edge" } },
+    { title: "Redeploy all active hosts", source: { manual: true, host: null } },
+    { title: pullTitle, source: { title: "Manual deployment", manual: true } },
+    { title: "Merge and deploy console changes", source: { manual: true, batch: true } },
+    { title: pullTitle, event: "push", source: { manual: false, pull: 14, consoleChange: true } },
+  ];
+  const runs = cases.map(({ title, event = "workflow_dispatch" }, index) => ({
+    id: index + 50,
+    event,
+    display_title: title,
+    head_sha: revision,
+    head_commit: { message: pullTitle },
+    path: ".github/workflows/deploy.yml",
+    head_branch: "main",
+    status: "queued",
+  }));
+  const calls = mockGitHub(t, (key) => {
+    const run = runs.find(({ id }) => key === "GET /repos/tester/lab/actions/runs/" + id);
+    if (run) return run;
+    if (key.endsWith("/jobs")) return { jobs: [] };
+    if (key.endsWith("/artifacts")) return { artifacts: [], total_count: 0 };
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/actions/workflows/deploy.yml/runs": { workflow_runs: runs },
+      "POST /graphql": { data: { repository: { pullRequests: { nodes: [
+        { number: 14, title: pullTitle, headRefName: "console/hosts/demo-edge/0",
+          isCrossRepository: false, mergeCommit: { oid: revision } },
+      ] } } } },
+      ["GET /repos/tester/lab/commits/" + revision + "/pulls"]: [{
+        number: 14, title: pullTitle, merged_at: "2026-12-02T08:00:00Z", merge_commit_sha: revision,
+        base: { ref: "main", repo: { full_name: "tester/lab" } },
+        head: { ref: "console/hosts/demo-edge/0", repo: { full_name: "tester/lab" } },
+      }],
+    })[key];
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const history = await (await request("deployments", undefined, "9")).json();
+  for (const [index, { title, source }] of cases.entries()) {
+    const expected = { title, ...source };
+    assert.deepEqual(history.runs[index].source, expected);
+    const detail = await (await request("deployments/" + runs[index].id, undefined, "9")).json();
+    assert.deepEqual(detail.source, expected);
+  }
+  assert.equal(calls.filter(key => key.endsWith("/commits/" + revision + "/pulls")).length, 1);
+});
+
 test("deployment history shares markers across pages and refreshes them when a run completes", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);

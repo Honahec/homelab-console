@@ -1,5 +1,9 @@
 name: Deploy
-run-name: ${{ inputs.changes && 'Merge and deploy console changes' || github.event.head_commit.message || 'Deploy' }}
+run-name: >-
+  ${{ inputs.changes && 'Merge and deploy console changes'
+  || (github.event_name == 'workflow_dispatch' && inputs.host && format('Redeploy host {0}', inputs.host))
+  || (github.event_name == 'workflow_dispatch' && 'Redeploy all active hosts')
+  || github.event.head_commit.message || 'Deploy' }}
 
 on:
   push:

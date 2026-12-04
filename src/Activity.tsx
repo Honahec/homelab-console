@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { navigate, positiveId, useLocationParams } from "./lib/navigation";
 import {
   deploymentListKey,
@@ -23,7 +24,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -407,6 +407,14 @@ export function Changes({
   );
 }
 
+function deploymentTitle(source: DeploymentSource, t: TFunction) {
+  if (source.batch) return t("activity.batchTitle");
+  if (source.host === null) return t("activity.redeployAllHosts");
+  if (source.host) return t("activity.redeployHost", { host: source.host });
+  if (source.manual) return t("activity.manualDeployment");
+  return source.title;
+}
+
 export function Deployments({
   revision,
   onChange,
@@ -458,7 +466,7 @@ export function Deployments({
       status: "submitted",
       conclusion: null,
       createdAt: new Date(submittedAt).toISOString(),
-      source: { manual: true, batch: !target, title: target ? t("activity.deployHost", { host: target.host }) : "" },
+      source: { manual: true, batch: !target, host: target?.host, title: "" },
     })),
     ...historyRuns,
   ];
@@ -548,11 +556,10 @@ export function Deployments({
                           }
                           onClick={() => openRun(run.id)}
                         >
-                          <span className="wrap-anywhere">{run.source.batch ? t("activity.batchTitle") : run.source.title}</span>
+                          <span className="wrap-anywhere">{deploymentTitle(run.source, t)}</span>
                           <span className="flex flex-wrap gap-x-3 text-sm font-normal text-muted-foreground">
                             <span>{t("operations.run", { id: run.id })}</span>
                             {run.source.pull && <span>PR #{run.source.pull}</span>}
-                            {run.source.manual && !run.source.batch && <span>{t("activity.manualDeploymentDetail")}</span>}
                           </span>
                         </DialogTrigger>
                         <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground @2xl:hidden">
@@ -797,7 +804,7 @@ function DeploymentDetail({
       {run.data?.outcome === "superseded" && <p role="status">{t("activity.supersededDescription")}</p>}
       {run.data && source && (
         <div className="flex flex-col items-start gap-2">
-          <p className="wrap-anywhere text-base/6 font-medium">{source.batch ? t("activity.batchTitle") : source.title}</p>
+          <p className="wrap-anywhere text-base/6 font-medium">{deploymentTitle(source, t)}</p>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {consolePull ? (
               <Button variant="outline" size="sm" onClick={() => onChange(consolePull)}>
@@ -805,9 +812,6 @@ function DeploymentDetail({
               </Button>
             ) : (
               source.pull && <span>PR #{source.pull}</span>
-            )}
-            {source.manual && !source.batch && (
-              <Badge variant="secondary">{t("activity.manualDeploymentDetail")}</Badge>
             )}
             {(!source.batch || run.data.results.length > 0) && <span className="font-mono">{run.data.revision.slice(0, 7)}</span>}
           </div>

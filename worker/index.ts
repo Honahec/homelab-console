@@ -467,8 +467,17 @@ function deploymentSource(
   pull?: DeploymentPull,
 ) {
   const manual = run.event === "workflow_dispatch";
-  if (manual && run.display_title === "Merge and deploy console changes")
-    return { title: run.display_title, manual, batch: true };
+  if (manual) {
+    const title = run.display_title;
+    if (title === "Merge and deploy console changes") return { title, manual, batch: true };
+    if (title === "Redeploy all active hosts") return { title, manual, host: null };
+    const prefix = "Redeploy host ";
+    if (title?.startsWith(prefix)) {
+      const host = title.slice(prefix.length);
+      if (hostPattern.test(host)) return { title, manual, host };
+    }
+    return { title: "Manual deployment", manual };
+  }
   if (pull) {
     return {
       title: pull.title,
@@ -795,7 +804,7 @@ app.get("/api/deployments/:id", async (c) => {
       run_id,
       per_page: 100,
     }),
-    client
+    run.event === "workflow_dispatch" ? [] : client
       .request("GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls", {
         owner,
         repo,
