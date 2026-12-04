@@ -7,6 +7,7 @@ import { mergeText } from "../worker/starter-merge.ts";
 import { test } from "node:test";
 import { Hono } from "hono";
 import app from "../worker/index.ts";
+import { github } from "../worker/github.ts";
 import { createSession } from "../worker/session.ts";
 
 const origin = "https://console.example";
@@ -97,6 +98,55 @@ test("bind verifies private layout and rejects stale tabs and changed visibility
     calls.filter((key) => key.endsWith("/pulls")),
     ["GET /repos/tester/lab/pulls"],
   );
+});
+
+test("GitHub JSON reads preserve integers outside the safe range and digit strings", async (t) => {
+  mockGitHub(t, () => new Response(
+    '{ "id": 9007199254740993, "items": [-9007199254740993], "label": "9007199254740993n" }',
+    { headers: { "Content-Type": "application/json; charset=utf-8" } },
+  ));
+  const { data } = await github("test-only").request("GET /repos/{owner}/{repo}", {
+    owner: "tester", repo: "lab",
+  });
+  assert.deepEqual(data, {
+    id: 9007199254740993n, items: [-9007199254740993n], label: "9007199254740993n",
+  });
+});
+
+test("configuration reads preserve a host file with many encrypted initial values", async (t) => {
+  const revision = "a".repeat(40);
+  const values = Array.from({ length: 320 }, (_, index) =>
+    `  EXAMPLE_${index}: "-----BEGIN AGE ENCRYPTED FILE-----\\n${"a".repeat(450)}\\n-----END AGE ENCRYPTED FILE-----\\n"\n`,
+  ).join("");
+  const files = {
+    "cue.mod/module.cue": 'module: "example.com/homelab"\n',
+    "homelab-schema.cue": "package homelab\n",
+    "homelab-outputs.cue": "package homelab\n",
+    "config/00-package.cue": "package homelab\n",
+    "config/node.cue": "package homelab\n// 配置示例\nhosts: node: services: web: initialEnv: {\n" + values + "}\n",
+  };
+  mockGitHub(t, (key, _body, url) => {
+    const file = decodeURIComponent(key).split("/contents/")[1];
+    if (file) {
+      assert.equal(url.searchParams.get("ref"), revision);
+      if (file === "config") return Object.keys(files).filter(path => path.startsWith("config/"))
+        .map(path => ({ name: path.slice("config/".length), path, type: "file" }));
+      return {
+        type: "file", encoding: "base64",
+        content: Buffer.from(files[file]).toString("base64").replace(/.{60}/g, "$&\n"),
+      };
+    }
+    return ({
+      "GET /repos/tester/lab": meta,
+      "GET /repos/tester/lab/git/trees/main": tree,
+      "GET /repos/tester/lab/git/ref/heads/main": { object: { sha: revision } },
+    })[decodeURIComponent(key)];
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const config = await request("config", undefined, "9");
+  assert.equal(config.status, 200);
+  assert.deepEqual(await config.json(), { revision, files });
 });
 
 test("cancellation targets the current deployment attempt and waits for GitHub's conclusion", async (t) => {

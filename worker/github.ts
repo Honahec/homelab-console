@@ -2,6 +2,8 @@ import { ConsoleError } from "./console-error.ts";
 import { endpointPermission, githubDenial } from "./github-diagnostics.ts";
 import { Octokit } from "@octokit/core";
 import { paginateRest } from "@octokit/plugin-paginate-rest";
+import { parse as parseContentType } from "content-type";
+import { JSONParse } from "json-with-bigint";
 import type { Context } from "hono";
 import type { Environment } from "./session.ts";
 
@@ -11,9 +13,39 @@ export const hostPattern = /^(?=.{1,32}$)[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const branchPrefix = "console/";
 export const protectedFiles = new Set(["schema.cue", "outputs.cue"]);
 const GitHubClient = Octokit.plugin(paginateRest);
+// An integer outside JavaScript's safe range needs at least 16 decimal digits.
+const mayContainLargeInteger = /(?:^|[[:,])\s*-?\d{16,}\s*(?=[,\]}]|$)/;
+
+async function readGitHubBody(stream: ReadableStream | null, contentType?: string) {
+  const body = new Response(stream);
+  if (!contentType) return body.text().catch(() => "");
+  const { type, parameters } = parseContentType(contentType);
+  if (type === "application/json" || type === "application/scim+json") {
+    const text = await body.text().catch(() => "");
+    try {
+      // Octokit's BigInt reviver walks every property. Most GitHub payloads only need native JSON parsing.
+      return mayContainLargeInteger.test(text) ? JSONParse(text) : JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+  if (type.startsWith("text/") || (type !== "application/octet-stream" && parameters.charset?.toLowerCase() === "utf-8"))
+    return body.text().catch(() => "");
+  return body.arrayBuffer().catch(() => new ArrayBuffer(0));
+}
 
 export function github(token: string) {
   const client = new GitHubClient({ auth: token, request: { fetch: globalThis.fetch.bind(globalThis) } });
+  client.hook.wrap("request", async (request, options) => {
+    if (options.request.parseSuccessResponseBody === false) return request(options);
+    const response = await request({
+      ...options,
+      request: { ...options.request, parseSuccessResponseBody: false },
+    });
+    if (response.data === null || response.data instanceof ReadableStream)
+      response.data = await readGitHubBody(response.data, response.headers["content-type"]);
+    return response;
+  });
   client.hook.error("request", (error, options) => {
     if ("status" in error && typeof error.status === "number") {
       const response = error as { response?: { headers?: Record<string, string> } };
@@ -40,7 +72,12 @@ export async function mainRevision(client: Octokit, owner: string, repo: string)
 }
 
 export function fileText(encoded: string) {
-  return new TextDecoder().decode(Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0)));
+  const decoded = atob(encoded);
+  const bytes = new Uint8Array(decoded.length);
+  for (let index = 0; index < bytes.length; index++) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 export function base64(text: string) {
