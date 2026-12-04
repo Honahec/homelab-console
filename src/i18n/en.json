@@ -438,7 +438,6 @@
     "unstagedConflict": "Copy your edits, clear the unstaged input, and edit the updated configuration.",
     "discardUnstaged": "Clear unstaged input",
     "noServersRegistered": "No servers registered.",
-    "redeployMergedConfiguration": "Redeploy merged configuration",
     "selectServer": "Select server",
     "awaitingInitialization": "Awaiting initialization",
     "retiring": "Retiring",

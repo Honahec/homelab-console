@@ -131,7 +131,7 @@ export function Workspace({
             disabled={deploying || host.metadata.lifecycle !== "active"}
           >
             <Terminal data-icon="inline-start" />
-            {t("workspace.redeployMergedConfiguration")}
+            {t("workspace.redeployThisHost")}
           </Button>
         </div>
       </div>
