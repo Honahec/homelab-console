@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.1.1
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- **Deployment history** can recover verified results from completed jobs when the deployment summary is missing. The Starter now also records the outcome of single-host deployments. To apply the workflow fix to an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+- The console reuses CUE snapshots and completed deployment results, reduces Worker CPU usage when reading GitHub data, and loads host status faster.
+- The **Console update** dialog renders release notes as Markdown, including links, code blocks and tables.
+
+### 中文
+
+- 「部署历史」在缺少汇总报告时，可从已完成的作业中恢复已验证的部署结果。Starter 现可记录单主机部署的结果。现有私有项目如需应用工作流修复，请在升级时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+- 控制台复用 CUE 配置快照和已完成的部署结果，降低读取 GitHub 数据时的 Worker CPU 用量，并加快主机状态加载。
+- 「控制台更新」弹窗支持以 Markdown 显示版本说明，包括链接、代码块和表格。
+
 ## v3.1.0
 
 <!-- private-deployment-files: false -->
