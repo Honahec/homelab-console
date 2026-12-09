@@ -1128,17 +1128,18 @@ function ServiceEditor({
                     value={source}
                     onChange={(event) => updateImage("source", event.target.value)}
                     aria-invalid={Boolean(imageErrors.source)}
-                    aria-describedby={imageErrors.source ? "image-source-feedback" : undefined}
+                    aria-describedby={latest || imageErrors.source ? "image-source-feedback" : undefined}
                     className="font-mono"
                   />
                   {latest && (
                     <ResolveLatestImage
+                      id="image-source-feedback"
                       key={source.trim()}
                       source={source.trim()}
                       onResolved={(value) => updateImage("source", value)}
                     />
                   )}
-                  {imageErrors.source && (
+                  {!latest && imageErrors.source && (
                     <FieldError id="image-source-feedback">{t(imageErrors.source)}</FieldError>
                   )}
                 </Field>
@@ -1416,9 +1417,15 @@ function NewService({
                 required
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
+                aria-describedby={latest ? "new-source-feedback" : undefined}
               />
               {latest && (
-                <ResolveLatestImage key={source.trim()} source={source.trim()} onResolved={setSource} />
+                <ResolveLatestImage
+                  id="new-source-feedback"
+                  key={source.trim()}
+                  source={source.trim()}
+                  onResolved={setSource}
+                />
               )}
             </Field>
             <Field>

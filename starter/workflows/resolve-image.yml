@@ -1,0 +1,54 @@
+name: Resolve GHCR image
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: GHCR image reference with the latest tag
+        type: string
+        required: true
+
+permissions:
+  packages: read
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment:
+      name: production
+      deployment: false
+    steps:
+      - name: Read the image digest
+        env:
+          IMAGE_SOURCE: ${{ inputs.source }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
+        run: |
+          set -euo pipefail
+          part='[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*'
+          if [[ ${#IMAGE_SOURCE} -gt 262 || ! "$IMAGE_SOURCE" =~ ^ghcr\.io/$part(/$part)+:latest$ ]]; then
+            echo "::error::Enter a GHCR image reference with the latest tag."
+            exit 1
+          fi
+
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | timeout 30s docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+          unset GHCR_TOKEN
+
+          digest=$(timeout 30s docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE_SOURCE")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::GHCR did not return a SHA-256 digest."
+            exit 1
+          fi
+          jq -n --arg source "$IMAGE_SOURCE" --arg digest "$digest" '{source: $source, digest: $digest}' > "$RUNNER_TEMP/image-resolution.json"
+      - name: Return the image digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-resolution-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image-resolution.json
+          if-no-files-found: error
+          retention-days: 1

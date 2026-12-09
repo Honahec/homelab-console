@@ -71,6 +71,84 @@ function mockGitHub(t, handle) {
   return calls;
 }
 
+test("private GHCR lookups dispatch in the bound project and pin only the matching result", async (t) => {
+  const source = "ghcr.io/example/private-api:latest";
+  const digest = "sha256:" + "a".repeat(64);
+  const workflow = ".github/workflows/resolve-image.yml";
+  const dispatch = "POST /repos/tester/lab/actions/workflows/resolve-image.yml/dispatches";
+  const run = { path: workflow, head_branch: "main", event: "workflow_dispatch", run_attempt: 2, status: "queued", conclusion: null };
+  let workflowAvailable = true;
+  let runVisible = false;
+  const calls = mockGitHub(t, (key, body, url) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /token") {
+      assert.equal(url.origin, "https://ghcr.io");
+      return new Response(null, { status: 403 });
+    }
+    if (key === dispatch) {
+      assert.deepEqual(body, { ref: "main", inputs: { source } });
+      return workflowAvailable ? { workflow_run_id: 97 } : { status: 404, message: "Not Found" };
+    }
+    if (key === "GET /repos/tester/lab/actions/runs/97")
+      return runVisible ? run : { status: 404, message: "Not Found" };
+    if (key === "GET /repos/tester/lab/actions/runs/97/artifacts") {
+      assert.equal(url.searchParams.get("name"), "image-resolution-2");
+      return { artifacts: [{ id: 24, name: "image-resolution-2", expired: false }] };
+    }
+    if (key === "GET /repos/tester/lab/actions/artifacts/24/zip")
+      return new Response(zipSync({ "image-resolution.json": Buffer.from(JSON.stringify({ source, digest })) }));
+  });
+
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  assert.equal((await request("images/resolve", { source }, "8")).status, 409);
+  assert.equal(calls.includes(dispatch), false);
+  assert.equal((await request("images/resolve", { source: "ghcr.io/../api:latest" }, "9")).status, 400);
+  assert.equal(calls.includes(dispatch), false);
+
+  const started = await request("images/resolve", { source }, "9");
+  assert.equal(started.status, 202);
+  assert.deepEqual(await started.json(), { id: 97 });
+  const poll = (image = source) => request("images/resolve/97?source=" + encodeURIComponent(image), undefined, "9");
+  assert.equal((await poll()).status, 202);
+  runVisible = true;
+  assert.equal((await poll()).status, 202);
+  run.status = "completed";
+  run.conclusion = "failure";
+  assert.equal((await (await poll()).json()).code, "ghcrImageUnavailable");
+  run.conclusion = "success";
+  run.path = ".github/workflows/deploy.yml";
+  assert.equal((await poll()).status, 404);
+  assert.equal(calls.includes("GET /repos/tester/lab/actions/runs/97/artifacts"), false);
+  run.path = workflow;
+  assert.equal((await poll("ghcr.io/example/other:latest")).status, 502);
+  assert.deepEqual(await (await poll()).json(), { source: "ghcr.io/example/private-api@" + digest });
+
+  workflowAvailable = false;
+  const missing = await request("images/resolve", { source }, "9");
+  assert.equal(missing.status, 409);
+  assert.equal((await missing.json()).code, "imageLookupWorkflowUnavailable");
+});
+
+test("public GHCR lookups return the registry digest without a workflow run", async (t) => {
+  const name = "ghcr.io/example/public-api";
+  const digest = "sha256:" + "a".repeat(64);
+  const calls = mockGitHub(t, (key) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /token") return { token: "example" };
+    if (key === "HEAD /v2/example/public-api/manifests/latest")
+      return new Response(null, { headers: { "Docker-Content-Digest": digest } });
+  });
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const resolved = await request("images/resolve", { source: name + ":latest" }, "9");
+  assert.equal(resolved.status, 200);
+  assert.deepEqual(await resolved.json(), { source: name + "@" + digest });
+  assert.equal(calls.some((key) => key.includes("/actions/")), false);
+});
+
 function mockProjectCache(t) {
   const entries = new Map();
   const cache = {
@@ -496,7 +574,7 @@ test("create seeds only a new private project and resumes after environment setu
       const files = input.fileChanges.additions.map((file) => file.path);
       for (const path of paths.filter((p) => !p.startsWith("config/")))
         assert.ok(files.includes(path), path);
-      for (const path of ["homelab-schema.cue", "homelab-outputs.cue", ".homelab-starter-version"])
+      for (const path of ["homelab-schema.cue", "homelab-outputs.cue", ".homelab-starter-version", ".github/workflows/resolve-image.yml"])
         assert.ok(files.includes(path), path);
       assert.deepEqual(files.filter((path) => path.startsWith("config/")).sort(), [
         "config/00-package.cue",
@@ -520,8 +598,8 @@ test("create seeds only a new private project and resumes after environment setu
 });
 
 test("Starter sync respects project binding, updates managed files on a PR branch and reuses the PR on retry", async (t) => {
-  const path = ".github/workflows/deploy.yml";
-  const src = "name: Deploy\n";
+  const path = ".github/workflows/resolve-image.yml";
+  const src = "name: Resolve GHCR image\n";
   const oid = createHash("sha1")
     .update("blob " + Buffer.byteLength(src) + "\0" + src)
     .digest("hex");
@@ -531,7 +609,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
   const upstreamTree = (next) => ({
     tree: [
       item("starter/config/schema.cue"),
-      item("starter/" + (next ? "workflows/deploy.yml" : path), next ? oid : "b".repeat(40)),
+      ...(next ? [item("starter/workflows/resolve-image.yml", oid)] : []),
       item("starter/config/example.cue", next ? oid : "c".repeat(40)),
       item("starter/README.md", next ? oid : "c".repeat(40)),
     ],
@@ -546,7 +624,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
     if (hostname === "codeload.github.com")
       return new Response(
         zipSync({
-          ["homelab-console-" + release + "/starter/workflows/deploy.yml"]: Buffer.from(src),
+          ["homelab-console-" + release + "/starter/workflows/resolve-image.yml"]: Buffer.from(src),
         }),
       );
     const key = (options.method ?? "GET") + " " + decodeURIComponent(pathname);
@@ -558,7 +636,7 @@ test("Starter sync respects project binding, updates managed files on a PR branc
     if (key === "GET /repos/tester/lab/git/trees/local-tree")
       return Response.json({
         tree: [
-          item(path, deploymentSha),
+        ...(deploymentSha ? [item(path, deploymentSha)] : []),
           ...(marker ? [item(".homelab-starter-version")] : []),
           item("config/example.cue", "custom"),
           item("config/schema.cue"),

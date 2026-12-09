@@ -11,7 +11,7 @@ const paths = [
   "homelab-schema.cue",
   "homelab-outputs.cue",
   "config/00-package.cue",
-  ...["deploy", "validate", "host-lifecycle"].map((name) => `.github/workflows/${name}.yml`),
+  ...["deploy", "validate", "host-lifecycle", "resolve-image"].map((name) => `.github/workflows/${name}.yml`),
   ".github/scripts/merge-batch.py",
   ".github/actions/validate-stack/action.yml",
   ".github/actions/image-review/compare.py",

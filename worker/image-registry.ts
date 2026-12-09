@@ -1,6 +1,7 @@
 import { ConsoleError } from "./console-error.ts";
 
 const pathComponent = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
+export const imageDigestPattern = /^sha256:[0-9a-f]{64}$/;
 const manifestTypes = [
   "application/vnd.oci.image.index.v1+json",
   "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -12,23 +13,19 @@ function resolutionError(message = "Could not resolve the image digest.") {
   return new ConsoleError(502, message, "imageRegistryUnavailable");
 }
 
-function checkResponse(response: Response) {
+function checkResponse(response: Response, ghcr: boolean) {
   if ([401, 403, 404].includes(response.status))
     throw new ConsoleError(
       422,
-      "The public image or tag is unavailable.",
-      "publicImageUnavailable",
+      "The image or tag is unavailable.",
+      ghcr ? "ghcrImageUnavailable" : "publicImageUnavailable",
     );
   if (response.status === 429)
     throw new ConsoleError(429, "The registry rate limit was reached.", "imageRegistryRateLimit");
   if (!response.ok) throw resolutionError();
 }
 
-export async function resolveLatestImage(
-  source: string,
-  request = fetch,
-  { username, token: pat }: { username?: string; token?: string } = {},
-): Promise<string> {
+export function latestImageReference(source: string) {
   const name = source.slice(0, -":latest".length);
   const parts = name.split("/");
   const ghcr = parts[0] === "ghcr.io" && parts.length > 1;
@@ -46,8 +43,15 @@ export async function resolveLatestImage(
   )
     throw new ConsoleError(400, "Invalid image reference.", "invalidFields");
   if (!ghcr && parts.length === 1) parts.unshift("library");
+  return { name, repository: parts.join("/"), ghcr };
+}
 
-  const repository = parts.join("/");
+export async function resolveLatestImage(
+  source: string,
+  request = fetch,
+  { username, token: pat }: { username?: string; token?: string } = {},
+): Promise<string> {
+  const { name, repository, ghcr } = latestImageReference(source);
   const registry = ghcr ? "ghcr.io" : "registry-1.docker.io";
   const tokenUrl = new URL(ghcr ? "https://ghcr.io/token" : "https://auth.docker.io/token");
   tokenUrl.searchParams.set("service", ghcr ? "ghcr.io" : "registry.docker.io");
@@ -70,7 +74,7 @@ export async function resolveLatestImage(
     if (authorization && (auth.status === 401 || auth.status === 403)) {
       throw resolutionError("Docker Hub rejected the configured credentials.");
     }
-    checkResponse(auth);
+    checkResponse(auth, ghcr);
     const { token } = await auth.json<{ token?: string }>();
     if (typeof token !== "string" || !token) throw resolutionError();
     const manifest = await request(
@@ -81,9 +85,9 @@ export async function resolveLatestImage(
         headers: { Accept: manifestTypes, Authorization: "Bearer " + token },
       },
     );
-    checkResponse(manifest);
+    checkResponse(manifest, ghcr);
     const digest = manifest.headers.get("Docker-Content-Digest");
-    if (!digest || !/^sha256:[0-9a-f]{64}$/.test(digest)) throw resolutionError();
+    if (!digest || !imageDigestPattern.test(digest)) throw resolutionError();
     return name + "@" + digest;
   } catch (error) {
     if (error instanceof ConsoleError) throw error;

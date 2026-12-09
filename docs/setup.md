@@ -31,6 +31,14 @@ To use your Docker Hub account for `:latest` lookups, create a personal access t
 
 Without `DOCKERHUB_TOKEN`, the Worker looks up public images anonymously. Docker Hub’s per-IP request limit still applies to authenticated requests. [Docker Hub limits](https://docs.docker.com/docker-hub/usage/)
 
+## Look up private GHCR images
+
+Enter a GHCR image ending in `:latest` to pin its current digest. When the image requires authentication, the console runs a lookup in the bound private project. The workflow uses the same `GHCR_TOKEN` Actions secret and optional `GHCR_USERNAME` variable as deployment, including credentials set in `production`. The token needs read access to the package. Without `GHCR_TOKEN`, grant the private project read access under **Manage Actions access** in the package settings. [GitHub Container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+
+For an existing project, merge the deployment files update to install the lookup workflow. The GitHub App uses its existing **Actions** read and write access to run the lookup and read its result.
+
+The lookup uses `production` as a read-only job. Required reviewers and wait timers still apply. For environments protected by a custom deployment protection rule, enter the digest directly. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
+
 ## Configure operation logs and request traces
 
 In the console Worker's **Settings → Variables and Secrets**, add two secrets. Set `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID. Create an API token restricted to that account with **Workers Observability Write** permission and set it as `OBSERVABILITY_API_TOKEN`. Cloudflare requires this permission to query telemetry. The console filters results on the server for the verified project. [Cloudflare query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)

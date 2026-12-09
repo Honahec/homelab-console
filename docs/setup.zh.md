@@ -31,6 +31,14 @@ Homelab 控制台默认使用英文。在语言选择器中选择 **中文** 即
 
 未配置 `DOCKERHUB_TOKEN` 时，Worker 会匿名查询公开镜像。Docker Hub 的 IP 请求频率限制也适用于已认证的请求。[Docker Hub 限流规则](https://docs.docker.com/docker-hub/usage/)
 
+## 查询私有 GHCR 镜像
+
+填写以 `:latest` 结尾的 GHCR 镜像地址，控制台会将其锁定到当前摘要。需要认证时，控制台在已绑定的私库中运行查询，沿用部署使用的 Actions 密钥 `GHCR_TOKEN` 和可选变量 `GHCR_USERNAME`，包括设在 `production` 环境中的凭据。令牌需要有镜像包的读取权限。未设置 `GHCR_TOKEN` 时，请在镜像包设置的 **Manage Actions access** 中给项目私库授予读取权限。[GitHub Container registry 认证](https://docs.github.com/zh/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+
+已有项目需要合并部署文件更新，以安装查询工作流。GitHub App 使用现有的 **Actions** 读写权限启动查询并读取结果。
+
+查询在 `production` 环境运行，遵循该环境的审批和等待时间设置。如果该环境使用自定义部署保护规则，请直接填写镜像摘要。[GitHub 环境保护规则](https://docs.github.com/zh/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
+
 ## 配置操作日志与请求追踪
 
 在控制台 Worker 的 **Settings → Variables and Secrets** 中添加两个密钥。将 Cloudflare 账号 ID 填入 `OBSERVABILITY_ACCOUNT_ID`。创建仅限该账号、具有 **Workers Observability Write** 权限的 API 令牌，填入 `OBSERVABILITY_API_TOKEN`。Cloudflare 的日志查询接口要求此权限。控制台在服务端按已验证的项目筛选记录。[Cloudflare 查询权限](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)
