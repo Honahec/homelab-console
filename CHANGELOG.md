@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.4
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- In **Services → Environment variables**, Homelab Console shows inline Compose constants directly and adds **Read host values** to display current values from the host’s environment files in plain text. Declared values are encrypted on the host for the current browser tab, and **Edit** prefills the dialog with the last value you read.
+- To read live environment values in an existing project, request a Starter migration PR from the console during or after the upgrade, review and merge it, and let the host deploy the updated release.
+
+### 中文
+
+- 在「服务 → 环境变量」中，Homelab 控制台现可直接显示 Compose 固定值；点击「读取主机值」可明文查看主机环境文件中的当前值。主机会为当前浏览器标签页加密已声明的值，点击「编辑」时弹窗会预填上次读取的值。
+- 现有项目如需读取实时环境变量值，请在升级时或升级后通过控制台创建 Starter 迁移 PR，审阅合并并等待主机部署更新后的版本。
+
 ## v3.1.3
 
 <!-- private-deployment-files: true -->
