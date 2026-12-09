@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.3
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Homelab Console can pin private GHCR images with `:latest` to their SHA-256 digest when you add a service or update an image. GitHub Actions in the bound project uses the same GHCR credentials as deployment.
+- To enable private GHCR lookups in an existing project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 添加服务或更新镜像时，Homelab 控制台可以将私有 GHCR 镜像的 `:latest` 标签固定到 SHA-256 摘要。绑定项目中的 GitHub Actions 使用与部署相同的 GHCR 凭据查询摘要。
+- 现有项目如需启用私有 GHCR 查询，请在升级时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.1.2
 
 <!-- private-deployment-files: true -->
