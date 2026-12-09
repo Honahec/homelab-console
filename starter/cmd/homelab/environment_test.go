@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/dotenv"
@@ -46,6 +49,63 @@ func TestUpdateEnvFileRejectsSymlink(t *testing.T) {
 	}
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unexpected symlink target state: %v", err)
+	}
+}
+
+func TestExportEnvironmentSelectsDeclaredKeysAndEncryptsBeforeOutput(t *testing.T) {
+	root := t.TempDir()
+	envDir := filepath.Join(root, "env")
+	if err := os.Mkdir(envDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"demo.env": "QUOTED='visible $literal # example'\nUNDECLARED=private\n",
+		"web.env":  "\uFEFFLITERAL=  \"keep=$dollar\" # example  \r\nEMPTY=\r\nUNREQUESTED=private\r\n",
+	} {
+		if err := os.WriteFile(filepath.Join(envDir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := `{"demo":{"keys":["QUOTED","MISSING"]},"web":{"keys":["LITERAL","EMPTY","UNREQUESTED"],"raw":true},"unwritten":{"keys":["TOKEN"]}}`
+	if err := os.WriteFile(filepath.Join(root, "env-files.json"), []byte(policy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Capture the encryption input without exposing it on stdout.
+	if err := os.WriteFile(filepath.Join(root, "age"), []byte("#!/bin/sh\ncat > \"$ENCRYPTION_INPUT\"\nprintf 'encrypted'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	plainPath := filepath.Join(root, "encryption-input.json")
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	t.Setenv("ENCRYPTION_INPUT", plainPath)
+	request := `{"recipient":"age1` + strings.Repeat("q", 58) + `","files":{"demo":["QUOTED","MISSING","UNDECLARED"],"web":["LITERAL","EMPTY","PENDING"],"unwritten":["TOKEN"]}}`
+	var output bytes.Buffer
+	args := []string{"--config", root, "--root", root}
+	if err := exportProductionEnv(args, strings.NewReader(request), &output); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "encrypted" {
+		t.Fatal("export did not return the encryption result")
+	}
+	plain, err := os.ReadFile(plainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]map[string]any
+	if err := json.Unmarshal(plain, &values); err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 3 ||
+		!maps.Equal(values["demo"], map[string]any{"QUOTED": "visible $literal # example", "MISSING": nil}) ||
+		!maps.Equal(values["web"], map[string]any{"LITERAL": "  \"keep=$dollar\" # example  ", "EMPTY": ""}) ||
+		!maps.Equal(values["unwritten"], map[string]any{"TOKEN": nil}) {
+		t.Fatal("export did not preserve declared values and unset keys")
+	}
+	if err := os.Chmod(filepath.Join(envDir, "demo.env"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	output.Reset()
+	if err := exportProductionEnv(args, strings.NewReader(request), &output); err == nil || output.Len() != 0 {
+		t.Fatal("export accepted an environment file without private permissions")
 	}
 }
 

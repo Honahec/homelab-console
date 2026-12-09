@@ -16,9 +16,9 @@ on:
         description: Host operation
         required: true
         type: choice
-        options: [bootstrap, adopt, retire, environment]
+        options: [bootstrap, adopt, retire, environment, read-environment]
       payload:
-        description: Optional age-encrypted environment update
+        description: Encrypted environment update or environment read request
         type: string
 
 permissions:
@@ -56,7 +56,7 @@ jobs:
               ($op == "bootstrap" and .lifecycle == "pending" and (.bootstrap == "debian" or .bootstrap == "ubuntu"))
               or ($op == "adopt" and .lifecycle == "active")
               or ($op == "retire" and .lifecycle == "retiring")
-              or ($op == "environment" and .lifecycle == "active")
+              or (($op == "environment" or $op == "read-environment") and .lifecycle == "active")
             )
             | {profile: .bootstrap, privilege: .privilege}
           ')
@@ -80,10 +80,18 @@ jobs:
           BOOTSTRAP_USER: ${{ vars[format('{0}_BOOTSTRAP_USER', steps.target.outputs.prefix)] }}
           BOOTSTRAP_KEY: ${{ inputs.operation == 'adopt' && secrets[format('{0}_SSH_KEY', steps.target.outputs.legacy)] || secrets[format('{0}_BOOTSTRAP_KEY', steps.target.outputs.prefix)] }}
           DEPLOY_KEY: ${{ secrets[format('{0}_SSH_KEY', steps.target.outputs.prefix)] }}
-          ENCRYPTED_ENV: ${{ inputs.payload }}
+          ENVIRONMENT_PAYLOAD: ${{ inputs.payload }}
         run: bash .github/scripts/host-lifecycle.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.operation != 'read-environment'
         with:
           name: host-result-${{ github.run_attempt }}
           path: ${{ runner.temp }}/host-result.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.operation == 'read-environment'
+        with:
+          name: environment-result-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/environment-result.json
+          if-no-files-found: error
+          retention-days: 1

@@ -35,12 +35,14 @@ export async function readArtifact(
   artifactId: number,
   filename: string,
   token: string,
+  maxReportSize = 16384,
 ): Promise<unknown> {
   const response = await download(repo, "/actions/artifacts/" + artifactId + "/zip", token);
   const zipped = new Uint8Array(await response.arrayBuffer());
-  if (zipped.length > 131072) throw new Error("Unexpected result archive size");
+  if (zipped.length > Math.max(131072, maxReportSize + 1024))
+    throw new Error("Unexpected result archive size");
   const files = unzipSync(zipped, {
-    filter: (file) => file.name === filename && file.originalSize < 16384,
+    filter: (file) => file.name === filename && file.originalSize < maxReportSize,
   });
   const result = files[filename];
   if (!result) throw new Error("GitHub result archive does not contain its report");

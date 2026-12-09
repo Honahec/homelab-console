@@ -71,6 +71,66 @@ function mockGitHub(t, handle) {
   return calls;
 }
 
+test("environment reads return only encrypted results from the requesting user's matching run", async (t) => {
+  const revision = "a".repeat(40);
+  const workflow = ".github/workflows/host-lifecycle.yml";
+  const ciphertext = "-----BEGIN AGE ENCRYPTED FILE-----\n" + "a".repeat(18_000);
+  const run = {
+    path: workflow, head_branch: "main", head_sha: revision, event: "workflow_dispatch",
+    display_title: "read-environment · demo", actor: { login: "tester" },
+    status: "queued", conclusion: null, run_attempt: 2,
+  };
+  const files = { demo: ["SHARED_KEY"], web: ["TOKEN"] };
+  const recipient = "age1" + "q".repeat(58);
+  let available = false;
+  const dispatch = "/repos/tester/lab/actions/workflows/host-lifecycle.yml/dispatches";
+  const calls = mockGitHub(t, (key, body, url) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /repos/tester/lab/contents/" + encodeURIComponent(workflow)) {
+      assert.equal(url.searchParams.get("ref"), revision);
+      return { type: "file", encoding: "base64", content: Buffer.from(available ? "read-environment" : "environment").toString("base64") };
+    }
+    if (key === "POST " + dispatch) {
+      assert.deepEqual(body, { ref: "main", inputs: {
+        host: "demo", revision, operation: "read-environment", payload: JSON.stringify({ recipient, files }),
+      } });
+      return { workflow_run_id: 42 };
+    }
+    if (key === "GET /repos/tester/lab/actions/runs/42") return run;
+    if (key === "GET /repos/tester/lab/actions/runs/42/artifacts") {
+      assert.equal(url.searchParams.get("name"), "environment-result-2");
+      return { artifacts: [{ id: 12, name: "environment-result-2", expired: false }] };
+    }
+    if (key === "GET /repos/tester/lab/actions/artifacts/12/zip")
+      return new Response(zipSync({ "environment-result.json": Buffer.from(JSON.stringify({
+        host: "demo", revision, ciphertext,
+      })) }));
+  });
+
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const start = (project = "9") => request("hosts/demo/environment/read", { revision, recipient, files }, project);
+  assert.equal((await start("8")).status, 409);
+  assert.equal((await (await start()).json()).code, "environmentReadRequiresStarter");
+  assert.equal(calls.includes("POST " + dispatch), false);
+  available = true;
+  assert.equal((await start()).status, 202);
+
+  const poll = (host = "demo", head = revision) => request(`hosts/${host}/environment/read/42?revision=${head}`, undefined, "9");
+  assert.equal((await poll()).status, 202);
+  Object.assign(run, { status: "completed", conclusion: "success", actor: { login: "someone-else" } });
+  assert.equal((await poll()).status, 404);
+  run.actor.login = "tester";
+  assert.equal((await poll("other")).status, 404);
+  assert.equal((await poll("demo", "b".repeat(40))).status, 409);
+  assert.equal(calls.some((key) => key.endsWith("/artifacts")), false);
+  const result = await poll();
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await result.json(), { ciphertext });
+});
+
 test("private GHCR lookups dispatch in the bound project and pin only the matching result", async (t) => {
   const source = "ghcr.io/example/private-api:latest";
   const digest = "sha256:" + "a".repeat(64);

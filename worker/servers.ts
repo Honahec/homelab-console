@@ -24,7 +24,8 @@ const hostId = z
   .regex(hostPattern)
   .refine((host) => !protectedFiles.has(host + ".cue"));
 type Repo = ReturnType<typeof repository>;
-const operationSchema = z.enum(["bootstrap", "adopt", "retire", "environment"]);
+const hostWorkflow = "host-lifecycle.yml";
+const operationSchema = z.enum(["bootstrap", "adopt", "retire", "environment", "read-environment"]);
 type Operation = z.infer<typeof operationSchema>;
 
 function prefix(host: string) {
@@ -172,13 +173,13 @@ async function dispatch(
     {
       owner,
       repo,
-      workflow_id: "host-lifecycle.yml",
+      workflow_id: hostWorkflow,
       ref: defaultBranch,
       inputs: { host, revision, operation, ...(payload ? { payload } : {}) },
       headers: { "X-GitHub-Api-Version": "2026-03-10" },
     },
   );
-  return data.workflow_run_id;
+  return data?.workflow_run_id;
 }
 
 serverRoutes.get("/encryption-key", async (c) => {
@@ -243,14 +244,16 @@ serverRoutes.get("/:host", async (c) => {
     client.request("GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", {
       owner,
       repo,
-      workflow_id: "host-lifecycle.yml",
+      workflow_id: hostWorkflow,
       branch: defaultBranch,
       per_page: 100,
     }),
     hostSourceAt(target, host, defaultBranch),
   ]);
   const enrollment = hostEnrollment(source);
-  let runs = data.workflow_runs.filter((run) => run.display_title.endsWith(" · " + host));
+  let runs = data.workflow_runs.filter((run) =>
+    run.display_title.endsWith(" · " + host) && run.display_title !== "read-environment · " + host,
+  );
   if (enrollment) {
     const revisions = await enrollmentRevisions(target, host, enrollment, runs.map(run => run.head_sha));
     runs = runs.filter(run => revisions.has(run.head_sha));
@@ -619,6 +622,87 @@ serverRoutes.post("/:host/environment", async (c) => {
     { id: await dispatch(repository(c), host, body.revision, "environment", body.payload) },
     202,
   );
+});
+
+const environmentReport = "environment-result.json";
+
+function environmentReadUnavailable() {
+  return new ConsoleError(502, "Could not read values from the host.", "environmentReadFailed");
+}
+
+serverRoutes.post("/:host/environment/read", async (c) => {
+  const host = hostId.parse(c.req.param("host"));
+  const { revision, ...request } = z.object({
+    revision: revisionSchema,
+    recipient: z.string().regex(/^age1[0-9a-z]{58}$/),
+    files: z.record(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
+      z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).min(1)),
+  }).parse(await c.req.json());
+  const payload = JSON.stringify(request);
+  if (!Object.keys(request.files).length || payload.length > 60_000) {
+    throw new ConsoleError(400, "The environment read request is invalid or too large.", "invalidFields");
+  }
+
+  const target = repository(c);
+  const workflow = await fileAt(target, ".github/workflows/" + hostWorkflow, revision)
+    .catch((error: unknown) => {
+      if (!missing(error)) throw error;
+      return undefined;
+    });
+  if (!workflow?.includes("read-environment")) {
+    throw new ConsoleError(409, "Update the private project's Starter to read host values.", "environmentReadRequiresStarter");
+  }
+  const id = await dispatch(target, host, revision, "read-environment", payload);
+  if (!Number.isSafeInteger(id) || id < 1) throw environmentReadUnavailable();
+  return c.json({ id, url: `https://github.com/${target.owner}/${target.repo}/actions/runs/${id}` }, 202);
+});
+
+serverRoutes.get("/:host/environment/read/:id", async (c) => {
+  const host = hostId.parse(c.req.param("host"));
+  const run_id = z.coerce.number().int().positive().parse(c.req.param("id"));
+  const revision = revisionSchema.parse(c.req.query("revision"));
+  const session = c.get("session");
+  const target = repository(c);
+  const { client, owner, repo } = target;
+  const run = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
+    owner, repo, run_id,
+  }).then(({ data }) => data).catch((error: unknown) => {
+    if (!missing(error)) throw error;
+    return undefined;
+  });
+  if (!run) return c.json({ ciphertext: null }, 202);
+  if (
+    run.path !== ".github/workflows/" + hostWorkflow ||
+    run.head_branch !== defaultBranch ||
+    run.event !== "workflow_dispatch" ||
+    run.display_title !== "read-environment · " + host ||
+    run.actor?.login.toLowerCase() !== session.login.toLowerCase()
+  ) {
+    throw new ConsoleError(404, "No matching environment read run.", "wrongHostOperation");
+  }
+  if (run.head_sha !== revision) {
+    throw new ConsoleError(409, "The host configuration changed. Reload the server.", "staleServer");
+  }
+  if (run.status !== "completed") return c.json({ ciphertext: null }, 202);
+  if (run.conclusion !== "success") throw environmentReadUnavailable();
+
+  const name = "environment-result-" + (run.run_attempt ?? 1);
+  const { data } = await client.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
+    owner, repo, run_id, name,
+  });
+  const artifact = data.artifacts.find((entry) => entry.name === name && !entry.expired);
+  if (!artifact) throw environmentReadUnavailable();
+  const result = z.object({
+    host: z.literal(host),
+    revision: z.literal(revision),
+    ciphertext: z.string().startsWith("-----BEGIN AGE ENCRYPTED FILE-----\n"),
+  }).safeParse(await readArtifact(target, artifact.id, environmentReport, session.token, 2 * 1024 * 1024)
+    .catch((error: unknown) => {
+      if (error instanceof ConsoleError && error.code !== "artifactUnavailable") throw error;
+      throw environmentReadUnavailable();
+    }));
+  if (!result.success) throw environmentReadUnavailable();
+  return c.json({ ciphertext: result.data.ciphertext });
 });
 
 serverRoutes.post("/:host/remove-unreachable", async (c) => {

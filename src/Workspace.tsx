@@ -584,6 +584,7 @@ function HostEditor({
                     environment={
                       <>
                         <ServiceEnvironment
+                          key={snapshot.revision}
                           stagedVariables={stagedVariables}
                           stageValue={(key, payload) =>
                             previewEdit(

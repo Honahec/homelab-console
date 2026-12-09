@@ -48,10 +48,17 @@ case "$OPERATION" in
       '{host:$host,revision:$revision,state:"adopted",recipient:$recipient}' > "$RUNNER_TEMP/host-result.json"
     ;;
   environment)
-    test -n "$ENCRYPTED_ENV"
-    connect "$deploy_key" "$TARGET_USER" "${remote_sudo}bash -o pipefail -c 'candidate=\$(readlink -f /srv/homelab/candidate); cli=\$(dirname \"\$candidate\")/homelab; age --decrypt --identity /srv/homelab/env/age.identity | \"\$cli\" write-env --host $HOST_ID --revision $GITHUB_SHA --config \"\$candidate\"'" <<< "$ENCRYPTED_ENV"
+    test -n "$ENVIRONMENT_PAYLOAD"
+    connect "$deploy_key" "$TARGET_USER" "${remote_sudo}bash -o pipefail -c 'candidate=\$(readlink -f /srv/homelab/candidate); cli=\$(dirname \"\$candidate\")/homelab; age --decrypt --identity /srv/homelab/env/age.identity | \"\$cli\" write-env --host $HOST_ID --revision $GITHUB_SHA --config \"\$candidate\"'" <<< "$ENVIRONMENT_PAYLOAD"
     jq -n --arg host "$HOST_ID" --arg revision "$GITHUB_SHA" \
       '{host:$host,revision:$revision,state:"environment_written"}' > "$RUNNER_TEMP/host-result.json"
+    ;;
+  read-environment)
+    test -n "$ENVIRONMENT_PAYLOAD"
+    connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -eu -c 'candidate=\$(readlink -f /srv/homelab/candidate); test \"\${candidate##*/}\" = $HOST_ID; exec \"\${candidate%/*}/homelab\" export-env --config \"\$candidate\"'" \
+      <<< "$ENVIRONMENT_PAYLOAD" > "$keydir/environment.age"
+    jq -n --arg host "$HOST_ID" --arg revision "$GITHUB_SHA" --rawfile ciphertext "$keydir/environment.age" \
+      '{host:$host,revision:$revision,ciphertext:$ciphertext}' > "$RUNNER_TEMP/environment-result.json"
     ;;
   retire)
     connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -s -- $HOST_ID" < ops/retire-host.sh

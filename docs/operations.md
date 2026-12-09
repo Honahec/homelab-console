@@ -104,12 +104,9 @@ The publish job uses the repository’s Actions token to fast-forward `main` to 
 
 When adding a service, use **Add environment variable** to enter names and initial values. For an existing service, use the same action under **Environment variables**. This requires the updated Starter and a registered host encryption key. The browser encrypts each initial value for the host before staging it in the private configuration PR. On deployment the host decrypts and fills missing keys before starting containers. Existing keys keep their current values.
 
-In **Services → Environment variables**, each declared container
-variable shows its source. Select **Set new value** beside the container variable. If it references several
-host variables, choose the one to update in the dialog. The browser encrypts the value
-for the host. The write task updates the key or appends it if missing. A host
-key can supply several services. Inline Compose constants are maintained in
-the private configuration PR.
+In **Services → Environment variables**, select **Read host values** to show the current values in plain text. In an existing project, merge the Starter migration PR and let the host deploy the updated release first. The task reads declared keys from the host’s environment files and encrypts the result for this browser tab. Select **Refresh host values** to fetch another copy.
+
+Select **Edit** beside a variable to write a new value. The dialog starts with the last value you read. When a container variable references several host variables, choose which host key to edit. A host key can supply several services. The browser encrypts the update for the host, which updates the key or appends it if missing. Change inline Compose constants through a private configuration PR.
 
 After the write task succeeds, select **Redeploy this host** to apply the
 values. You can finish several writes before deploying once. Follow the run

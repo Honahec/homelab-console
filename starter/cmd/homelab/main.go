@@ -70,6 +70,8 @@ func main() {
 		err = initializeEnvironment(os.Args[2:])
 	case "write-env":
 		err = writeProductionEnv(os.Args[2:], os.Stdin)
+	case "export-env":
+		err = exportProductionEnv(os.Args[2:], os.Stdin, os.Stdout)
 	case "read-env":
 		err = readProductionEnv(os.Args[2:])
 	default:

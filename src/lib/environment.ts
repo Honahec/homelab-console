@@ -1,8 +1,9 @@
 import { MessageError } from "@/i18n/message-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { encryptEnvironment } from "@/lib/credentials";
+import { validateInitialValue } from "@/lib/dotenv";
 
 import type { CredentialProgress, HostRun } from "../../shared/host-progress";
 
@@ -41,6 +42,86 @@ export function useHostOperations(
   });
 }
 
+type EnvironmentValues = Record<string, Record<string, string | null>>;
+
+export function useEnvironmentRead(hostId: string, revision: string) {
+  const [state, setState] = useState<{
+    pending?: boolean;
+    values?: EnvironmentValues;
+    url?: string;
+    error?: MessageError;
+  }>({});
+  const cancel = useRef<() => void>(undefined);
+  useEffect(() => () => cancel.current?.(), []);
+
+  function clear() {
+    cancel.current?.();
+    setState({});
+  }
+
+  function load(files: Record<string, string[]>) {
+    cancel.current?.();
+    setState({ pending: true });
+    let active = true;
+    let timer: number;
+    cancel.current = () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+
+    function fail(error: unknown) {
+      if (!active) return;
+      setState((current) => ({
+        ...current,
+        pending: false,
+        error:
+          error instanceof MessageError && error.key
+            ? error
+            : new MessageError("errors.environmentReadFailed"),
+      }));
+    }
+
+    async function start() {
+      const { armor, Decrypter, generateX25519Identity, identityToRecipient } =
+        await import("age-encryption");
+      const identity = await generateX25519Identity();
+      const recipient = await identityToRecipient(identity);
+      if (!active) return;
+      const path = `hosts/${hostId}/environment/read`;
+      const { id, url } = await api<{ id: number; url: string }>(path, {
+        revision,
+        recipient,
+        files,
+      });
+      if (!active) return;
+      setState({ pending: true, url });
+      const deadline = Date.now() + 900_000;
+
+      async function poll() {
+        const { ciphertext } = await api<{ ciphertext: string | null }>(
+          `${path}/${id}?revision=${revision}`,
+        );
+        if (!active) return;
+        if (ciphertext) {
+          const decrypter = new Decrypter();
+          decrypter.addIdentity(identity);
+          const plain = await decrypter.decrypt(armor.decode(ciphertext), "text");
+          if (active) setState({ values: JSON.parse(plain) as EnvironmentValues });
+        } else if (Date.now() >= deadline) {
+          throw new MessageError("errors.environmentReadTimedOut");
+        } else {
+          timer = window.setTimeout(() => void poll().catch(fail), 4000);
+        }
+      }
+      await poll();
+    }
+
+    void start().catch(fail);
+  }
+
+  return { ...state, load, clear };
+}
+
 export function useEnvironmentWrite(
   hostId: string,
   revision: string,
@@ -49,7 +130,12 @@ export function useEnvironmentWrite(
 ) {
   const client = useQueryClient();
   const [retry, setRetry] = useState<{
-    file: string; key: string; revision: string; recipient: string; payload: string; expiresAt: number;
+    file: string;
+    key: string;
+    revision: string;
+    recipient: string;
+    payload: string;
+    expiresAt: number;
   }>();
   const write = useMutation({
     mutationFn: async (encrypted: Promise<string>) =>
@@ -68,16 +154,26 @@ export function useEnvironmentWrite(
     const value = String(new FormData(form).get("value") ?? "");
 
     if (!recipient) throw new MessageError("environment.missingRecipient");
-    if (/[\0\r\n]/.test(value) || new TextEncoder().encode(value).length > 8192)
-      throw new MessageError("environment.invalidValue");
+    validateInitialValue(value);
     if (retry) {
-      if (file !== retry.file || key !== retry.key || recipient !== retry.recipient ||
-          revision !== retry.revision || Date.now() >= retry.expiresAt)
+      if (
+        file !== retry.file ||
+        key !== retry.key ||
+        recipient !== retry.recipient ||
+        revision !== retry.revision ||
+        Date.now() >= retry.expiresAt
+      )
         throw new MessageError("environment.expiredRequest");
       return retry.payload;
     }
     const expiresAt = Date.now() + 900_000;
-    const payload = await encryptEnvironment(recipient, { file, key, value, revision, host: hostId });
+    const payload = await encryptEnvironment(recipient, {
+      file,
+      key,
+      value,
+      revision,
+      host: hostId,
+    });
     form.reset();
     setRetry({ payload, file, key, recipient, revision, expiresAt });
     return payload;
