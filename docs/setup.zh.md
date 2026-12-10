@@ -33,11 +33,11 @@ Homelab 控制台默认使用英文。在语言选择器中选择 **中文** 即
 
 ## 查询私有 GHCR 镜像
 
-填写以 `:latest` 结尾的 GHCR 镜像地址，控制台会将其锁定到当前摘要。需要认证时，控制台在已绑定的私库中运行查询，沿用部署使用的 Actions 密钥 `GHCR_TOKEN` 和可选变量 `GHCR_USERNAME`，包括设在 `production` 环境中的凭据。令牌需要有镜像包的读取权限。未设置 `GHCR_TOKEN` 时，请在镜像包设置的 **Manage Actions access** 中给项目私库授予读取权限。[GitHub Container registry 认证](https://docs.github.com/zh/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+填写以 `:latest` 结尾的 GHCR 镜像地址，控制台会将其锁定到当前摘要。要让 Worker 直接查询私有镜像，请创建具有 `read:packages` 权限且能读取镜像包的 GitHub 经典个人访问令牌。在 Worker 的 **Settings → Variables and Secrets** 中，将令牌设为 `GHCR_TOKEN` 密钥，将令牌所属的 GitHub 用户名设为 `GHCR_USERNAME`。Worker 仅在登录账号匹配该用户名时使用令牌。[GitHub Container registry 认证](https://docs.github.com/zh/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
 
-已有项目需要合并部署文件更新，以安装查询工作流。GitHub App 使用现有的 **Actions** 读写权限启动查询并读取结果。
+Worker 无法访问镜像时，控制台可在绑定的私库中运行查询。已有项目可合并部署文件更新以安装查询工作流。工作流沿用部署使用的 Actions 密钥 `GHCR_TOKEN` 和可选变量 `GHCR_USERNAME`。也可以在镜像包的 **Manage Actions access** 中授权项目，让工作流使用自己的 `GITHUB_TOKEN`。
 
-查询在 `production` 环境运行，遵循该环境的审批和等待时间设置。如果该环境使用自定义部署保护规则，请直接填写镜像摘要。[GitHub 环境保护规则](https://docs.github.com/zh/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
+Actions 查询在 `production` 环境运行，遵循该环境的审批和等待时间设置。若该环境使用自定义部署保护规则，可配置有权读取镜像的 Worker 令牌，或直接填写镜像摘要。[GitHub 环境保护规则](https://docs.github.com/zh/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
 
 ## 配置操作日志与请求追踪
 

@@ -8,6 +8,8 @@ export type Bindings = {
   OBSERVABILITY_API_TOKEN?: string;
   DOCKERHUB_USERNAME?: string;
   DOCKERHUB_TOKEN?: string;
+  GHCR_USERNAME?: string;
+  GHCR_TOKEN?: string;
   CONSOLE_REPOSITORY?: string;
   CONSOLE_BRANCH?: string;
   CONSOLE_WORKER_NAME?: string;

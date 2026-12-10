@@ -1,17 +1,29 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { readArtifact } from "./artifacts.ts";
 import { ConsoleError } from "./console-error.ts";
 import { defaultBranch, repository } from "./github.ts";
 import { imageDigestPattern, latestImageReference, resolveLatestImage } from "./image-registry.ts";
-import type { Bindings, Environment } from "./session.ts";
+import type { Environment } from "./session.ts";
 
 export const imageRoutes = new Hono<Environment>();
 const sourceSchema = z.string().max(262);
 const workflow = "resolve-image.yml";
 
-function resolveImage(source: string, { DOCKERHUB_USERNAME, DOCKERHUB_TOKEN }: Bindings) {
-  return resolveLatestImage(source, fetch, { username: DOCKERHUB_USERNAME, token: DOCKERHUB_TOKEN });
+function ghcrUnavailable(error: unknown) {
+  return error instanceof ConsoleError && error.code === "ghcrImageUnavailable";
+}
+
+async function resolveImage(source: string, c: Context<Environment>) {
+  const { DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, GHCR_USERNAME, GHCR_TOKEN } = c.env;
+  try {
+    return await resolveLatestImage(source, fetch, { username: DOCKERHUB_USERNAME, token: DOCKERHUB_TOKEN });
+  } catch (error) {
+    // A Worker secret is shared across projects. Only its owner can use it.
+    if (!ghcrUnavailable(error) || !GHCR_TOKEN ||
+        GHCR_USERNAME?.toLowerCase() !== c.get("session").login.toLowerCase()) throw error;
+  }
+  return resolveLatestImage(source, fetch, undefined, { username: GHCR_USERNAME, token: GHCR_TOKEN });
 }
 
 function unavailable() {
@@ -24,15 +36,15 @@ function notFound(error: unknown) {
 
 imageRoutes.get("/resolve", async (c) => {
   const source = sourceSchema.parse(c.req.query("source"));
-  return c.json({ source: await resolveImage(source, c.env) });
+  return c.json({ source: await resolveImage(source, c) });
 });
 
 imageRoutes.post("/resolve", async (c) => {
   const { source } = z.object({ source: sourceSchema }).parse(await c.req.json());
   try {
-    return c.json({ source: await resolveImage(source, c.env) });
+    return c.json({ source: await resolveImage(source, c) });
   } catch (error) {
-    if (!(error instanceof ConsoleError && error.code === "ghcrImageUnavailable")) throw error;
+    if (!ghcrUnavailable(error)) throw error;
   }
 
   const { client, owner, repo } = repository(c);

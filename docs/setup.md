@@ -33,11 +33,11 @@ Without `DOCKERHUB_TOKEN`, the Worker looks up public images anonymously. Docker
 
 ## Look up private GHCR images
 
-Enter a GHCR image ending in `:latest` to pin its current digest. When the image requires authentication, the console runs a lookup in the bound private project. The workflow uses the same `GHCR_TOKEN` Actions secret and optional `GHCR_USERNAME` variable as deployment, including credentials set in `production`. The token needs read access to the package. Without `GHCR_TOKEN`, grant the private project read access under **Manage Actions access** in the package settings. [GitHub Container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+Enter a GHCR image ending in `:latest` to pin its current digest. To query private images directly from the Worker, create a classic GitHub personal access token with `read:packages` and access to the package. In the Worker's **Settings → Variables and Secrets**, add the token as the `GHCR_TOKEN` secret and its GitHub username as `GHCR_USERNAME`. The Worker uses that token for lookups by the signed-in account matching the username. [GitHub Container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
 
-For an existing project, merge the deployment files update to install the lookup workflow. The GitHub App uses its existing **Actions** read and write access to run the lookup and read its result.
+If the Worker cannot access the image, the console can run the lookup in the bound private project. Merge the deployment files update to install that workflow in an existing project. The workflow uses the deployment's `GHCR_TOKEN` Actions secret and optional `GHCR_USERNAME` variable. You can also grant the project access under **Manage Actions access** in the package settings so the workflow can use its `GITHUB_TOKEN`.
 
-The lookup uses `production` as a read-only job. Required reviewers and wait timers still apply. For environments protected by a custom deployment protection rule, enter the digest directly. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
+The Actions lookup runs in `production` and follows its required reviewers and wait timers. If it uses a custom deployment protection rule, use an authorized Worker token or enter the digest directly. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
 
 ## Configure operation logs and request traces
 

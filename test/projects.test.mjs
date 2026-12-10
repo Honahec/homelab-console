@@ -17,7 +17,7 @@ const login = new Hono().get("/", async (c) => {
   return c.text("");
 });
 
-async function browser() {
+async function browser(bindings = {}) {
   const cookie = (await login.request(origin, {}, env)).headers.get("set-cookie").split(";")[0];
   let binding = "";
   return async (path, body, id) => {
@@ -33,7 +33,7 @@ async function browser() {
         },
         body: body && JSON.stringify(body),
       },
-      env,
+      { ...env, ...bindings },
     );
     const updated = response.headers.get("set-cookie");
     if (updated) binding = updated.split(";")[0];
@@ -61,7 +61,7 @@ function mockGitHub(t, handle) {
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const key = (options.method ?? "GET") + " " + new URL(url).pathname;
     calls.push(key);
-    const result = await handle(key, options.body && JSON.parse(options.body), new URL(url));
+    const result = await handle(key, options.body && JSON.parse(options.body), new URL(url), new Headers(options.headers));
     assert.notEqual(result, undefined, key);
     const response = result instanceof Response ? result :
       Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
@@ -129,6 +129,50 @@ test("environment reads return only encrypted results from the requesting user's
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("cache-control"), "no-store");
   assert.deepEqual(await result.json(), { ciphertext });
+});
+
+test("private GHCR resolves a digest through the Worker token for its signed-in account", async (t) => {
+  const source = "ghcr.io/example/private-api:latest";
+  const digest = "sha256:" + "a".repeat(64);
+  const token = "sample-registry-pat";
+  let tokenAccepted = true;
+  let signedLookups = 0;
+  const calls = mockGitHub(t, (key, body, url, headers) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /token") {
+      assert.equal(url.origin, "https://ghcr.io");
+      const authorization = headers.get("Authorization");
+      if (!authorization) return new Response(null, { status: 403 });
+      signedLookups++;
+      assert.equal(authorization, "Basic " + btoa("Tester:" + token));
+      assert.equal(url.searchParams.get("scope"), "repository:example/private-api:pull");
+      if (!tokenAccepted) return new Response(null, { status: 401 });
+      return { token: "sample-registry-bearer" };
+    }
+    if (key === "HEAD /v2/example/private-api/manifests/latest") {
+      assert.equal(headers.get("Authorization"), "Bearer sample-registry-bearer");
+      return new Response(null, { headers: { "Docker-Content-Digest": digest } });
+    }
+    if (key === "POST /repos/tester/lab/actions/workflows/resolve-image.yml/dispatches")
+      return { workflow_run_id: 97 };
+  });
+
+  const request = await browser({ GHCR_USERNAME: "Tester", GHCR_TOKEN: token });
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const pinned = await request("images/resolve", { source }, "9");
+  assert.equal(pinned.status, 200);
+  assert.deepEqual(await pinned.json(), { source: "ghcr.io/example/private-api@" + digest });
+  assert.equal(signedLookups, 1);
+  assert.equal(calls.some((key) => key.endsWith("/dispatches")), false);
+
+  tokenAccepted = false;
+  assert.equal((await request("images/resolve", { source }, "9")).status, 202);
+  assert.equal(signedLookups, 2);
+  const differentUser = await browser({ GHCR_USERNAME: "Other", GHCR_TOKEN: token });
+  assert.equal((await differentUser("projects/bind", { name: "tester/lab" })).status, 200);
+  assert.equal((await differentUser("images/resolve", { source }, "9")).status, 202);
+  assert.equal(signedLookups, 2);
 });
 
 test("private GHCR lookups dispatch in the bound project and pin only the matching result", async (t) => {

@@ -46,12 +46,16 @@ export function latestImageReference(source: string) {
   return { name, repository: parts.join("/"), ghcr };
 }
 
+type RegistryCredentials = { username?: string; token?: string };
+
 export async function resolveLatestImage(
   source: string,
   request = fetch,
-  { username, token: pat }: { username?: string; token?: string } = {},
+  dockerHub: RegistryCredentials = {},
+  ghcrCredentials: RegistryCredentials = {},
 ): Promise<string> {
   const { name, repository, ghcr } = latestImageReference(source);
+  const { username, token: pat } = ghcr ? ghcrCredentials : dockerHub;
   const registry = ghcr ? "ghcr.io" : "registry-1.docker.io";
   const tokenUrl = new URL(ghcr ? "https://ghcr.io/token" : "https://auth.docker.io/token");
   tokenUrl.searchParams.set("service", ghcr ? "ghcr.io" : "registry.docker.io");
@@ -63,15 +67,17 @@ export async function resolveLatestImage(
       signal: AbortSignal.timeout(15000),
     } as const;
     let authorization: string | undefined;
-    if (!ghcr && pat) {
-      if (!username) throw resolutionError("Set DOCKERHUB_USERNAME to use DOCKERHUB_TOKEN.");
+    if (pat) {
+      if (!username) throw resolutionError(ghcr
+        ? "Set GHCR_USERNAME to use GHCR_TOKEN."
+        : "Set DOCKERHUB_USERNAME to use DOCKERHUB_TOKEN.");
       authorization = "Basic " + btoa(`${username}:${pat}`);
     }
     const auth = await request(tokenUrl.href, {
       ...options,
       headers: authorization ? { Authorization: authorization } : undefined,
     });
-    if (authorization && (auth.status === 401 || auth.status === 403)) {
+    if (!ghcr && authorization && (auth.status === 401 || auth.status === 403)) {
       throw resolutionError("Docker Hub rejected the configured credentials.");
     }
     checkResponse(auth, ghcr);
