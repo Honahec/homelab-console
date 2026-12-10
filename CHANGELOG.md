@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.1.6
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- In a service’s **Mounts** tab, select `volume` and choose **New volume**. The form selects the new volume automatically. Staging the mount adds the volume to the host draft so other services on that host can use it.
+
+### 中文
+
+- 在服务的「挂载」页选择 `volume`，即可点击「新建卷」。新建的卷会自动选中，暂存后卷声明和挂载会一起写入主机草稿，同一主机上的其他服务也可以选用这个卷。
+
 ## v3.1.5
 
 <!-- private-deployment-files: true -->
