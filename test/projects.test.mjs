@@ -141,8 +141,8 @@ test("environment reads return only encrypted results from the requesting user's
   const workflow = ".github/workflows/host-lifecycle.yml";
   const ciphertext = "-----BEGIN AGE ENCRYPTED FILE-----\n" + "a".repeat(18_000);
   const run = {
-    path: workflow, head_branch: "main", head_sha: revision, event: "workflow_dispatch",
-    display_title: "read-environment · demo", actor: { login: "tester" },
+    path: workflow + "@refs/heads/main", head_branch: "main", head_sha: revision,
+    event: "workflow_dispatch", display_title: "Manage server", actor: { login: "tester" },
     status: "queued", conclusion: null, run_attempt: 2,
   };
   const files = { demo: ["SHARED_KEY"], web: ["TOKEN"] };
@@ -183,13 +183,23 @@ test("environment reads return only encrypted results from the requesting user's
   assert.equal((await start()).status, 202);
 
   const poll = (host = "demo", head = revision) => request(`hosts/${host}/environment/read/42?revision=${head}`, undefined, "9");
+  const queued = await poll();
+  assert.equal(queued.status, 202);
+  assert.deepEqual(await queued.json(), { ciphertext: null });
+  run.status = "in_progress";
   assert.equal((await poll()).status, 202);
-  Object.assign(run, { status: "completed", conclusion: "success", actor: { login: "someone-else" } });
+  Object.assign(run, {
+    status: "completed", conclusion: "success",
+    display_title: "read-environment · demo", actor: { login: "someone-else" },
+  });
   assert.equal((await poll()).status, 404);
   run.actor.login = "tester";
   assert.equal((await poll("other")).status, 404);
   assert.equal((await poll("demo", "b".repeat(40))).status, 409);
+  run.path = workflow + "@refs/heads/other";
+  assert.equal((await poll()).status, 404);
   assert.equal(calls.some((key) => key.endsWith("/artifacts")), false);
+  run.path = workflow + "@refs/heads/main";
   const result = await poll();
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("cache-control"), "no-store");

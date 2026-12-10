@@ -673,9 +673,12 @@ serverRoutes.get("/:host/environment/read/:id", async (c) => {
     if (!missing(error)) throw error;
     return undefined;
   });
-  if (!run) return c.json({ ciphertext: null }, 202);
+  // GitHub can expose a dispatched run before its identifying metadata settles.
+  if (!run || run.status !== "completed") return c.json({ ciphertext: null }, 202);
+  const workflowPath = ".github/workflows/" + hostWorkflow;
+  const workflowPaths = [workflowPath, `${workflowPath}@${defaultBranch}`, `${workflowPath}@refs/heads/${defaultBranch}`];
   if (
-    run.path !== ".github/workflows/" + hostWorkflow ||
+    !workflowPaths.includes(run.path) ||
     run.head_branch !== defaultBranch ||
     run.event !== "workflow_dispatch" ||
     run.display_title !== "read-environment · " + host ||
@@ -686,7 +689,6 @@ serverRoutes.get("/:host/environment/read/:id", async (c) => {
   if (run.head_sha !== revision) {
     throw new ConsoleError(409, "The host configuration changed. Reload the server.", "staleServer");
   }
-  if (run.status !== "completed") return c.json({ ciphertext: null }, 202);
   if (run.conclusion !== "success") throw environmentReadUnavailable();
 
   const name = "environment-result-" + (run.run_attempt ?? 1);
