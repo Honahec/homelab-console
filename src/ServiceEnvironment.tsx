@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { projectId } from "./lib/api";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,8 @@ import { validateInitialValue } from "./lib/dotenv";
 import { isOfficialPostgres } from "./lib/initial-environment";
 import { MessageError } from "./i18n/message-error";
 import { Issue } from "./Controls";
+import { useDeploymentSubmissions } from "./lib/deployments";
+import { useLocationParams } from "./lib/navigation";
 
 export function ServiceEnvironment({
   hostId,
@@ -79,7 +81,8 @@ export function ServiceEnvironment({
   const [runId, setRunId] = useState<number | undefined>(
     () => Number(sessionStorage.getItem(receipt)) || undefined,
   );
-  const operations = useHostOperations(hostId, managed && hasFile, runId);
+  const showing = useLocationParams().get("section") === "environment";
+  const operations = useHostOperations(hostId, showing && managed && hasFile, runId);
   const ready = managed && operations.data?.ready && !!operations.data.recipient;
   const read = useEnvironmentRead(hostId, revision);
   const write = useEnvironmentWrite(hostId, revision, receipt, operations.data?.recipient);
@@ -102,6 +105,23 @@ export function ServiceEnvironment({
   }
   const run = operations.data?.runs.find((item) => item.id === runId);
   const writeRunning = runId !== undefined && run?.status !== "completed";
+  const submissions = useDeploymentSubmissions();
+  const redeployed =
+    run?.status === "completed" && run.conclusion === "success" &&
+    (operations.data?.redeployed || submissions.some((item) =>
+      item.target?.host === hostId && item.id > run.id &&
+      item.submittedAt >= Date.parse(run.updatedAt ?? ""),
+    ));
+
+  useEffect(() => {
+    if (!redeployed) return;
+    if (sessionStorage.getItem(receipt) === String(runId)) {
+      sessionStorage.removeItem(receipt);
+    }
+    // oxlint-disable-next-line react/set-state-in-effect -- Clear the tracked receipt when GitHub reports a deployment.
+    setRunId((current) => current === runId ? undefined : current);
+  }, [redeployed, receipt, runId]);
+
   const valueOf = ({ file, key }: EnvironmentSource) =>
     file ? read.values?.[file]?.[key] : undefined;
 
@@ -266,7 +286,7 @@ export function ServiceEnvironment({
           })}
         </ul>
       )}
-      {runId !== undefined && (
+      {runId !== undefined && !redeployed && (
         <p role="status" className="text-sm">
           {writeRunning
             ? t("environment.writeSubmitted", { runId })
@@ -275,7 +295,7 @@ export function ServiceEnvironment({
               : t("environment.writeFailed", { runId })}
         </p>
       )}
-      {run?.status === "completed" && run.conclusion === "success" && redeploy}
+      {run?.status === "completed" && run.conclusion === "success" && !redeployed && redeploy}
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {

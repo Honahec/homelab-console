@@ -16,6 +16,7 @@ import type { Environment } from "./session.ts";
 import { hostEnrollment } from "../shared/host-enrollment.ts";
 import { ConsoleError } from "./console-error.ts";
 import { readEnvironmentViaVPC } from "./host-environment.ts";
+import { redeployedAfterEnvironmentWrite } from "./environment-deployment.ts";
 
 export const serverRoutes = new Hono<Environment>();
 const production = "production";
@@ -352,15 +353,24 @@ serverRoutes.get("/:host", async (c) => {
     }
   }
   const recipient = vars[prefix(host) + "_ENV_RECIPIENT"];
+  const writeRun = progress === "environment" && runId !== undefined
+    ? runs.find((item) => item.id === runId && item.display_title === "environment · " + host)
+    : undefined;
+  const redeployed = writeRun?.status === "completed" && writeRun.conclusion === "success"
+    ? await redeployedAfterEnvironmentWrite(target, host, writeRun, c.get("session").token)
+      .catch(() => false)
+    : undefined;
   return c.json({
     recipient,
     ready: Boolean(recipient && !vars[prefix(host) + "_BOOTSTRAP_USER"]),
+    redeployed,
     runs: runs.map((run) => ({
       id: run.id,
       title: run.display_title,
       url: run.html_url,
       status: run.status,
       conclusion: run.conclusion,
+      updatedAt: run.updated_at,
     })),
     progress: progressRun
       ? {

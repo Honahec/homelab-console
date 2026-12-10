@@ -206,6 +206,61 @@ test("environment reads return only encrypted results from the requesting user's
   assert.deepEqual(await result.json(), { ciphertext });
 });
 
+test("a later deployment clears the successful environment write for its host", async (t) => {
+  const written = "2026-12-02T08:10:00Z";
+  const before = "2026-12-02T08:09:59Z";
+  const after = "2026-12-02T08:11:00Z";
+  const write = {
+    id: 42, display_title: "environment · demo", updated_at: written,
+    status: "in_progress", conclusion: null,
+  };
+  const deployment = {
+    id: 43, event: "workflow_dispatch", display_title: "Redeploy host other",
+    created_at: after, updated_at: after, run_attempt: 2,
+  };
+  const artifact = { name: "deployment-other-2", id: 12, created_at: after, expired: false };
+  const report = { host: "demo", state: "missing_env", observedAt: after };
+  const calls = mockGitHub(t, (key, _body, url) => {
+    if (key.endsWith("/git/trees/main")) return tree;
+    if (key.endsWith("/tester/lab")) return meta;
+    if (key.endsWith("/contents/config%2Fdemo.cue")) return { status: 404 };
+    if (key.endsWith("/production/variables")) return { total_count: 0, variables: [] };
+    if (key.endsWith("/host-lifecycle.yml/runs")) return { workflow_runs: [write] };
+    if (key.endsWith("/deploy.yml/runs")) return { workflow_runs: [deployment] };
+    if (key.endsWith("/runs/43/artifacts")) {
+      assert.equal(url.searchParams.get("name"), "deployment-demo-2");
+      return { artifacts: [artifact] };
+    }
+    if (key.endsWith("/actions/artifacts/12/zip"))
+      return new Response(zipSync({ "deployment-result.json": Buffer.from(JSON.stringify(report)) }));
+  });
+  const request = await browser();
+  await request("projects/bind", { name: "tester/lab" });
+  const refresh = async () => {
+    const response = await request("hosts/demo?progress=environment&run=42", undefined, "9");
+    assert.equal(response.status, 200);
+    return (await response.json()).redeployed;
+  };
+  assert.equal(await refresh(), undefined);
+  assert.equal(calls.some((key) => key.endsWith("/deploy.yml/runs")), false);
+  Object.assign(write, { status: "completed", conclusion: "success" });
+  assert.equal(await refresh(), false);
+  deployment.display_title = "Redeploy host demo";
+  deployment.created_at = before;
+  assert.equal(await refresh(), false);
+  deployment.created_at = after;
+  assert.equal(await refresh(), true);
+
+  Object.assign(deployment, { event: "push", display_title: "Update image" });
+  artifact.name = "deployment-demo-2";
+  assert.equal(await refresh(), false);
+  report.state = "verified";
+  report.observedAt = before;
+  assert.equal(await refresh(), false);
+  report.observedAt = after;
+  assert.equal(await refresh(), true);
+});
+
 test("private GHCR resolves a digest through the Worker token for its signed-in account", async (t) => {
   const source = "ghcr.io/example/private-api:latest";
   const digest = "sha256:" + "a".repeat(64);

@@ -4,6 +4,7 @@ export interface HostRun {
   url: string;
   status: string;
   conclusion: string | null;
+  updatedAt?: string;
 }
 
 export interface CredentialProgress {

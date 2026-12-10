@@ -12,6 +12,7 @@ interface OperationState {
   progress?: CredentialProgress | null;
   ready: boolean;
   recipient?: string;
+  redeployed?: boolean;
 }
 
 export function useHostOperations(
@@ -37,7 +38,11 @@ export function useHostOperations(
       const current = runId === undefined ? runs?.[0] : runs?.find((run) => run.id === runId);
       if (progress && runId && !current) return 2000;
       if (progress && runs?.[0]?.status !== "completed") return 4000;
-      return current?.status === "completed" ? false : progress ? 4000 : 8000;
+      if (current?.status === "completed") {
+        return !progress && runId && current.conclusion === "success" && !query.state.data?.redeployed
+          ? 20_000 : false;
+      }
+      return progress ? 4000 : 8000;
     },
   });
 }
