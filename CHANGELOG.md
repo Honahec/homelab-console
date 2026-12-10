@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.7
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Reading host environment values through GitHub Actions continues while the run is queued. The console checks that the completed run belongs to the request before returning its encrypted result.
+- After an environment write, the service page clears the write notice and its redeploy button when you submit a redeploy for the same host or when a later deployment completes successfully for that host.
+
+### 中文
+
+- 通过 GitHub Actions 读取主机环境变量时，控制台会在任务排队期间继续等待，并在任务完成后核对归属，再返回加密结果。
+- 写入环境变量后，同一主机的重新部署提交成功，或后续自动部署成功时，服务页会收起写入提示和旁边的重新部署按钮。
+
 ## v3.1.6
 
 <!-- private-deployment-files: false -->
