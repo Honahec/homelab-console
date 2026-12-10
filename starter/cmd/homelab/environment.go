@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -88,15 +89,21 @@ func exportProductionEnv(args []string, input io.Reader, output io.Writer) error
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	return exportEnvironment(context.Background(), *config, *root, input, output)
+}
+
+const environmentRequestLimit = 64 * 1024
+
+func exportEnvironment(ctx context.Context, config, root string, input io.Reader, output io.Writer) error {
 	var request struct {
 		Recipient string
 		Files     map[string][]string
 	}
-	decoder := json.NewDecoder(io.LimitReader(input, 64*1024))
-	if err := decoder.Decode(&request); err != nil || *config == "" || !envRecipient.MatchString(request.Recipient) || len(request.Files) == 0 {
+	decoder := json.NewDecoder(io.LimitReader(input, environmentRequestLimit))
+	if err := decoder.Decode(&request); err != nil || config == "" || !envRecipient.MatchString(request.Recipient) || len(request.Files) == 0 {
 		return errors.New("invalid environment read request")
 	}
-	policy, err := readEnvPolicy(*config)
+	policy, err := readEnvPolicy(config)
 	if err != nil {
 		return err
 	}
@@ -115,7 +122,7 @@ func exportProductionEnv(args []string, input io.Reader, output io.Writer) error
 		if len(selected) == 0 {
 			continue
 		}
-		content, err := readPrivateEnv(filepath.Join(*root, "env", name+".env"))
+		content, err := readPrivateEnv(filepath.Join(root, "env", name+".env"))
 		if err != nil {
 			return err
 		}
@@ -136,7 +143,7 @@ func exportProductionEnv(args []string, input io.Reader, output io.Writer) error
 	if err := encoder.Encode(result); err != nil {
 		return err
 	}
-	cmd := exec.Command("age", "--encrypt", "--armor", "--recipient", request.Recipient)
+	cmd := exec.CommandContext(ctx, "age", "--encrypt", "--armor", "--recipient", request.Recipient)
 	cmd.Stdin = &report
 	cmd.Stdout = output
 	if err := cmd.Run(); err != nil {

@@ -15,6 +15,7 @@ import {
 import type { Environment } from "./session.ts";
 import { hostEnrollment } from "../shared/host-enrollment.ts";
 import { ConsoleError } from "./console-error.ts";
+import { readEnvironmentViaVPC } from "./host-environment.ts";
 
 export const serverRoutes = new Hono<Environment>();
 const production = "production";
@@ -644,6 +645,8 @@ serverRoutes.post("/:host/environment/read", async (c) => {
   }
 
   const target = repository(c);
+  const direct = await readEnvironmentViaVPC(c, target, host, revision, payload);
+  if (direct) return direct;
   const workflow = await fileAt(target, ".github/workflows/" + hostWorkflow, revision)
     .catch((error: unknown) => {
       if (!missing(error)) throw error;

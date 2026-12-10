@@ -18,7 +18,7 @@ export class ApiError extends MessageError {
   }
 }
 
-export async function api<T>(path: string, body?: unknown, targetId = projectId): Promise<T> {
+export async function apiResponse(path: string, body?: unknown, targetId = projectId): Promise<Response> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     headers: {
@@ -27,10 +27,15 @@ export async function api<T>(path: string, body?: unknown, targetId = projectId)
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const result = await response.json();
-  if (!response.ok)
+  if (!response.ok) {
+    const result = await response.json();
     throw new ApiError(result.error ?? "", response.status, result.code, result.values, response.headers.get("X-Request-Id") ?? undefined);
-  return result as T;
+  }
+  return response;
+}
+
+export async function api<T>(path: string, body?: unknown, targetId = projectId): Promise<T> {
+  return (await apiResponse(path, body, targetId)).json() as Promise<T>;
 }
 
 export interface Snapshot {

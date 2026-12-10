@@ -1,7 +1,7 @@
 import { MessageError } from "@/i18n/message-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, apiResponse } from "@/lib/api";
 import { encryptEnvironment } from "@/lib/credentials";
 import { validateInitialValue } from "@/lib/dotenv";
 
@@ -88,11 +88,24 @@ export function useEnvironmentRead(hostId: string, revision: string) {
       const recipient = await identityToRecipient(identity);
       if (!active) return;
       const path = `hosts/${hostId}/environment/read`;
-      const { id, url } = await api<{ id: number; url: string }>(path, {
+      async function showValues(ciphertext: string) {
+        if (!active) return;
+        const decrypter = new Decrypter();
+        decrypter.addIdentity(identity);
+        const plain = await decrypter.decrypt(armor.decode(ciphertext), "text");
+        if (active) setState({ values: JSON.parse(plain) as EnvironmentValues });
+      }
+      const response = await apiResponse(path, {
         revision,
         recipient,
         files,
       });
+      if (!active) return;
+      if (response.headers.get("Content-Type") === "application/octet-stream") {
+        await showValues(await response.text());
+        return;
+      }
+      const { id, url } = await response.json() as { id: number; url: string };
       if (!active) return;
       setState({ pending: true, url });
       const deadline = Date.now() + 900_000;
@@ -103,10 +116,7 @@ export function useEnvironmentRead(hostId: string, revision: string) {
         );
         if (!active) return;
         if (ciphertext) {
-          const decrypter = new Decrypter();
-          decrypter.addIdentity(identity);
-          const plain = await decrypter.decrypt(armor.decode(ciphertext), "text");
-          if (active) setState({ values: JSON.parse(plain) as EnvironmentValues });
+          await showValues(ciphertext);
         } else if (Date.now() >= deadline) {
           throw new MessageError("errors.environmentReadTimedOut");
         } else {

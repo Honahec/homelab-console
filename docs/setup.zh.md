@@ -39,6 +39,27 @@ Worker 无法访问镜像时，控制台可在绑定的私库中运行查询。�
 
 Actions 查询在 `production` 环境运行，遵循该环境的审批和等待时间设置。若该环境使用自定义部署保护规则，可配置有权读取镜像的 Worker 令牌，或直接填写镜像摘要。[GitHub 环境保护规则](https://docs.github.com/zh/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
 
+## 通过 Cloudflare Tunnel 读取主机环境变量
+
+按主机配置后，控制台可用一次 Worker 请求取得当前值。先合并 Starter 更新并部署主机。在运行读取服务的同一台主机上运行 `cloudflared`。[Workers VPC 安装指南](https://developers.cloudflare.com/workers-vpc/get-started/)
+
+1. 从主机已上传的版本安装新版 CLI。运行 `openssl rand -hex 32` 生成令牌，保存到权限为 `0600` 的 `/srv/homelab/env/.reader-token`，文件所有者设为能读取主机环境文件的账号。
+
+   ```sh
+   candidate=$(readlink -f /srv/homelab/candidate)
+   sudo install -m 0755 "$(dirname "$candidate")/homelab" /usr/local/bin/homelab-env-reader
+   ```
+
+2. 使用该账号启动读取服务，将 `demo` 替换为主机 ID。可以交由系统服务管理器持续运行。服务监听 `127.0.0.1:9786`。
+
+   ```sh
+   /usr/local/bin/homelab-env-reader serve-env --host demo --token-file /srv/homelab/env/.reader-token
+   ```
+
+3. 通过该主机的 Tunnel 创建 HTTP VPC Service，将目标设为 `127.0.0.1` 的 `9786` 端口。在控制台 Worker 中，将绑定命名为 `HOMELAB_ENV_<仓库 ID>_<主机 ID>`，主机 ID 转大写并把连字符换为下划线。例如，仓库 `123456789` 的主机 `demo` 使用 `HOMELAB_ENV_123456789_DEMO`，读取令牌存为 Worker 密钥 `HOMELAB_ENV_TOKEN_123456789_DEMO`。可运行 `gh api repos/OWNER/REPOSITORY --jq .id` 查看仓库数字 ID。[添加 VPC 绑定](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/#workers-binding-configuration)
+
+控制台校验仓库写权限，并在请求的 `main` 版本已上传到主机时直接读取。主机加密结果并传给浏览器。`production` 有保护规则或直连不可用时，控制台通过 Actions 读取。
+
 ## 配置操作日志与请求追踪
 
 在控制台 Worker 的 **Settings → Variables and Secrets** 中添加两个密钥。将 Cloudflare 账号 ID 填入 `OBSERVABILITY_ACCOUNT_ID`。创建仅限该账号、具有 **Workers Observability Write** 权限的 API 令牌，填入 `OBSERVABILITY_API_TOKEN`。Cloudflare 的日志查询接口要求此权限。控制台在服务端按已验证的项目筛选记录。[Cloudflare 查询权限](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)

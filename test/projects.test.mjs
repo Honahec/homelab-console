@@ -71,6 +71,71 @@ function mockGitHub(t, handle) {
   return calls;
 }
 
+test("VPC environment reads require repository write access and a matching unprotected revision", async (t) => {
+  const revision = "a".repeat(40);
+  const payload = { recipient: "age1" + "q".repeat(58), files: { demo: ["EXAMPLE"] } };
+  const ciphertext = "-----BEGIN AGE ENCRYPTED FILE-----\nexample\n-----END AGE ENCRYPTED FILE-----\n";
+  const token = "sample-token-for-testing-environment-read";
+  const environment = { protection_rules: [], deployment_branch_policy: null };
+  let customRules = 0;
+  let canWrite = true;
+  let serviceStatus = 200;
+  let callsToHost = 0;
+  const calls = mockGitHub(t, (key) => {
+    if (key === "GET /repos/tester/lab") return { ...meta, permissions: { push: canWrite } };
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /repos/tester/lab/environments/production") return environment;
+    if (key === "GET /repos/tester/lab/environments/production/deployment_protection_rules")
+      return { total_count: customRules };
+    if (key === "GET /repos/tester/lab/git/ref/heads%2Fmain") return { object: { sha: revision } };
+    if (key === "GET /repos/tester/lab/contents/.github%2Fworkflows%2Fhost-lifecycle.yml")
+      return { type: "file", encoding: "base64", content: btoa("read-environment") };
+    if (key === "POST /repos/tester/lab/actions/workflows/host-lifecycle.yml/dispatches")
+      return canWrite ? { workflow_run_id: 42 } : { status: 403 };
+  });
+
+  const request = await browser({
+    HOMELAB_ENV_TOKEN_9_DEMO: token,
+    HOMELAB_ENV_9_DEMO: {
+      async fetch(request) {
+        callsToHost++;
+        assert.equal(request.method, "POST");
+        assert.equal(new URL(request.url).pathname, "/environment");
+        assert.equal(request.headers.get("Authorization"), "Bearer " + token);
+        assert.equal(request.headers.get("X-Homelab-Host"), "demo");
+        assert.equal(request.headers.get("X-Homelab-Revision"), revision);
+        assert.deepEqual(await request.json(), payload);
+        return new Response(ciphertext, { status: serviceStatus, headers: { "Content-Type": "application/octet-stream" } });
+      },
+    },
+  });
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+  const read = (sha = revision, project = "9") => request("hosts/demo/environment/read", { revision: sha, ...payload }, project);
+  assert.equal((await read(revision, "8")).status, 409);
+  assert.equal((await read("b".repeat(40))).status, 409, calls.join("\n"));
+  assert.equal(callsToHost, 0);
+  const direct = await read();
+  assert.equal(direct.status, 200);
+  assert.equal(direct.headers.get("Content-Type"), "application/octet-stream");
+  assert.equal(direct.headers.get("Cache-Control"), "no-store");
+  assert.equal(await direct.text(), ciphertext);
+  assert.equal(calls.some((key) => key.endsWith("/dispatches")), false);
+
+  canWrite = false;
+  assert.equal((await read()).status, 403);
+  canWrite = true;
+  environment.protection_rules.push({ type: "required_reviewers" });
+  assert.equal((await read()).status, 202);
+  environment.protection_rules.length = 0;
+  customRules = 1;
+  assert.equal((await read()).status, 202);
+  assert.equal(callsToHost, 1);
+  customRules = 0;
+  serviceStatus = 409;
+  assert.equal((await read()).status, 202);
+  assert.equal(callsToHost, 2);
+});
+
 test("environment reads return only encrypted results from the requesting user's matching run", async (t) => {
   const revision = "a".repeat(40);
   const workflow = ".github/workflows/host-lifecycle.yml";

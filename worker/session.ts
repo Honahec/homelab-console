@@ -4,6 +4,7 @@ import { EncryptJWT, jwtDecrypt } from "jose";
 import { z } from "zod";
 
 export type Bindings = {
+  [binding: `HOMELAB_ENV_${string}`]: { fetch(input: Request): Promise<Response> } | string | undefined;
   OBSERVABILITY_ACCOUNT_ID?: string;
   OBSERVABILITY_API_TOKEN?: string;
   DOCKERHUB_USERNAME?: string;
@@ -19,7 +20,7 @@ export type Bindings = {
 };
 
 export type Session = { token: string; login: string };
-export type Environment = { Bindings: Bindings; Variables: { session: Session; project: Project; diagnosis?: string; hostTarget?: string } };
+export type Environment = { Bindings: Bindings; Variables: { session: Session; project: Project; canWriteProject: boolean; diagnosis?: string; hostTarget?: string } };
 
 const sessionName = "homelab_session";
 const oauthName = "homelab_oauth";

@@ -39,6 +39,27 @@ If the Worker cannot access the image, the console can run the lookup in the bou
 
 The Actions lookup runs in `production` and follows its required reviewers and wait timers. If it uses a custom deployment protection rule, use an authorized Worker token or enter the digest directly. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
 
+## Read host environment values over Cloudflare Tunnel
+
+Configure this per host to read its values in one Worker request. Merge the Starter update and deploy the host first. Run `cloudflared` on the same machine as the environment reader. [Workers VPC setup](https://developers.cloudflare.com/workers-vpc/get-started/)
+
+1. On the host, install the updated CLI from its uploaded release. Generate a token with `openssl rand -hex 32` and save it to `/srv/homelab/env/.reader-token` with mode `0600`, owned by the account that can read the host environment files.
+
+   ```sh
+   candidate=$(readlink -f /srv/homelab/candidate)
+   sudo install -m 0755 "$(dirname "$candidate")/homelab" /usr/local/bin/homelab-env-reader
+   ```
+
+2. Run the reader under that account, replacing `demo` with the host ID. Use the same command in a service manager to keep it running. It listens on `127.0.0.1:9786`.
+
+   ```sh
+   /usr/local/bin/homelab-env-reader serve-env --host demo --token-file /srv/homelab/env/.reader-token
+   ```
+
+3. Create an HTTP VPC Service through the host’s tunnel targeting `127.0.0.1` on port `9786`. In the console Worker, name the binding `HOMELAB_ENV_<repository ID>_<HOST_ID>`. Uppercase the host ID and replace hyphens with underscores. For repository `123456789` and host `demo`, use `HOMELAB_ENV_123456789_DEMO`. Add the reader token as the Worker secret `HOMELAB_ENV_TOKEN_123456789_DEMO`. You can look up the numeric repository ID with `gh api repos/OWNER/REPOSITORY --jq .id`. [Adding VPC bindings](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/#workers-binding-configuration)
+
+The console checks repository write access and uses the direct read when the requested `main` revision has been uploaded to the host. The host encrypts the values for the browser. The console uses Actions for protected `production` environments and when the direct path is unavailable.
+
 ## Configure operation logs and request traces
 
 In the console Worker's **Settings → Variables and Secrets**, add two secrets. Set `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID. Create an API token restricted to that account with **Workers Observability Write** permission and set it as `OBSERVABILITY_API_TOKEN`. Cloudflare requires this permission to query telemetry. The console filters results on the server for the verified project. [Cloudflare query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)

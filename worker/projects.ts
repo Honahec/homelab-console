@@ -96,5 +96,6 @@ export const requireProject: MiddlewareHandler<Environment> = async (c, next) =>
   if (target.data.default_branch !== defaultBranch)
     throw new ConsoleError(409, "Homelab 的默认分支需要是 main。", "mainRequired");
   c.set("project", { ...project, name: target.data.full_name });
+  c.set("canWriteProject", target.data.permissions?.push === true);
   await next();
 };
