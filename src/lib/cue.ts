@@ -83,6 +83,7 @@ export function suggestedDeploymentTag(source: string): string {
 
 export const validPort = ajv.compile<Port>({ $ref: "host#/$defs/PortBinding" });
 export const logSizePattern = schema.$defs.Logging.properties.options.properties["max-size"].pattern;
+export const volumeNamePattern = new RegExp(schema.$defs.ServiceName.pattern);
 
 export const options = {
   restart: schema.$defs.RestartPolicy.enum,

@@ -98,8 +98,10 @@ func editFields(req request) (string, error) {
 			return "", err
 		}
 		if field == nil {
-			// Service settings can add either optional block to an existing service.
-			if i != len(req.Path)-1 || (label != "compose" && label != "initialEnv") || parent == nil {
+			optionalServiceBlock := i == len(req.Path)-1 && (label == "compose" || label == "initialEnv")
+			volumeMap := i >= 2 && req.Path[0] == "hosts" &&
+				slices.Equal(req.Path[2:], []string{"topLevel", "volumes"})
+			if parent == nil || (!optionalServiceBlock && !volumeMap) {
 				return "", fmt.Errorf("field %q is not declared in the file", label)
 			}
 			if len(req.Values) == 0 {

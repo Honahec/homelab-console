@@ -21,16 +21,26 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
   Field,
   FieldGroup,
   FieldLabel,
   FieldDescription,
+  FieldError,
   FieldSet,
   FieldLegend,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { logSizePattern, options } from "@/lib/cue";
+import { logSizePattern, options, volumeNamePattern } from "@/lib/cue";
 import type { Endpoint, Host, Mount, Service, Site } from "@/lib/cue";
 import { EnumField, Issue, ListFieldHeader, ReferenceField, SectionActions } from "./Controls";
 
@@ -471,6 +481,8 @@ function mountFields(mount: Mount) {
   return [mount.kind, mount.kind === "bind" ? mount.path : mount.name, mount.target, mount.access];
 }
 
+type MountDraft = Mount & { createVolume?: true };
+
 export function MountForm({
   busy,
   revert,
@@ -481,25 +493,41 @@ export function MountForm({
   edit,
 }: ServiceFormProps) {
   const { t } = useTranslation();
-  const [mounts, setMounts] = useFormDraft("mounts/mounts", service.mounts ?? []);
+  const [mounts, setMounts] = useFormDraft<MountDraft[]>("mounts/mounts", service.mounts ?? []);
+  const declaredVolumes = host.topLevel?.volumes ?? {};
+  const newVolumes = new Set<string>();
+  for (const mount of mounts) {
+    if (mount.kind === "volume" && mount.createVolume && !Object.hasOwn(declaredVolumes, mount.name)) {
+      newVolumes.add(mount.name);
+    }
+  }
+  const volumeNames = [...Object.keys(declaredVolumes), ...newVolumes];
   const mountState = editState(
     original?.mounts?.map(mountFields) ?? [],
     service.mounts?.map(mountFields) ?? [],
     mounts.map(mountFields),
   );
-  const canStage = !busy && mountState === "unstaged";
-  const replace = (index: number, mount: Mount) =>
+  const canStage =
+    !busy && mountState === "unstaged" && mounts.every((mount) => mount.kind === "bind" || mount.name);
+  const replace = (index: number, mount: MountDraft) =>
     setMounts(mounts.map((item, i) => (i === index ? mount : item)));
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         if (!canStage) return;
+        const updated = mounts.map(({ createVolume: _createVolume, ...mount }) => mount);
         void edit(
           "update mounts",
           ["services", serviceId],
-          mounts.length ? { mounts } : undefined,
-          mounts.length ? undefined : ["mounts"],
+          updated.length ? { mounts: updated } : undefined,
+          updated.length ? undefined : ["mounts"],
+          newVolumes.size
+            ? {
+                path: ["topLevel", "volumes"],
+                values: Object.fromEntries(Array.from(newVolumes, (name) => [name, {}])),
+              }
+            : undefined,
         );
       }}
     >
@@ -551,13 +579,27 @@ export function MountForm({
                 required
               />
             ) : (
-              <ReferenceField
-                label={t("forms.namedVolume")}
-
-                value={mount.name}
-                values={Object.keys(host.topLevel?.volumes ?? {})}
-                change={(name) => replace(index, { ...mount, name })}
-              />
+              <div className="flex min-w-0 items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <ReferenceField
+                    label={t("forms.namedVolume")}
+                    value={mount.name}
+                    values={volumeNames}
+                    change={(name) =>
+                      replace(index, {
+                        ...mount,
+                        name,
+                        createVolume: newVolumes.has(name) ? true : undefined,
+                      })
+                    }
+                  />
+                </div>
+                <CreateVolume
+                  busy={busy}
+                  names={volumeNames}
+                  onCreate={(name) => replace(index, { ...mount, name, createVolume: true })}
+                />
+              </div>
             )}
             <TextField
               label={t("forms.containerPath")}
@@ -581,6 +623,82 @@ export function MountForm({
         <SectionActions revert={revert} disabled={!canStage} />
       </FieldGroup>
     </form>
+  );
+}
+
+function CreateVolume({
+  busy,
+  names,
+  onCreate,
+}: {
+  busy: boolean;
+  names: string[];
+  onCreate: (name: string) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setError("");
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger render={<Button type="button" variant="outline" disabled={busy} />}>
+        <Plus data-icon="inline-start" />
+        {t("forms.newVolume")}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("forms.createNamedVolume")}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (busy) return;
+            const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+            if (!volumeNamePattern.test(name)) {
+              setError("forms.invalidVolumeName");
+              return;
+            }
+            if (names.includes(name)) {
+              setError("forms.volumeNameInUse");
+              return;
+            }
+            onCreate(name);
+            setOpen(false);
+          }}
+        >
+          <FieldGroup>
+            <Field data-invalid={Boolean(error)}>
+              <FieldLabel htmlFor={id}>{t("forms.volumeName")}</FieldLabel>
+              <Input
+                id={id}
+                name="name"
+                required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? id + "-error" : undefined}
+                onChange={() => setError("")}
+              />
+              {error && <FieldError id={id + "-error"}>{t(error)}</FieldError>}
+            </Field>
+          </FieldGroup>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              {t("activity.cancel")}
+            </DialogClose>
+            <Button type="submit" disabled={busy}>
+              {t("forms.useNewVolume")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
