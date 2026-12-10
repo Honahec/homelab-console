@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.1.5
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- The console Worker can look up private GHCR `:latest` digests directly. Set `GHCR_USERNAME` and a `GHCR_TOKEN` secret with `read:packages` in the Worker. The matching GitHub account can use the token after signing in. The bound project's Actions workflow remains available when it has access to the package.
+- Read live host environment values through a Cloudflare Tunnel and Workers VPC Service. The host encrypts the result for the browser. To enable direct reads in an existing project, merge the Starter migration PR, deploy the host, and configure the reader and Worker binding. Protected `production` environments and unavailable direct connections continue to use Actions. [Setup guide](https://github.com/Honahec/homelab-console/blob/v3.1.5/docs/setup.md#read-host-environment-values-over-cloudflare-tunnel)
+
+### 中文
+
+- 控制台 Worker 可直接查询私有 GHCR 镜像的 `:latest` 摘要。在 Worker 上设置 `GHCR_USERNAME` 和具有 `read:packages` 权限的 `GHCR_TOKEN` 密钥。匹配的 GitHub 账号登录后即可使用该令牌。绑定项目的 Actions 工作流仍可用自己的凭据查询有权访问的镜像包。
+- 控制台可通过 Cloudflare Tunnel 和 Workers VPC Service 读取主机环境变量，主机会为浏览器加密读取结果。现有项目需合并 Starter 迁移 PR、部署主机，再配置主机读取服务和 Worker 绑定。受保护的 `production` 环境或直连不可用时仍走 Actions。[配置指南](https://github.com/Honahec/homelab-console/blob/v3.1.5/docs/setup.zh.md#通过-cloudflare-tunnel-读取主机环境变量)
+
 ## v3.1.4
 
 <!-- private-deployment-files: true -->
