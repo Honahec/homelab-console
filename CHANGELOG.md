@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.2.0
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Configure how each host receives container images in **Host settings** or when adding a server (`metadata.imageDelivery`). Choose **Transfer over SSH** (`ssh`, default) or **Pull on server** (`direct`) to pull missing images directly on the host with temporary registry credentials passed over SSH stdin (`GHCR_TOKEN`/`GITHUB_TOKEN`, optional `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN`, and optional `REGISTRY_CREDENTIALS`).
+- In direct pull mode, optionally set a per-host **Registry proxy** (`metadata.imageProxy`, such as `hub.example.com`) so the host pulls `<proxy>/<source>` for all upstream images while keeping canonical image addresses in CUE.
+- Private deployment workflows now avoid running `Validate` again on pushes to `main`, cache CUE `v0.17.0` and Go build outputs across runs, reuse the built `homelab` CLI across host deploy jobs, and batch remote image checks into a single SSH call.
+- To use direct server pulls, a registry proxy, and the workflow speedups in an existing project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 可在「主机设置」或添加服务器时按主机配置镜像传输方式（`metadata.imageDelivery`）：默认「通过 SSH 传输」（`ssh`），或选择「在服务器直接拉取」（`direct`），仅针对缺失镜像所属仓库通过 SSH 标准输入传入临时凭据（`GHCR_TOKEN`/`GITHUB_TOKEN`、可选 `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` 与 `REGISTRY_CREDENTIALS`）并由服务器直接拉取。
+- 服务器直接拉取模式下可配置主机级「镜像代理地址」（`metadata.imageProxy`，例如 `hub.example.com`），统一从 `<代理>/<上游镜像>` 拉取全部上游镜像，同时在 CUE 中保留原始镜像地址。
+- 优化私库部署工作流：`Validate` 仅在 PR 时触发以避免推送 `main` 时重复运行，缓存 CUE `v0.17.0` 与 Go 构建产物，各主机部署任务直接复用 `validate` 阶段编译的 `homelab` CLI，并将远端镜像检查合并为单次 SSH 调用。
+- 现有项目如需启用服务器直接拉取、镜像代理及工作流提速，请在升级控制台时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.1.7
 
 <!-- private-deployment-files: false -->
