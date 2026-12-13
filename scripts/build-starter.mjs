@@ -19,7 +19,7 @@ const paths = [
   ...["export-base-rules", "check-image-tags", "configure-ssh", "deployment-scope", "deployment-freshness", "host-lifecycle"].map(
     (name) => `.github/scripts/${name}.sh`,
   ),
-  ...["main", "remote", "environment", "environment_http"].flatMap((name) => [
+  ...["main", "images", "remote", "environment", "environment_http"].flatMap((name) => [
     `cmd/homelab/${name}.go`,
     `cmd/homelab/${name}_test.go`,
   ]),

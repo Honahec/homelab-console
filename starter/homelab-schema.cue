@@ -19,6 +19,8 @@ import "list"
 
 #BootstrapProfile: "existing" | "debian" | "ubuntu"
 
+#ImageDelivery: "ssh" | "direct"
+
 #HostMetadata: {
 	name:           string & !=""
 	lifecycle:      *"active" | #Lifecycle
@@ -26,6 +28,7 @@ import "list"
 	architecture:   "amd64"
 	privilege:      *"direct" | "sudo"
 	credentials:    *"legacy" | "managed"
+	imageDelivery:  *"ssh" | #ImageDelivery
 	minimumFreeKiB: *0 | (int & >=0)
 }
 

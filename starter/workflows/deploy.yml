@@ -100,6 +100,7 @@ jobs:
               | {
                 host: .key, name: .value.name, min_free_kb: .value.minimumFreeKiB,
                 sudo: (if .value.privilege == "sudo" then "sudo" else "" end),
+                image_delivery: (.value.imageDelivery // "ssh"),
                 ssh_key: (if $managed then $prefix + "_SSH_KEY" else $legacy + "_SSH_KEY" end),
                 ssh_host: (if $managed then $prefix + "_SSH_HOST" else $legacy + "_HOST" end),
                 ssh_port: (if $managed then $prefix + "_SSH_PORT" else $legacy + "_PORT" end),
@@ -211,7 +212,7 @@ jobs:
             exit 1
           }
       - name: Log in to GHCR
-        if: steps.freshness.outputs.superseded != 'true'
+        if: steps.freshness.outputs.superseded != 'true' && matrix.image_delivery == 'ssh'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -296,14 +297,37 @@ jobs:
             *) exit "$status" ;;
           esac
       - name: Transfer images over SSH
-        if: steps.readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.ready == 'true' && matrix.image_delivery == 'ssh'
         env:
           HOST: ${{ vars[matrix.ssh_host] }}
           PORT: ${{ vars[matrix.ssh_port] }}
           USER: ${{ vars[matrix.ssh_user] }}
           REMOTE_SUDO: ${{ matrix.sudo }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          REGISTRY_CREDENTIALS: ${{ secrets.REGISTRY_CREDENTIALS }}
         run: |
           "$RUNNER_TEMP/homelab" transfer-images --manifest "$RUNNER_TEMP/generated/${{ matrix.host }}/images.txt" --destination "$USER@$HOST" --port "$PORT" --sudo "$REMOTE_SUDO"
+      - name: Pull images on server
+        if: steps.readiness.outputs.ready == 'true' && matrix.image_delivery == 'direct'
+        env:
+          HOST: ${{ vars[matrix.ssh_host] }}
+          PORT: ${{ vars[matrix.ssh_port] }}
+          USER: ${{ vars[matrix.ssh_user] }}
+          REMOTE_SUDO: ${{ matrix.sudo }}
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          REGISTRY_CREDENTIALS: ${{ secrets.REGISTRY_CREDENTIALS }}
+        run: |
+          "$RUNNER_TEMP/homelab" pull-images \
+            --manifest "$RUNNER_TEMP/generated/${{ matrix.host }}/images.txt" \
+            --destination "$USER@$HOST" \
+            --port "$PORT" \
+            --sudo "$REMOTE_SUDO" \
+            --remote-binary "/srv/homelab/releases/$DEPLOY_REVISION/homelab" \
+            --remote-manifest "/srv/homelab/releases/$DEPLOY_REVISION/${{ matrix.host }}/images.txt"
       - name: Deploy exact revision
         id: publish
         if: steps.readiness.outputs.ready == 'true'

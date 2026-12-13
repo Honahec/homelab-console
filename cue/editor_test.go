@@ -54,3 +54,31 @@ func TestEditNamedVolumes(t *testing.T) {
 		})
 	}
 }
+
+func TestEditHostImageDelivery(t *testing.T) {
+	files := sampleFiles(t)
+	source, err := editFields(request{
+		Source: sampleHost,
+		Path:   []string{"hosts", "demo", "metadata"},
+		Values: map[string]json.RawMessage{"imageDelivery": json.RawMessage(`"direct"`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["config/demo.cue"] = source
+	raw, err := run(request{Action: "inspect", Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hosts map[string]struct {
+		Metadata struct {
+			ImageDelivery string `json:"imageDelivery"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(raw.(json.RawMessage), &hosts); err != nil {
+		t.Fatal(err)
+	}
+	if got := hosts["demo"].Metadata.ImageDelivery; got != "direct" {
+		t.Fatalf("imageDelivery = %q, want direct\n%s", got, source)
+	}
+}

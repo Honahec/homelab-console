@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -49,11 +47,9 @@ type generatedConfig struct {
 	EnvExamples map[string]map[string]string `json:"envExamples"`
 }
 
-var imageReferencePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
-
 func main() {
 	if len(os.Args) < 2 {
-		fatalf("usage: homelab <generate|transfer-images|preflight|deploy> [options]")
+		fatalf("usage: homelab <generate|transfer-images|pull-images|preflight|deploy> [options]")
 	}
 
 	var err error
@@ -62,6 +58,8 @@ func main() {
 		err = generate(os.Args[2:])
 	case "transfer-images":
 		err = transferImages(os.Args[2:])
+	case "pull-images":
+		err = pullImages(os.Args[2:], os.Stdin)
 	case "preflight":
 		err = preflight(os.Args[2:])
 	case "deploy":
@@ -178,119 +176,6 @@ func generateHost(dir string, config generatedConfig) error {
 		}
 	}
 	return nil
-}
-
-func transferImages(args []string) error {
-	flags := flag.NewFlagSet("transfer-images", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	manifest := flags.String("manifest", "", "image manifest")
-	destination := flags.String("destination", "", "SSH destination")
-	port := flags.String("port", "", "SSH port")
-	sudo := flags.String("sudo", "", "remote sudo command")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if *manifest == "" || *destination == "" || *port == "" {
-		return errors.New("transfer-images requires --manifest, --destination and --port")
-	}
-	file, err := os.Open(*manifest)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	var targets []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		parts := strings.SplitN(line, "|", 2)
-		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return fmt.Errorf("invalid image manifest line: %q", line)
-		}
-		source, target := parts[0], parts[1]
-		if !imageReferencePattern.MatchString(source) {
-			return fmt.Errorf("invalid source image reference: %s", source)
-		}
-		if err := validateTarget(target); err != nil {
-			return err
-		}
-		if imageExists(*destination, *port, *sudo, target) {
-			continue
-		}
-		if err := run(".", "docker", "pull", source); err != nil {
-			return err
-		}
-		if source != target {
-			if err := run(".", "docker", "tag", source, target); err != nil {
-				return err
-			}
-		}
-		targets = append(targets, target)
-	}
-	if err := scanner.Err(); err != nil {
-		return err
-	}
-	if len(targets) == 0 {
-		return nil
-	}
-	return saveAndLoad(targets, *destination, *port, *sudo)
-}
-
-func validateTarget(target string) error {
-	if !imageReferencePattern.MatchString(target) {
-		return fmt.Errorf("invalid target image reference: %s", target)
-	}
-	if strings.Contains(target, "@") {
-		return fmt.Errorf("target image must use an explicit tag for docker save/load: %s", target)
-	}
-	name := target[strings.LastIndex(target, "/")+1:]
-	if !strings.Contains(name, ":") {
-		return fmt.Errorf("target image must use an explicit tag for docker save/load: %s", target)
-	}
-	return nil
-}
-
-func imageExists(destination, port, sudo, target string) bool {
-	args := []string{"-n", "-p", port, destination}
-	command := strings.TrimSpace(sudo + " docker image inspect " + shellQuote(target))
-	args = append(args, command)
-	return exec.Command("ssh", args...).Run() == nil
-}
-
-func saveAndLoad(targets []string, destination, port, sudo string) error {
-	save := exec.Command("docker", append([]string{"save"}, targets...)...)
-	stdout, err := save.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := save.Start(); err != nil {
-		return err
-	}
-	gzipCmd := exec.Command("gzip", "-1")
-	gzipCmd.Stdin = stdout
-	gzipOutput, err := gzipCmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := gzipCmd.Start(); err != nil {
-		return err
-	}
-	args := []string{"-p", port, destination}
-	command := strings.TrimSpace(sudo + " sh -c " + shellQuote("gunzip | docker load"))
-	args = append(args, command)
-	remote := exec.Command("ssh", args...)
-	remote.Stdin = gzipOutput
-	remote.Stdout = os.Stdout
-	remote.Stderr = os.Stderr
-	if err := remote.Run(); err != nil {
-		return err
-	}
-	if err := gzipCmd.Wait(); err != nil {
-		return err
-	}
-	return save.Wait()
 }
 
 func cueExport(root, expression, format string) (string, error) {
