@@ -54,6 +54,7 @@ import { actionSecrets } from "@/lib/credentials";
 import { cue, options } from "@/lib/cue";
 import type { Host } from "@/lib/cue";
 import { EnumField, Issue } from "./Controls";
+import { FieldHelp } from "./ServiceSettingsHelp";
 
 export function AddHost({
   snapshot,
@@ -66,6 +67,14 @@ export function AddHost({
   const [profile, setProfile] = useState(
     options.bootstrap.find((value) => value !== "existing") ?? "",
   );
+  const supportsImageDelivery = /\bimageDelivery\s*:/.test(
+    snapshot.files["homelab-schema.cue"] ?? snapshot.files["config/schema.cue"] ?? "",
+  );
+  const [imageDelivery, setImageDelivery] = useState(options.imageDelivery[0] ?? "ssh");
+  const imageDeliveryLabels: Record<string, string> = {
+    ssh: t("workspace.imageDeliverySsh"),
+    direct: t("workspace.imageDeliveryDirect"),
+  };
   const add = useMutation({
     mutationFn: async (data: FormData) => {
       const host = String(data.get("id") ?? "").trim();
@@ -76,7 +85,13 @@ export function AddHost({
         throw new MessageError("hosts.enterAUniqueValidHostIdOfUp");
       }
       const config = {
-        metadata: { name, lifecycle: "pending", credentials: "managed", bootstrap: profile },
+        metadata: {
+          name,
+          lifecycle: "pending",
+          credentials: "managed",
+          bootstrap: profile,
+          ...(supportsImageDelivery ? { imageDelivery } : {}),
+        },
         restart: options.restart[0],
         services: {},
         networks: { edge: {}, backend: { internal: true } },
@@ -138,6 +153,16 @@ export function AddHost({
               values={options.bootstrap.filter((value) => value !== "existing")}
               change={setProfile}
             />
+            {supportsImageDelivery && (
+              <EnumField
+                label={t("workspace.imageDelivery")}
+                help={<FieldHelp field="imageDelivery" />}
+                value={imageDelivery}
+                values={options.imageDelivery}
+                labels={imageDeliveryLabels}
+                change={setImageDelivery}
+              />
+            )}
             <Field>
               <FieldLabel htmlFor="new-host-email">{t("hosts.caddyCertificateEmail")}</FieldLabel>
               <Input id="new-host-email" name="email" type="email" required />

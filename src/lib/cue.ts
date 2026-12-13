@@ -57,6 +57,7 @@ export interface Host {
     architecture: string;
     bootstrap: string;
     credentials: string;
+    imageDelivery?: string;
   };
   restart: string;
   hostEnv: Record<string, string>;
@@ -91,6 +92,7 @@ export const options = {
   protocols: schema.$defs.PortBinding.properties.protocol.enum,
   exposure: schema.$defs.PortBinding.properties.exposure.enum,
   bootstrap: schema.$defs.BootstrapProfile.enum,
+  imageDelivery: schema.$defs.ImageDelivery.enum,
   site: schema.$defs.Site.anyOf.map((choice) => choice.properties.kind.const),
   mount: schema.$defs.Mount.anyOf.map((choice) => choice.properties.kind.const),
   access: schema.$defs.MountAccess.enum,

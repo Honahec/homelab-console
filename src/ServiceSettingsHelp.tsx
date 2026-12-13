@@ -116,13 +116,15 @@ export function ServiceSettingsHelp({ section }: { section: SettingsSection }) {
   );
 }
 
-export function FieldHelp({ field }: { field: "capabilities" | "healthMethod" }) {
+export function FieldHelp({ field }: { field: "capabilities" | "healthMethod" | "imageDelivery" }) {
   const { t } = useTranslation();
 
   const { name, description } =
     field === "capabilities"
       ? settings.resources.fields.capabilities
-      : settings.startup.fields.healthMethod;
+      : field === "healthMethod"
+        ? settings.startup.fields.healthMethod
+        : { name: "workspace.imageDelivery", description: "help.imageDeliveryHelp" };
   return (
     <Popover>
       <PopoverTrigger

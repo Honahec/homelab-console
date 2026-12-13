@@ -5,7 +5,7 @@ import { EditMark, type editState } from "./EditMark";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Combobox,
@@ -80,43 +80,55 @@ export function Issue({ error }: { error: unknown }) {
 export function EnumField({
   state,
   label,
+  help,
+  description,
+  disabled,
+  labels,
   value,
   values,
   change,
 }: {
   state?: ReturnType<typeof editState>;
   label: string;
+  help?: ReactNode;
+  description?: ReactNode;
+  disabled?: boolean;
+  labels?: Record<string, string>;
   value: string;
   values: string[];
   change: (value: string) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const display = (item: string) => (item ? (labels?.[item] ?? item) : t("controls.default"));
   return (
     <Field>
       <div className="flex items-center gap-1">
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {help}
         <EditMark state={state} />
       </div>
       <Select
+        disabled={disabled}
         value={value}
         onValueChange={(next) => {
           if (next !== null) change(next);
         }}
       >
         <SelectTrigger id={id} aria-label={label}>
-          <SelectValue>{value || t("controls.default")}</SelectValue>
+          <SelectValue>{display(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {values.map((item) => (
               <SelectItem key={item} value={item}>
-                {item || t("controls.default")}
+                {display(item)}
               </SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
       </Select>
+      {description && <FieldDescription>{description}</FieldDescription>}
     </Field>
   );
 }

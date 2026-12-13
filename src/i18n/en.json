@@ -411,7 +411,8 @@
     "containerPathHelp": "Absolute path where the application accesses the mounted data inside the container.",
     "settingsHelp": "Settings help",
     "titleSettingsHelp": "{{title}} settings help",
-    "aboutName": "About {{name}}"
+    "aboutName": "About {{name}}",
+    "imageDeliveryHelp": "Transfer over SSH pulls images on the Actions runner and streams them to the host. Pull on server sends temporary registry credentials over SSH and pulls directly on the host."
   },
   "status": {
     "noDeploymentTargets": "No hosts to deploy",
@@ -477,6 +478,10 @@
     "network": "Network",
     "environmentAfterMerge": "Merge the service configuration to enable environment writes.",
     "restartPolicy": "Restart policy",
+    "imageDelivery": "Image delivery",
+    "imageDeliverySsh": "Transfer over SSH",
+    "imageDeliveryDirect": "Pull on server",
+    "imageDeliveryUnavailable": "Update the private project’s Starter to configure image delivery.",
     "cueSource": "CUE source",
     "hostConfiguration": "Host configuration",
     "formatAndStage": "Format and stage",

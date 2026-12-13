@@ -64,7 +64,7 @@ import { DraftBaseline, DraftScope, clearFormDrafts, useFormDraft, useFormDraftC
 import { navigate, useLocationParams } from "./lib/navigation";
 import { api, ApiError, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
-import { ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
+import { FieldHelp, ServiceSettingsHelp, type SettingsSection } from "./ServiceSettingsHelp";
 import { AddServiceVariables, InitialEnvironmentFields } from "./InitialEnvironment";
 import { readInitialEnvironment, serviceEnvFiles } from "./lib/initial-environment";
 import { ResolveLatestImage } from "./ResolveLatestImage";
@@ -242,6 +242,9 @@ function HostEditor({
   const supportsInitialEnv =
     /\binitialEnv\?\s*:/.test(snapshot.files["homelab-schema.cue"] ?? "") &&
     committedHost.metadata.credentials === "managed";
+  const supportsImageDelivery = /\bimageDelivery\s*:/.test(
+    snapshot.files["homelab-schema.cue"] ?? snapshot.files["config/schema.cue"] ?? "",
+  );
   const original = snapshot.files[path];
   const enrollment = hostEnrollment(original);
   const key = "host-draft:" + projectId + ":" + hostId + (enrollment ? ":" + enrollment : "");
@@ -275,6 +278,20 @@ function HostEditor({
     undefined,
   );
   const restart = restartInput ?? host.restart;
+  const committedDelivery = committedHost.metadata.imageDelivery ?? "ssh";
+  const stagedDelivery = host.metadata.imageDelivery ?? "ssh";
+  const [imageDeliveryInput, setImageDelivery] = useFormDraft<string | undefined>(
+    "settings/imageDelivery",
+    undefined,
+  );
+  const imageDelivery = imageDeliveryInput ?? stagedDelivery;
+  const restartChanged = restart !== host.restart;
+  const deliveryChanged = supportsImageDelivery && imageDelivery !== stagedDelivery;
+  const hostSettingsChanged = restartChanged || deliveryChanged;
+  const imageDeliveryLabels: Record<string, string> = {
+    ssh: t("workspace.imageDeliverySsh"),
+    direct: t("workspace.imageDeliveryDirect"),
+  };
   const selectedService = params.get("service") ?? "";
   const selectService = (service: string) => navigate({ service });
   const services = Object.keys(host.services);
@@ -649,9 +666,20 @@ function HostEditor({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    void edit("update restart policy", [], { restart }).then((saved) => {
-                      if (saved) setRestart(undefined);
-                    });
+                    if (!hostSettingsChanged || isStaging || Boolean(stale)) return;
+                    const patches: { path: string[]; values: Record<string, unknown> }[] = [];
+                    if (restartChanged) patches.push({ path: [], values: { restart } });
+                    if (deliveryChanged)
+                      patches.push({ path: ["metadata"], values: { imageDelivery } });
+                    const [first, second] = patches;
+                    void edit("update host settings", first.path, first.values, undefined, second).then(
+                      (saved) => {
+                        if (saved) {
+                          if (restartChanged) setRestart(undefined);
+                          if (deliveryChanged) setImageDelivery(undefined);
+                        }
+                      },
+                    );
                   }}
                 >
                   <FieldGroup>
@@ -662,8 +690,32 @@ function HostEditor({
                       values={options.restart}
                       change={(next) => setRestart(next === host.restart ? undefined : next)}
                     />
+                    <EnumField
+                      label={t("workspace.imageDelivery")}
+                      help={<FieldHelp field="imageDelivery" />}
+                      disabled={!supportsImageDelivery}
+                      description={
+                        !supportsImageDelivery ? t("workspace.imageDeliveryUnavailable") : undefined
+                      }
+                      state={
+                        supportsImageDelivery
+                          ? editState(committedDelivery, stagedDelivery, imageDelivery)
+                          : undefined
+                      }
+                      value={imageDelivery}
+                      values={options.imageDelivery}
+                      labels={imageDeliveryLabels}
+                      change={(next) =>
+                        setImageDelivery(next === stagedDelivery ? undefined : next)
+                      }
+                    />
                     <div>
-                      <Button type="submit">{t("controls.stageChanges")}</Button>
+                      <Button
+                        type="submit"
+                        disabled={!hostSettingsChanged || isStaging || Boolean(stale)}
+                      >
+                        {t("controls.stageChanges")}
+                      </Button>
                     </div>
                   </FieldGroup>
                 </form>

@@ -49,6 +49,8 @@ pnpm starter:migrate OWNER/PRIVATE-REPOSITORY vX.Y.Z
 
 在编辑器中添加第一台主机，然后在私有项目中合并登记该主机的清单 PR。使用已核实的 SSH 主机指纹和一次性管理员 SSH 密钥初始化主机。准备就绪后，合并该主机的服务配置。只修改 `config/<主机>.cue` 时，部署工作流只发布本次涉及且处于 active 状态的主机。修改共享部署文件时，会发布所有活跃主机。应用的实际环境变量值保存在服务器的 `/srv/homelab/env/` 下。
 
+可在「主机设置」（或 `config/<主机>.cue` 中的 `metadata.imageDelivery`）中按主机选择镜像传输方式。默认（`ssh`）由 GitHub Actions 运行器拉取镜像并经 SSH 导入服务器。选择「在服务器直接拉取」（`direct`）后，服务器会直接从镜像仓库拉取缺失镜像，不经 SSH 传输镜像包。直接拉取时，Actions 仅针对缺失镜像所属的仓库，通过 SSH 标准输入传入临时凭据：`ghcr.io` 使用 `GHCR_TOKEN`（或 `GITHUB_TOKEN`）与 `GHCR_USERNAME`，Docker Hub 可选使用 `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`，其他私有仓库可选使用 `REGISTRY_CREDENTIALS` 密钥（JSON 数组 `[{"registry","username","password"}]`）。服务器仅在拉取期间将凭据写入临时 Docker 配置目录，拉取结束后立即删除。已有项目需先合并 Starter 部署文件更新，再启用服务器直接拉取。
+
 同一主机的服务、网络、挂载、站点和主机配置可以分次暂存。在「审阅主机草稿」中查看累计差异并创建一个 PR。在同一浏览器标签页刷新可以恢复已暂存的草稿。如果该主机已有待处理的控制台 PR，请先审阅并合并或关闭它，再提交下一次修改。
 
 打开服务的「CUE」标签页可编辑该服务的声明。编辑器会高亮语法、根据项目的 CUE 规则补全字段和可选值，并在对应行标记错误。点击「补全建议」或按 Ctrl+Space 可打开候选列表。「格式化并暂存」会把修改加入主机草稿。服务由多个声明组合而成时，请使用主机的「CUE」标签页。
