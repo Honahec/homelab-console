@@ -101,6 +101,7 @@ jobs:
                 host: .key, name: .value.name, min_free_kb: .value.minimumFreeKiB,
                 sudo: (if .value.privilege == "sudo" then "sudo" else "" end),
                 image_delivery: (.value.imageDelivery // "ssh"),
+                image_proxy: (.value.imageProxy // ""),
                 ssh_key: (if $managed then $prefix + "_SSH_KEY" else $legacy + "_SSH_KEY" end),
                 ssh_host: (if $managed then $prefix + "_SSH_HOST" else $legacy + "_HOST" end),
                 ssh_port: (if $managed then $prefix + "_SSH_PORT" else $legacy + "_PORT" end),
@@ -201,7 +202,7 @@ jobs:
           name: generated-config
           path: ${{ runner.temp }}/generated
       - name: Resolve GHCR credentials
-        if: steps.freshness.outputs.superseded != 'true'
+        if: steps.freshness.outputs.superseded != 'true' && matrix.image_proxy == ''
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
@@ -315,6 +316,7 @@ jobs:
           PORT: ${{ vars[matrix.ssh_port] }}
           USER: ${{ vars[matrix.ssh_user] }}
           REMOTE_SUDO: ${{ matrix.sudo }}
+          IMAGE_PROXY: ${{ matrix.image_proxy }}
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
@@ -323,6 +325,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/homelab" pull-images \
             --manifest "$RUNNER_TEMP/generated/${{ matrix.host }}/images.txt" \
+            --proxy "$IMAGE_PROXY" \
             --destination "$USER@$HOST" \
             --port "$PORT" \
             --sudo "$REMOTE_SUDO" \

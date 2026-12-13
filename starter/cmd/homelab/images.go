@@ -30,7 +30,7 @@ type registryCredential struct {
 
 var (
 	imageReferencePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
-	registryHostPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?$`)
+	registryHostPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?$`)
 )
 
 const credentialsStdinLimit = 64 * 1024
@@ -78,6 +78,37 @@ func normalizeRegistry(value string) string {
 	default:
 		return host
 	}
+}
+
+func normalizeProxy(value string) (string, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return "", nil
+	}
+	host := normalizeRegistry(trimmed)
+	if !registryHostPattern.MatchString(host) {
+		return "", fmt.Errorf("invalid image proxy host: %q", value)
+	}
+	return host, nil
+}
+
+func isLocalOnlyImage(reference string) bool {
+	first, _, hasSlash := strings.Cut(reference, "/")
+	if !hasSlash {
+		return false
+	}
+	lower := strings.ToLower(first)
+	return lower == "homelab" || lower == "localhost" || strings.HasPrefix(lower, "localhost:")
+}
+
+func proxyImageSource(source, proxy string) string {
+	if proxy == "" || isLocalOnlyImage(source) {
+		return source
+	}
+	if first, _, hasSlash := strings.Cut(source, "/"); hasSlash && normalizeRegistry(first) == proxy {
+		return source
+	}
+	return proxy + "/" + source
 }
 
 func imageRegistry(reference string) string {
@@ -176,10 +207,10 @@ func readCredentialsStdin(input io.Reader) ([]registryCredential, error) {
 	return result, nil
 }
 
-func filterCredentials(credentials []registryCredential, entries []imageEntry) []registryCredential {
+func filterCredentials(credentials []registryCredential, entries []imageEntry, proxy string) []registryCredential {
 	needed := map[string]bool{}
 	for _, entry := range entries {
-		needed[imageRegistry(entry.source)] = true
+		needed[imageRegistry(proxyImageSource(entry.source, proxy))] = true
 	}
 	var filtered []registryCredential
 	for _, cred := range credentials {
@@ -246,12 +277,9 @@ func transferImages(args []string) error {
 	if err != nil {
 		return err
 	}
-	var missing []imageEntry
-	for _, entry := range entries {
-		if imageExists(*destination, *port, *sudo, entry.target) {
-			continue
-		}
-		missing = append(missing, entry)
+	missing, err := missingRemoteImages(entries, *destination, *port, *sudo)
+	if err != nil {
+		return err
 	}
 	if len(missing) == 0 {
 		return nil
@@ -260,7 +288,7 @@ func transferImages(args []string) error {
 	if err != nil {
 		return err
 	}
-	configDir, loggedIn, err := loginEphemeral(filterCredentials(creds, missing))
+	configDir, loggedIn, err := loginEphemeral(filterCredentials(creds, missing, ""))
 	if err != nil {
 		return err
 	}
@@ -290,6 +318,7 @@ func pullImages(args []string, stdin io.Reader) error {
 	flags := flag.NewFlagSet("pull-images", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	manifest := flags.String("manifest", "", "image manifest")
+	proxyFlag := flags.String("proxy", "", "registry proxy host")
 	destination := flags.String("destination", "", "SSH destination for remote pull orchestration")
 	port := flags.String("port", "", "SSH port")
 	sudo := flags.String("sudo", "", "remote sudo command")
@@ -302,6 +331,10 @@ func pullImages(args []string, stdin io.Reader) error {
 	if *manifest == "" {
 		return errors.New("pull-images requires --manifest")
 	}
+	proxy, err := normalizeProxy(*proxyFlag)
+	if err != nil {
+		return err
+	}
 	if *destination != "" {
 		if *port == "" || *remoteBinary == "" || *remoteManifest == "" {
 			return errors.New("pull-images with --destination requires --port, --remote-binary and --remote-manifest")
@@ -309,30 +342,26 @@ func pullImages(args []string, stdin io.Reader) error {
 		if *credentialsStdin {
 			return errors.New("--credentials-stdin cannot be combined with --destination")
 		}
-		return pullImagesRemote(*manifest, *destination, *port, *sudo, *remoteBinary, *remoteManifest)
+		return pullImagesRemote(*manifest, proxy, *destination, *port, *sudo, *remoteBinary, *remoteManifest)
 	}
 	var creds []registryCredential
 	if *credentialsStdin {
-		var err error
 		creds, err = readCredentialsStdin(stdin)
 		if err != nil {
 			return err
 		}
 	}
-	return pullImagesLocal(*manifest, creds)
+	return pullImagesLocal(*manifest, proxy, creds)
 }
 
-func pullImagesRemote(manifest, destination, port, sudo, remoteBinary, remoteManifest string) error {
+func pullImagesRemote(manifest, proxy, destination, port, sudo, remoteBinary, remoteManifest string) error {
 	entries, err := readImageManifest(manifest)
 	if err != nil {
 		return err
 	}
-	var missing []imageEntry
-	for _, entry := range entries {
-		if imageExists(destination, port, sudo, entry.target) {
-			continue
-		}
-		missing = append(missing, entry)
+	missing, err := missingRemoteImages(entries, destination, port, sudo)
+	if err != nil {
+		return err
 	}
 	if len(missing) == 0 {
 		return nil
@@ -341,7 +370,7 @@ func pullImagesRemote(manifest, destination, port, sudo, remoteBinary, remoteMan
 	if err != nil {
 		return err
 	}
-	filtered := filterCredentials(creds, missing)
+	filtered := filterCredentials(creds, missing, proxy)
 	if filtered == nil {
 		filtered = []registryCredential{}
 	}
@@ -349,14 +378,18 @@ func pullImagesRemote(manifest, destination, port, sudo, remoteBinary, remoteMan
 	if err != nil {
 		return err
 	}
-	command := strings.TrimSpace(strings.Join([]string{
+	parts := []string{
 		sudo,
 		shellQuote(remoteBinary),
 		"pull-images",
 		"--manifest",
 		shellQuote(remoteManifest),
 		"--credentials-stdin",
-	}, " "))
+	}
+	if proxy != "" {
+		parts = append(parts, "--proxy", shellQuote(proxy))
+	}
+	command := strings.TrimSpace(strings.Join(parts, " "))
 	remote := exec.Command("ssh", "-p", port, destination, command)
 	remote.Stdin = bytes.NewReader(payload)
 	remote.Stdout = os.Stdout
@@ -364,7 +397,7 @@ func pullImagesRemote(manifest, destination, port, sudo, remoteBinary, remoteMan
 	return remote.Run()
 }
 
-func pullImagesLocal(manifest string, creds []registryCredential) error {
+func pullImagesLocal(manifest, proxy string, creds []registryCredential) error {
 	entries, err := readImageManifest(manifest)
 	if err != nil {
 		return err
@@ -381,7 +414,7 @@ func pullImagesLocal(manifest string, creds []registryCredential) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	configDir, loggedIn, err := loginEphemeral(filterCredentials(creds, missing))
+	configDir, loggedIn, err := loginEphemeral(filterCredentials(creds, missing, proxy))
 	if err != nil {
 		return err
 	}
@@ -390,14 +423,15 @@ func pullImagesLocal(manifest string, creds []registryCredential) error {
 	}
 	pulled := map[string]bool{}
 	for _, entry := range missing {
-		if !pulled[entry.source] {
-			if err := dockerPull(configDir, loggedIn, entry.source); err != nil {
+		pullRef := proxyImageSource(entry.source, proxy)
+		if !pulled[pullRef] {
+			if err := dockerPull(configDir, loggedIn, pullRef); err != nil {
 				return err
 			}
-			pulled[entry.source] = true
+			pulled[pullRef] = true
 		}
-		if entry.source != entry.target {
-			if err := run(".", "docker", "tag", entry.source, entry.target); err != nil {
+		if pullRef != entry.target {
+			if err := run(".", "docker", "tag", pullRef, entry.target); err != nil {
 				return err
 			}
 		}
@@ -435,11 +469,42 @@ func localImageExists(target string) bool {
 	return exec.Command("docker", "image", "inspect", target).Run() == nil
 }
 
-func imageExists(destination, port, sudo, target string) bool {
-	args := []string{"-n", "-p", port, destination}
-	command := strings.TrimSpace(sudo + " docker image inspect " + shellQuote(target))
-	args = append(args, command)
-	return exec.Command("ssh", args...).Run() == nil
+func missingRemoteImages(entries []imageEntry, destination, port, sudo string) ([]imageEntry, error) {
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	var input strings.Builder
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		if seen[entry.target] {
+			continue
+		}
+		seen[entry.target] = true
+		input.WriteString(entry.target)
+		input.WriteByte('\n')
+	}
+	script := `while IFS= read -r img; do [ -n "$img" ] || continue; docker image inspect "$img" >/dev/null 2>&1 || printf '%s\n' "$img"; done`
+	command := strings.TrimSpace(sudo + " sh -c " + shellQuote(script))
+	cmd := exec.Command("ssh", "-p", port, destination, command)
+	cmd.Stdin = strings.NewReader(input.String())
+	cmd.Stderr = os.Stderr
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	missingSet := map[string]bool{}
+	for _, line := range strings.Split(string(output), "\n") {
+		if target := strings.TrimSpace(line); target != "" {
+			missingSet[target] = true
+		}
+	}
+	var missing []imageEntry
+	for _, entry := range entries {
+		if missingSet[entry.target] {
+			missing = append(missing, entry)
+		}
+	}
+	return missing, nil
 }
 
 func saveAndLoad(targets []string, destination, port, sudo string) error {

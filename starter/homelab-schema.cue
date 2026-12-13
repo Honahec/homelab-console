@@ -21,6 +21,8 @@ import "list"
 
 #ImageDelivery: "ssh" | "direct"
 
+#ImageProxy: string & =~"^[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?$"
+
 #HostMetadata: {
 	name:           string & !=""
 	lifecycle:      *"active" | #Lifecycle
@@ -29,7 +31,11 @@ import "list"
 	privilege:      *"direct" | "sudo"
 	credentials:    *"legacy" | "managed"
 	imageDelivery:  *"ssh" | #ImageDelivery
+	imageProxy?:    #ImageProxy
 	minimumFreeKiB: *0 | (int & >=0)
+	if imageProxy != _|_ {
+		imageDelivery: "direct"
+	}
 }
 
 #PortNumber: int & >=1 & <=65535

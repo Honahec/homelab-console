@@ -23,11 +23,32 @@ func TestImageRegistry(t *testing.T) {
 		"localhost/app:sha-1234567":                                                                    "localhost",
 		"localhost:5000/ns/app:sha-1234567":                                                            "localhost:5000",
 		"registry.example.com:8443/ns/app@sha256:1234":                                                 "registry.example.com:8443",
+		"hub.example.com/ghcr.io/owner/app@sha256:1234":                                                "hub.example.com",
 	}
 	for reference, want := range cases {
 		if got := imageRegistry(reference); got != want {
 			t.Errorf("imageRegistry(%q) = %q, want %q", reference, got, want)
 		}
+	}
+}
+
+func TestProxyImageSource(t *testing.T) {
+	cases := map[string]string{
+		"caddy@sha256:d854":                      "hub.example.com/caddy@sha256:d854",
+		"calciumion/new-api@sha256:d6ef":         "hub.example.com/calciumion/new-api@sha256:d6ef",
+		"docker.io/library/caddy@sha256:d854":    "hub.example.com/docker.io/library/caddy@sha256:d854",
+		"ghcr.io/owner/private@sha256:5d94":      "hub.example.com/ghcr.io/owner/private@sha256:5d94",
+		"hub.example.com/caddy@sha256:d854":      "hub.example.com/caddy@sha256:d854",
+		"homelab/local-only:sha-1234567":         "homelab/local-only:sha-1234567",
+		"localhost:5000/local-image:sha-1234567": "localhost:5000/local-image:sha-1234567",
+	}
+	for source, want := range cases {
+		if got := proxyImageSource(source, "hub.example.com"); got != want {
+			t.Errorf("proxyImageSource(%q) = %q, want %q", source, got, want)
+		}
+	}
+	if got := proxyImageSource("caddy@sha256:d854", ""); got != "caddy@sha256:d854" {
+		t.Errorf("empty proxy modified source: %q", got)
 	}
 }
 
@@ -176,6 +197,73 @@ exit 1
 	}
 }
 
+func TestPullImagesLocalWithProxy(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logFile := filepath.Join(dir, "docker.log")
+	dockerScript := `#!/bin/sh
+set -eu
+printf 'ARGS:%s\n' "$*" >> "$DOCKER_LOG"
+if [ "${1:-}" = "--config" ]; then shift 2; fi
+case "${1:-}" in
+  image)
+    if [ "${2:-}" = "inspect" ]; then exit 1; fi
+    if [ "${2:-}" = "rm" ]; then exit 0; fi
+    ;;
+  login)
+    pass=$(cat)
+    printf 'LOGIN:%s:%s\n' "$*" "$pass" >> "$DOCKER_LOG"
+    exit 0
+    ;;
+  pull|tag) exit 0 ;;
+esac
+exit 1
+`
+	writeTestFile(t, filepath.Join(bin, "docker"), dockerScript, 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("DOCKER_LOG", logFile)
+
+	manifest := filepath.Join(dir, "images.txt")
+	writeTestFile(t, manifest, strings.Join([]string{
+		"caddy@sha256:2222222222222222222222222222222222222222222222222222222222222222|homelab/caddy:v2",
+		"ghcr.io/owner/private:sha-abcdef1|homelab/private:sha-abcdef1",
+	}, "\n")+"\n", 0o644)
+
+	credsJSON := `[
+		{"registry":"ghcr.io","username":"octocat","password":"ghcr-secret"},
+		{"registry":"hub.example.com","username":"proxy-user","password":"proxy-secret"}
+	]`
+	err := pullImages([]string{"--manifest", manifest, "--proxy", "hub.example.com", "--credentials-stdin"}, strings.NewReader(credsJSON))
+	if err != nil {
+		t.Fatalf("pullImages(--proxy) error = %v", err)
+	}
+	logBytes, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logText := string(logBytes)
+	if !strings.Contains(logText, "LOGIN:login --username=proxy-user --password-stdin hub.example.com:proxy-secret") {
+		t.Fatalf("expected proxy login, log:\n%s", logText)
+	}
+	if strings.Contains(logText, "ghcr-secret") || strings.Contains(logText, "login --username=octocat") {
+		t.Fatalf("proxied host should not log in to ghcr.io, log:\n%s", logText)
+	}
+	for _, expected := range []string{
+		"pull hub.example.com/caddy@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+		"tag hub.example.com/caddy@sha256:2222222222222222222222222222222222222222222222222222222222222222 homelab/caddy:v2",
+		"pull hub.example.com/ghcr.io/owner/private:sha-abcdef1",
+		"tag hub.example.com/ghcr.io/owner/private:sha-abcdef1 homelab/private:sha-abcdef1",
+		"image rm hub.example.com/ghcr.io/owner/private:sha-abcdef1",
+	} {
+		if !strings.Contains(logText, expected) {
+			t.Fatalf("expected %q in docker log:\n%s", expected, logText)
+		}
+	}
+}
+
 func TestPullImagesLocalSkipsLoginWhenAllExist(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -210,7 +298,7 @@ exit 1
 	}
 }
 
-func TestPullImagesRemoteFiltersCredentials(t *testing.T) {
+func TestPullImagesRemoteFiltersCredentialsAndBatchesInspect(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -220,10 +308,14 @@ func TestPullImagesRemoteFiltersCredentials(t *testing.T) {
 	stdinFile := filepath.Join(dir, "ssh-stdin.json")
 	sshScript := `#!/bin/sh
 set -eu
-printf '%s\n' "$*" >> "$SSH_LOG"
+printf 'CALL:%s\n' "$*" >> "$SSH_LOG"
 case "$*" in
-  *"docker image inspect 'homelab/existing:v1'"*) exit 0 ;;
-  *"docker image inspect "*) exit 1 ;;
+  *"docker image inspect"*)
+    while IFS= read -r img; do
+      if [ "$img" != "homelab/existing:v1" ]; then printf '%s\n' "$img"; fi
+    done
+    exit 0
+    ;;
   *"pull-images"*) cat > "$SSH_STDIN"; exit 0 ;;
 esac
 exit 1
@@ -236,16 +328,18 @@ exit 1
 	t.Setenv("GHCR_TOKEN", "ghcr-secret")
 	t.Setenv("DOCKERHUB_USERNAME", "dockeruser")
 	t.Setenv("DOCKERHUB_TOKEN", "docker-secret")
-	t.Setenv("REGISTRY_CREDENTIALS", "")
+	t.Setenv("REGISTRY_CREDENTIALS", `[{"registry":"hub.example.com","username":"proxy-user","password":"proxy-secret"}]`)
 
 	manifest := filepath.Join(dir, "images.txt")
 	writeTestFile(t, manifest, strings.Join([]string{
 		"ghcr.io/owner/existing:sha-1111111|homelab/existing:v1",
 		"caddy@sha256:2222222222222222222222222222222222222222222222222222222222222222|homelab/caddy:v2",
+		"ghcr.io/owner/app:sha-3333333|homelab/app:v3",
 	}, "\n")+"\n", 0o644)
 
 	err := pullImages([]string{
 		"--manifest", manifest,
+		"--proxy", "hub.example.com",
 		"--destination", "homelab@host.example",
 		"--port", "2222",
 		"--sudo", "sudo",
@@ -264,16 +358,20 @@ exit 1
 	if err := json.Unmarshal(payload, &sent); err != nil {
 		t.Fatalf("decode ssh stdin: %v (%q)", err, payload)
 	}
-	if len(sent) != 1 || sent[0].Registry != "docker.io" || sent[0].Password != "docker-secret" {
-		t.Fatalf("sent credentials = %+v, want only docker.io (not ghcr.io for already-existing image)", sent)
+	if len(sent) != 1 || sent[0].Registry != "hub.example.com" || sent[0].Password != "proxy-secret" {
+		t.Fatalf("sent credentials = %+v, want only hub.example.com", sent)
 	}
 
 	sshLogBytes, err := os.ReadFile(sshLog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(sshLogBytes), "sudo '/srv/homelab/releases/abc/homelab' pull-images --manifest '/srv/homelab/releases/abc/node/images.txt' --credentials-stdin") {
-		t.Fatalf("unexpected ssh invocation:\n%s", sshLogBytes)
+	logText := string(sshLogBytes)
+	if strings.Count(logText, "CALL:") != 2 {
+		t.Fatalf("expected exactly 2 SSH calls (1 batch inspect + 1 pull), got:\n%s", logText)
+	}
+	if !strings.Contains(logText, "sudo '/srv/homelab/releases/abc/homelab' pull-images --manifest '/srv/homelab/releases/abc/node/images.txt' --credentials-stdin --proxy 'hub.example.com'") {
+		t.Fatalf("unexpected ssh invocation:\n%s", logText)
 	}
 }
 
@@ -285,9 +383,9 @@ func TestPullImagesRemoteSkipsWhenAllExist(t *testing.T) {
 	}
 	sshLog := filepath.Join(dir, "ssh.log")
 	writeTestFile(t, filepath.Join(bin, "ssh"), `#!/bin/sh
-printf '%s\n' "$*" >> "$SSH_LOG"
+printf 'CALL:%s\n' "$*" >> "$SSH_LOG"
 case "$*" in
-  *"docker image inspect "*) exit 0 ;;
+  *"docker image inspect"*) exit 0 ;;
 esac
 exit 1
 `, 0o755)
@@ -313,7 +411,7 @@ exit 1
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(logBytes), "pull-images") {
-		t.Fatalf("unexpected remote pull-images call when all images exist:\n%s", logBytes)
+	if strings.Count(string(logBytes), "CALL:") != 1 || strings.Contains(string(logBytes), "pull-images") {
+		t.Fatalf("expected 1 batch inspect SSH call and no pull-images call:\n%s", logBytes)
 	}
 }

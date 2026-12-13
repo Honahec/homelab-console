@@ -81,4 +81,43 @@ func TestEditHostImageDelivery(t *testing.T) {
 	if got := hosts["demo"].Metadata.ImageDelivery; got != "direct" {
 		t.Fatalf("imageDelivery = %q, want direct\n%s", got, source)
 	}
+
+	proxied, err := editFields(request{
+		Source: sampleHost,
+		Path:   []string{"hosts", "demo", "metadata"},
+		Values: map[string]json.RawMessage{"imageProxy": json.RawMessage(`"hub.example.com"`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["config/demo.cue"] = proxied
+	raw, err = run(request{Action: "inspect", Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var proxiedHosts map[string]struct {
+		Metadata struct {
+			ImageDelivery string `json:"imageDelivery"`
+			ImageProxy    string `json:"imageProxy"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(raw.(json.RawMessage), &proxiedHosts); err != nil {
+		t.Fatal(err)
+	}
+	if got := proxiedHosts["demo"].Metadata; got.ImageDelivery != "direct" || got.ImageProxy != "hub.example.com" {
+		t.Fatalf("proxied metadata = %+v, want direct + hub.example.com\n%s", got, proxied)
+	}
+
+	invalid, err := editFields(request{
+		Source: proxied,
+		Path:   []string{"hosts", "demo", "metadata"},
+		Values: map[string]json.RawMessage{"imageDelivery": json.RawMessage(`"ssh"`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["config/demo.cue"] = invalid
+	if _, err := run(request{Action: "inspect", Files: files}); err == nil {
+		t.Fatalf("expected conflict between imageDelivery=ssh and imageProxy:\n%s", invalid)
+	}
 }
