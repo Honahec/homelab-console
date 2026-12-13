@@ -8,12 +8,27 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Cache CUE and Go build tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/homelab-cue/v0.17.0
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: homelab-tools-${{ runner.os }}-cue-v0.17.0-${{ hashFiles('go.sum') }}
+        restore-keys: |
+          homelab-tools-${{ runner.os }}-cue-v0.17.0-
     - name: Install CUE and build CLI
       shell: bash
       run: |
-        GOBIN="$RUNNER_TEMP/bin" go install cuelang.org/go/cmd/cue@v0.17.0
-        go build -o "$RUNNER_TEMP/bin/homelab" ./cmd/homelab
-        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        cue_dir="$HOME/.cache/homelab-cue/v0.17.0"
+        if [ ! -x "$cue_dir/cue" ]; then
+          mkdir -p "$cue_dir"
+          GOBIN="$cue_dir" go install cuelang.org/go/cmd/cue@v0.17.0
+        fi
+        mkdir -p "$RUNNER_TEMP/bin"
+        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/bin/homelab" ./cmd/homelab
+        printf '%s\n%s\n' "$cue_dir" "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
     - name: Generate deployment configuration
       shell: bash
       run: |

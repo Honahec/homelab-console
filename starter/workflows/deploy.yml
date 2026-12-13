@@ -124,6 +124,8 @@ jobs:
           name: superseded-deployment
           path: ${{ runner.temp }}/superseded
           overwrite: true
+      - name: Bundle homelab CLI with generated configuration
+        run: install -m 755 "$RUNNER_TEMP/bin/homelab" "$RUNNER_TEMP/generated/.homelab"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: generated-config
@@ -193,14 +195,14 @@ jobs:
         env:
           DEPLOY_HOST: ${{ matrix.host }}
         run: bash .github/scripts/deployment-freshness.sh "$(jq -cn --arg host "$DEPLOY_HOST" '[$host]')"
-      - name: Build homelab CLI
-        if: steps.freshness.outputs.superseded != 'true'
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/homelab" ./cmd/homelab
       - if: steps.freshness.outputs.superseded != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: generated-config
           path: ${{ runner.temp }}/generated
+      - name: Prepare homelab CLI
+        if: steps.freshness.outputs.superseded != 'true'
+        run: install -m 755 "$RUNNER_TEMP/generated/.homelab" "$RUNNER_TEMP/homelab"
       - name: Resolve GHCR credentials
         if: steps.freshness.outputs.superseded != 'true' && matrix.image_proxy == ''
         env:

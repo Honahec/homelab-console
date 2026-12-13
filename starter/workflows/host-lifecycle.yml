@@ -34,6 +34,13 @@ jobs:
       queue: max
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Cache CUE binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/homelab-cue/v0.17.0
+          key: homelab-tools-${{ runner.os }}-cue-v0.17.0-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            homelab-tools-${{ runner.os }}-cue-v0.17.0-
       - name: Check inventory and revision
         id: target
         env:
@@ -47,8 +54,12 @@ jobs:
           git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- homelab-schema.cue homelab-outputs.cue config cue.mod ops .github/scripts
           if ! printf '%s' "$HOST_ID" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'; then exit 1; fi
           test "${#HOST_ID}" -le 32
-          GOBIN="$RUNNER_TEMP/bin" go install cuelang.org/go/cmd/cue@v0.17.0
-          inventory=$("$RUNNER_TEMP/bin/cue" export ./config -e inventory)
+          cue_dir="$HOME/.cache/homelab-cue/v0.17.0"
+          if [ ! -x "$cue_dir/cue" ]; then
+            mkdir -p "$cue_dir"
+            GOBIN="$cue_dir" go install cuelang.org/go/cmd/cue@v0.17.0
+          fi
+          inventory=$("$cue_dir/cue" export ./config -e inventory)
           target=$(printf '%s' "$inventory" | jq -er --arg id "$HOST_ID" --arg op "$OPERATION" '
             .[$id]
             | select(if $op == "adopt" then .credentials == "legacy" else .credentials == "managed" end)
