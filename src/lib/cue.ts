@@ -58,6 +58,7 @@ export interface Host {
     bootstrap: string;
     credentials: string;
     imageDelivery?: string;
+    imageProxy?: string;
   };
   restart: string;
   hostEnv: Record<string, string>;
@@ -85,6 +86,7 @@ export function suggestedDeploymentTag(source: string): string {
 export const validPort = ajv.compile<Port>({ $ref: "host#/$defs/PortBinding" });
 export const logSizePattern = schema.$defs.Logging.properties.options.properties["max-size"].pattern;
 export const volumeNamePattern = new RegExp(schema.$defs.ServiceName.pattern);
+export const imageProxyPattern = new RegExp(schema.$defs.ImageProxy.pattern);
 
 export const options = {
   restart: schema.$defs.RestartPolicy.enum,

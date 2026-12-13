@@ -412,7 +412,8 @@
     "settingsHelp": "Settings help",
     "titleSettingsHelp": "{{title}} settings help",
     "aboutName": "About {{name}}",
-    "imageDeliveryHelp": "Transfer over SSH pulls images on the Actions runner and streams them to the host. Pull on server sends temporary registry credentials over SSH and pulls directly on the host."
+    "imageDeliveryHelp": "Transfer over SSH pulls images on the Actions runner and streams them to the host. Pull on server sends temporary registry credentials over SSH and pulls directly on the host.",
+    "imageProxyHelp": "Optional proxy host prepended to upstream image addresses when pulling on the server, such as hub.example.com/ghcr.io/owner/app. Provide proxy credentials in REGISTRY_CREDENTIALS or sign in on the host."
   },
   "status": {
     "noDeploymentTargets": "No hosts to deploy",
@@ -482,6 +483,9 @@
     "imageDeliverySsh": "Transfer over SSH",
     "imageDeliveryDirect": "Pull on server",
     "imageDeliveryUnavailable": "Update the private project’s Starter to configure image delivery.",
+    "imageProxy": "Registry proxy",
+    "imageProxyPlaceholder": "hub.example.com",
+    "invalidImageProxy": "Enter a registry host name with an optional port, such as hub.example.com.",
     "cueSource": "CUE source",
     "hostConfiguration": "Host configuration",
     "formatAndStage": "Format and stage",

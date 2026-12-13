@@ -70,7 +70,14 @@ import { readInitialEnvironment, serviceEnvFiles } from "./lib/initial-environme
 import { ResolveLatestImage } from "./ResolveLatestImage";
 import { ServiceEnvironment } from "./ServiceEnvironment";
 import { AddHost, HostOperations } from "./Servers";
-import { cue, options, suggestedDeploymentTag, validImage, validPort } from "@/lib/cue";
+import {
+  cue,
+  imageProxyPattern,
+  options,
+  suggestedDeploymentTag,
+  validImage,
+  validPort,
+} from "@/lib/cue";
 import type { Host, Service } from "@/lib/cue";
 import type { CueRange } from "@/lib/cue-client";
 import { EnumField, Issue, ListFieldHeader, NetworkField, SectionActions } from "./Controls";
@@ -245,6 +252,9 @@ function HostEditor({
   const supportsImageDelivery = /\bimageDelivery\s*:/.test(
     snapshot.files["homelab-schema.cue"] ?? snapshot.files["config/schema.cue"] ?? "",
   );
+  const supportsImageProxy = /\bimageProxy\?\s*:/.test(
+    snapshot.files["homelab-schema.cue"] ?? "",
+  );
   const original = snapshot.files[path];
   const enrollment = hostEnrollment(original);
   const key = "host-draft:" + projectId + ":" + hostId + (enrollment ? ":" + enrollment : "");
@@ -285,9 +295,24 @@ function HostEditor({
     undefined,
   );
   const imageDelivery = imageDeliveryInput ?? stagedDelivery;
+  const committedProxy = committedHost.metadata.imageProxy ?? "";
+  const stagedProxy = host.metadata.imageProxy ?? "";
+  const [imageProxyInput, setImageProxy] = useFormDraft<string | undefined>(
+    "settings/imageProxy",
+    undefined,
+  );
+  const imageProxy = imageProxyInput ?? stagedProxy;
+  const trimmedProxy = imageProxy.trim();
+  const effectiveProxy = imageDelivery === "direct" ? trimmedProxy : "";
+  const proxyInvalid =
+    supportsImageProxy &&
+    imageDelivery === "direct" &&
+    trimmedProxy !== "" &&
+    !imageProxyPattern.test(trimmedProxy);
   const restartChanged = restart !== host.restart;
   const deliveryChanged = supportsImageDelivery && imageDelivery !== stagedDelivery;
-  const hostSettingsChanged = restartChanged || deliveryChanged;
+  const proxyChanged = supportsImageProxy && effectiveProxy !== stagedProxy;
+  const hostSettingsChanged = restartChanged || deliveryChanged || proxyChanged;
   const imageDeliveryLabels: Record<string, string> = {
     ssh: t("workspace.imageDeliverySsh"),
     direct: t("workspace.imageDeliveryDirect"),
@@ -666,20 +691,41 @@ function HostEditor({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (!hostSettingsChanged || isStaging || Boolean(stale)) return;
-                    const patches: { path: string[]; values: Record<string, unknown> }[] = [];
+                    if (!hostSettingsChanged || proxyInvalid || isStaging || Boolean(stale)) return;
+                    const patches: {
+                      path: string[];
+                      values?: Record<string, unknown>;
+                      remove?: string[];
+                    }[] = [];
                     if (restartChanged) patches.push({ path: [], values: { restart } });
-                    if (deliveryChanged)
-                      patches.push({ path: ["metadata"], values: { imageDelivery } });
+                    if (deliveryChanged || proxyChanged) {
+                      const values: Record<string, unknown> = {};
+                      const remove: string[] = [];
+                      if (deliveryChanged) values.imageDelivery = imageDelivery;
+                      if (proxyChanged) {
+                        if (effectiveProxy) values.imageProxy = effectiveProxy;
+                        else remove.push("imageProxy");
+                      }
+                      patches.push({
+                        path: ["metadata"],
+                        values: Object.keys(values).length ? values : undefined,
+                        remove: remove.length ? remove : undefined,
+                      });
+                    }
                     const [first, second] = patches;
-                    void edit("update host settings", first.path, first.values, undefined, second).then(
-                      (saved) => {
-                        if (saved) {
-                          if (restartChanged) setRestart(undefined);
-                          if (deliveryChanged) setImageDelivery(undefined);
-                        }
-                      },
-                    );
+                    void edit(
+                      "update host settings",
+                      first.path,
+                      first.values,
+                      first.remove,
+                      second,
+                    ).then((saved) => {
+                      if (saved) {
+                        if (restartChanged) setRestart(undefined);
+                        if (deliveryChanged) setImageDelivery(undefined);
+                        if (proxyChanged) setImageProxy(undefined);
+                      }
+                    });
                   }}
                 >
                   <FieldGroup>
@@ -709,10 +755,39 @@ function HostEditor({
                         setImageDelivery(next === stagedDelivery ? undefined : next)
                       }
                     />
+                    {supportsImageProxy && imageDelivery === "direct" && (
+                      <Field data-invalid={proxyInvalid || undefined}>
+                        <div className="flex items-center gap-1">
+                          <FieldLabel htmlFor="host-image-proxy">
+                            {t("workspace.imageProxy")}
+                          </FieldLabel>
+                          <FieldHelp field="imageProxy" />
+                          <EditMark
+                            state={editState(committedProxy, stagedProxy, trimmedProxy)}
+                          />
+                        </div>
+                        <Input
+                          id="host-image-proxy"
+                          value={imageProxy}
+                          placeholder={t("workspace.imageProxyPlaceholder")}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          aria-invalid={proxyInvalid || undefined}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            setImageProxy(next === stagedProxy ? undefined : next);
+                          }}
+                        />
+                        {proxyInvalid && (
+                          <FieldError>{t("workspace.invalidImageProxy")}</FieldError>
+                        )}
+                      </Field>
+                    )}
                     <div>
                       <Button
                         type="submit"
-                        disabled={!hostSettingsChanged || isStaging || Boolean(stale)}
+                        disabled={!hostSettingsChanged || proxyInvalid || isStaging || Boolean(stale)}
                       >
                         {t("controls.stageChanges")}
                       </Button>

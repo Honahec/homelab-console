@@ -410,7 +410,8 @@
     "settingsHelp": "配置说明",
     "titleSettingsHelp": "{{title}}配置说明",
     "aboutName": "{{name}}说明",
-    "imageDeliveryHelp": "通过 SSH 传输会在 Actions 运行器拉取镜像并经 SSH 导入主机。在服务器直接拉取会经 SSH 传入临时镜像仓库凭据，由主机直接拉取。"
+    "imageDeliveryHelp": "通过 SSH 传输会在 Actions 运行器拉取镜像并经 SSH 导入主机。在服务器直接拉取会经 SSH 传入临时镜像仓库凭据，由主机直接拉取。",
+    "imageProxyHelp": "在服务器直接拉取时，可选将此代理前缀拼到上游镜像地址前，例如 hub.example.com/ghcr.io/owner/app。可在 REGISTRY_CREDENTIALS 中配置代理凭据，或提前在服务器登录。"
   },
   "status": {
     "noDeploymentTargets": "没有待部署主机",
@@ -480,6 +481,9 @@
     "imageDeliverySsh": "通过 SSH 传输",
     "imageDeliveryDirect": "在服务器直接拉取",
     "imageDeliveryUnavailable": "更新私有项目的 Starter 后可配置镜像传输方式。",
+    "imageProxy": "镜像代理地址",
+    "imageProxyPlaceholder": "hub.example.com",
+    "invalidImageProxy": "请输入镜像代理域名及可选端口，例如 hub.example.com。",
     "cueSource": "CUE 源文件",
     "hostConfiguration": "主机配置",
     "formatAndStage": "格式化并暂存",

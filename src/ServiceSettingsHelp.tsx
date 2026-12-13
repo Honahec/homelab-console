@@ -116,7 +116,11 @@ export function ServiceSettingsHelp({ section }: { section: SettingsSection }) {
   );
 }
 
-export function FieldHelp({ field }: { field: "capabilities" | "healthMethod" | "imageDelivery" }) {
+export function FieldHelp({
+  field,
+}: {
+  field: "capabilities" | "healthMethod" | "imageDelivery" | "imageProxy";
+}) {
   const { t } = useTranslation();
 
   const { name, description } =
@@ -124,7 +128,9 @@ export function FieldHelp({ field }: { field: "capabilities" | "healthMethod" | 
       ? settings.resources.fields.capabilities
       : field === "healthMethod"
         ? settings.startup.fields.healthMethod
-        : { name: "workspace.imageDelivery", description: "help.imageDeliveryHelp" };
+        : field === "imageDelivery"
+          ? { name: "workspace.imageDelivery", description: "help.imageDeliveryHelp" }
+          : { name: "workspace.imageProxy", description: "help.imageProxyHelp" };
   return (
     <Popover>
       <PopoverTrigger

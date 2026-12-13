@@ -51,7 +51,7 @@ import { useHostOperations } from "./lib/environment";
 import { api, projectId } from "@/lib/api";
 import type { Snapshot } from "@/lib/api";
 import { actionSecrets } from "@/lib/credentials";
-import { cue, options } from "@/lib/cue";
+import { cue, imageProxyPattern, options } from "@/lib/cue";
 import type { Host } from "@/lib/cue";
 import { EnumField, Issue } from "./Controls";
 import { FieldHelp } from "./ServiceSettingsHelp";
@@ -70,7 +70,11 @@ export function AddHost({
   const supportsImageDelivery = /\bimageDelivery\s*:/.test(
     snapshot.files["homelab-schema.cue"] ?? snapshot.files["config/schema.cue"] ?? "",
   );
+  const supportsImageProxy = /\bimageProxy\?\s*:/.test(
+    snapshot.files["homelab-schema.cue"] ?? "",
+  );
   const [imageDelivery, setImageDelivery] = useState(options.imageDelivery[0] ?? "ssh");
+  const [imageProxy, setImageProxy] = useState("");
   const imageDeliveryLabels: Record<string, string> = {
     ssh: t("workspace.imageDeliverySsh"),
     direct: t("workspace.imageDeliveryDirect"),
@@ -84,6 +88,15 @@ export function AddHost({
       if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(host) || host.length > 32 || snapshot.files[path]) {
         throw new MessageError("hosts.enterAUniqueValidHostIdOfUp");
       }
+      const trimmedProxy = imageProxy.trim();
+      if (
+        supportsImageProxy &&
+        imageDelivery === "direct" &&
+        trimmedProxy &&
+        !imageProxyPattern.test(trimmedProxy)
+      ) {
+        throw new MessageError("workspace.invalidImageProxy");
+      }
       const config = {
         metadata: {
           name,
@@ -91,6 +104,9 @@ export function AddHost({
           credentials: "managed",
           bootstrap: profile,
           ...(supportsImageDelivery ? { imageDelivery } : {}),
+          ...(supportsImageProxy && imageDelivery === "direct" && trimmedProxy
+            ? { imageProxy: trimmedProxy }
+            : {}),
         },
         restart: options.restart[0],
         services: {},
@@ -162,6 +178,26 @@ export function AddHost({
                 labels={imageDeliveryLabels}
                 change={setImageDelivery}
               />
+            )}
+            {supportsImageProxy && imageDelivery === "direct" && (
+              <Field>
+                <div className="flex items-center gap-1">
+                  <FieldLabel htmlFor="new-host-image-proxy">
+                    {t("workspace.imageProxy")}
+                  </FieldLabel>
+                  <FieldHelp field="imageProxy" />
+                </div>
+                <Input
+                  id="new-host-image-proxy"
+                  name="imageProxy"
+                  value={imageProxy}
+                  placeholder={t("workspace.imageProxyPlaceholder")}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  onChange={(event) => setImageProxy(event.target.value)}
+                />
+              </Field>
             )}
             <Field>
               <FieldLabel htmlFor="new-host-email">{t("hosts.caddyCertificateEmail")}</FieldLabel>
