@@ -13,6 +13,8 @@
 
 [安装指南](docs/setup.zh.md) · [CLI 与 MCP 指南](docs/cli.zh.md) · [运维指南](docs/operations.zh.md) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/Honahec/homelab-console/releases)
 
+![Homelab 控制台演示：多主机管理、Caddy 站点路由、浏览器内 CUE LSP 编辑器、PR 变更审查与部署历史](docs/assets/console-demo.gif)
+
 ---
 
 ## 核心特性

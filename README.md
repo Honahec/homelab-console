@@ -13,6 +13,8 @@ Define each server in typed CUE, review every change in a GitHub pull request, a
 
 [Setup guide](docs/setup.md) · [CLI & MCP guide](docs/cli.md) · [Operations](docs/operations.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
 
+![Homelab Console walkthrough showing Servers, Sites, in-browser CUE LSP editor, Change review PR diff, and Deployment history](docs/assets/console-demo.gif)
+
 ---
 
 ## Why Homelab Console
