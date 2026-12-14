@@ -74,7 +74,7 @@ homebrew_casks:
       owner: Honahec
       name: homebrew-tap
       branch: main
-      token: '{{ index .Env "HOMEBREW_TAP_TOKEN" }}'
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     skip_upload: '{{ if not (index .Env "HOMEBREW_TAP_TOKEN") }}true{{ else }}auto{{ end }}'
     commit_author:
       name: "github-actions[bot]"
@@ -104,7 +104,7 @@ aurs:
     conflicts:
       - homelab
       - homelab-git
-    private_key: '{{ index .Env "AUR_KEY" }}'
+    private_key: "{{ .Env.AUR_KEY }}"
     git_url: "ssh://aur@aur.archlinux.org/homelab-bin.git"
     skip_upload: '{{ if not (index .Env "AUR_KEY") }}true{{ else }}auto{{ end }}'
     commit_author:
