@@ -35,3 +35,7 @@ dist-ssr
 /src/generated/
 /worker-configuration.d.ts
 /worker/starter.generated.json
+
+# CLI release build artifacts
+/dist-cli/
+/cli/.completions/

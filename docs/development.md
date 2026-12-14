@@ -43,10 +43,15 @@ The version hook compares managed private deployment files to the previous relea
    For unattended releases, commit a completed entry first or set `GIT_EDITOR`
    to a command that fills the supplied Markdown file.
 2. Review the tagged commit and run `git push --atomic origin main --follow-tags`.
-3. Open the Actions run for the tag. It checks the version and build, then copies the
-   changelog entry into the run summary and the GitHub Release. The release
-   job advances the `latest` install branch to the commit identified by the
-   latest published stable tag. Each version keeps its own tag.
+3. Open the Actions run for the tag. It checks the version and build, copies the
+   changelog entry into the run summary and the GitHub Release, and runs GoReleaser
+   (`.goreleaser.yaml`) to upload CLI archives, `SHA256SUMS.txt`, and shell completions.
+   Configure optional repository Actions secrets to sync package managers automatically:
+   - `HOMEBREW_TAP_TOKEN`: fine-grained personal access token with **Contents: Read and write** on `Honahec/homebrew-tap` (updates `Casks/homelab.rb`).
+   - `AUR_KEY`: unencrypted Ed25519 SSH private key registered on `aur.archlinux.org` (updates `homelab-bin`).
+   If either secret is unset, GoReleaser skips that upload while still publishing the GitHub Release.
+   The release job then advances the `latest` install branch to the commit identified by
+   the latest published stable tag. Each version keeps its own tag.
 
 For a local deployment of the latest published version, fetch the tags and
 check out the tag shown in [Releases](https://github.com/Honahec/homelab-console/releases/latest).

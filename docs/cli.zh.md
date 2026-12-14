@@ -6,7 +6,19 @@
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/Honahec/homelab-console/releases/latest) 下载对应平台的预编译静态二进制文件（可对照 `SHA256SUMS.txt` 校验），或使用 `cli/go.mod` 指定版本的 Go 从源码构建：
+### Homebrew（macOS 与 Linux）
+
+```sh
+brew install Honahec/tap/homelab
+```
+
+### Arch Linux（AUR）
+
+发布到 AUR 后，可通过 AUR 助手安装 `homelab-bin`（例如 `paru -S homelab-bin` 或 `yay -S homelab-bin`）。
+
+### 预编译压缩包或源码构建
+
+从 [GitHub Releases](https://github.com/Honahec/homelab-console/releases/latest) 下载对应平台（macOS、Linux、Windows）的预编译静态压缩包（可对照 `SHA256SUMS.txt` 校验），或使用 `cli/go.mod` 指定版本的 Go 从源码构建：
 
 ```sh
 go -C cli install ./cmd/homelab

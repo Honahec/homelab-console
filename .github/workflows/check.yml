@@ -41,6 +41,12 @@ jobs:
       - run: node --experimental-strip-types --test test/*.test.mjs
       - run: go -C cue test ./...
       - run: go -C cli test ./...
+      - name: Check GoReleaser configuration
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: check
       - name: Lint private project's generated workflows
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
@@ -65,21 +71,6 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
-      - name: Build CLI release binaries
-        run: |
-          out="$RUNNER_TEMP/cli-release"
-          mkdir -p "$out"
-          commit=$(git rev-parse --short HEAD)
-          date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          ldflags="-s -w -X homelab/console/cli/internal/cli.Version=$GITHUB_REF_NAME -X homelab/console/cli/internal/cli.Commit=$commit -X homelab/console/cli/internal/cli.Date=$date"
-          for target in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
-            os=${target%/*}
-            arch=${target#*/}
-            ext=""
-            [ "$os" = "windows" ] && ext=".exe"
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go -C cli build -trimpath -ldflags="$ldflags" -o "$out/homelab-${os}-${arch}${ext}" ./cmd/homelab
-          done
-          (cd "$out" && sha256sum homelab-* > SHA256SUMS.txt)
       - name: Summarize changes and publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,7 +86,16 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes"
           fi
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/cli-release/* --clobber
+      - name: Build and publish CLI archives, Homebrew cask, and AUR package
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          AUR_KEY: ${{ secrets.AUR_KEY }}
       - name: Point the install button at the latest published release
         env:
           GH_TOKEN: ${{ github.token }}

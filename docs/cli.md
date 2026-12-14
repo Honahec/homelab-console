@@ -6,7 +6,19 @@ The `homelab` CLI connects to your deployed Homelab Console Worker to manage hos
 
 ## Install
 
-Download a prebuilt static binary for your platform from [GitHub Releases](https://github.com/Honahec/homelab-console/releases/latest) (verified against `SHA256SUMS.txt`), or build from source with the Go version listed in `cli/go.mod`:
+### Homebrew (macOS and Linux)
+
+```sh
+brew install Honahec/tap/homelab
+```
+
+### Arch Linux (AUR)
+
+Once published to AUR, install `homelab-bin` with your AUR helper (for example `paru -S homelab-bin` or `yay -S homelab-bin`).
+
+### Prebuilt archives or source
+
+Download a prebuilt static archive for macOS, Linux, or Windows from [GitHub Releases](https://github.com/Honahec/homelab-console/releases/latest) (verified against `SHA256SUMS.txt`), or build from source with the Go version listed in `cli/go.mod`:
 
 ```sh
 go -C cli install ./cmd/homelab
