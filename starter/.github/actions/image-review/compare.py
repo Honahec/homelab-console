@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from changelog import github_repository, release_notes
+from changelog import github_repository, is_major_upgrade, release_notes
 
 PLATFORM = "linux/amd64"
 REVIEW_TITLE = f"镜像对比 · {PLATFORM}"
@@ -130,6 +130,11 @@ def compare(before, after):
             new_version = new_metadata.version or new_metadata.revision[:12]
             if old_version and new_version:
                 lines.extend([f"版本 {old_version} → {new_version}", ""])
+                if is_major_upgrade(old_version, new_version):
+                    lines.extend([
+                        f"> [!WARNING] Breaking Major Upgrade: {old_version} → {new_version}（跨主版本升级，合并前请确认破坏性变更与迁移步骤）",
+                        "",
+                    ])
             elif new_version:
                 lines.extend([f"新版本 {new_version}", ""])
             if old and old["source"] == new["source"]:

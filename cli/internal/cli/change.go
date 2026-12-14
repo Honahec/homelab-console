@@ -135,6 +135,9 @@ func (a *App) newChangeGetCmd() *cobra.Command {
 				{"Can Approve", fmt.Sprint(detail.CanApprove)},
 				{"Reviews", fmt.Sprint(len(detail.Reviews))},
 			}
+			if warn := breakingMajorWarning(detail); warn != "" {
+				rows = append(rows, []string{"Breaking Major", warn})
+			}
 			var next []output.NextAction
 			if detail.State == "open" && !detail.Merged {
 				next = append(next, output.NextAction{
@@ -254,9 +257,10 @@ func (a *App) newChangeApproveCmd() *cobra.Command {
 
 func (a *App) newChangeMergeCmd() *cobra.Command {
 	var (
-		head   string
-		wait   bool
-		stream bool
+		head                string
+		wait                bool
+		stream              bool
+		acknowledgeBreaking bool
 	)
 	cmd := &cobra.Command{
 		Use:         "merge <pr-number>",
@@ -274,12 +278,28 @@ func (a *App) newChangeMergeCmd() *cobra.Command {
 			}
 			ctx, cancel := a.commandContext(cmd)
 			defer cancel()
+			detail, _, err := client.GetChange(ctx, num)
+			if err != nil {
+				return err
+			}
 			if head == "" {
-				detail, _, err := client.GetChange(ctx, num)
-				if err != nil {
-					return err
-				}
 				head = detail.Head
+			}
+			if !acknowledgeBreaking {
+				if warn := breakingMajorWarning(detail); warn != "" {
+					return &output.CLIError{
+						ExitCode: output.ExitUsage,
+						Detail: output.ErrorDetail{
+							Code:    "breakingMajorUpgrade",
+							Message: fmt.Sprintf("change #%d includes a breaking major image upgrade: %s", num, warn),
+							Hint:    "Inspect the PR release notes and migration steps, then re-run with --acknowledge-breaking.",
+							NextActions: []output.NextAction{
+								{Command: fmt.Sprintf("homelab change get %d", num), Description: "Review image comparison and migration notes"},
+								{Command: fmt.Sprintf("homelab change merge %d --acknowledge-breaking --wait", num), Description: "Acknowledge major upgrade and queue merge"},
+							},
+						},
+					}
+				}
 			}
 			runID, meta, err := client.MergeChange(ctx, num, head)
 			if err != nil {
@@ -302,22 +322,40 @@ func (a *App) newChangeMergeCmd() *cobra.Command {
 					a.Printer.Log("run #%d: status=%s phase=%s outcome=%s", ev.RunID, ev.Status, ev.BatchPhase, ev.Outcome)
 				}
 			}
-			detail, watchMeta, err := service.WatchDeployment(ctx, client, runID, 4*time.Second, onEvent)
+			deployDetail, watchMeta, err := service.WatchDeployment(ctx, client, runID, 4*time.Second, onEvent)
 			if err != nil {
 				return err
 			}
 			return a.Printer.Result(
-				map[string]any{"number": num, "runId": runID, "deployment": detail},
-				&output.Meta{Project: rt.Project, Revision: detail.Revision, RequestID: watchMeta.RequestID},
+				map[string]any{"number": num, "runId": runID, "deployment": deployDetail},
+				&output.Meta{Project: rt.Project, Revision: deployDetail.Revision, RequestID: watchMeta.RequestID},
 				nil,
-				fmt.Sprintf("Change #%d merged and deployed (run #%d, outcome: %s).", num, runID, detail.Outcome),
+				fmt.Sprintf("Change #%d merged and deployed (run #%d, outcome: %s).", num, runID, deployDetail.Outcome),
 			)
 		},
 	}
 	cmd.Flags().StringVar(&head, "head", "", "Expected PR head SHA (auto-fetched if omitted)")
 	cmd.Flags().BoolVar(&wait, "wait", false, "Wait for the merge and deployment workflow to finish")
 	cmd.Flags().BoolVar(&stream, "stream", false, "Emit NDJSON progress events while waiting")
+	cmd.Flags().BoolVar(&acknowledgeBreaking, "acknowledge-breaking", false, "Confirm merging a pull request flagged with a Breaking Major Upgrade warning")
 	return cmd
+}
+
+func breakingMajorWarning(detail *api.ChangeDetail) string {
+	if detail == nil {
+		return ""
+	}
+	for _, review := range detail.Reviews {
+		if review.Revision != "" && detail.Head != "" && review.Revision != detail.Head {
+			continue
+		}
+		for _, line := range strings.Split(review.Body, "\n") {
+			if strings.Contains(line, "Breaking Major Upgrade") {
+				return strings.TrimSpace(strings.TrimLeft(line, "> "))
+			}
+		}
+	}
+	return ""
 }
 
 func (a *App) newChangeQueueCmd() *cobra.Command {

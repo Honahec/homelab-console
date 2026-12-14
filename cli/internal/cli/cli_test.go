@@ -30,7 +30,10 @@ hosts: demo: {
 	services: {
 		"web": {
 			image: {source: "ghcr.io/example/web:sha-abcdef1", target: "example/web:v1"}
-			compose: {networks: ["edge"]}
+			compose: {
+				networks: ["edge"]
+				env_file: [{path: "/srv/homelab/env/web.env", required: false}]
+			}
 		}
 	}
 }
@@ -114,13 +117,32 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"number": 12})
 		case r.Method == "GET" && r.URL.Path == "/api/changes":
-			_ = json.NewEncoder(w).Encode(map[string]any{"changes": []api.Change{{Number: 12, Head: head, Title: "chore(demo): update web image", State: "open"}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"changes": []api.Change{
+				{Number: 12, Head: head, Title: "chore(demo): update web image", State: "open"},
+				{Number: 13, Head: head, Title: "chore(demo): major upgrade web", State: "open"},
+				{Number: 14, Head: head, Title: "chore(other): old merged change", State: "closed"},
+			}})
 		case r.Method == "GET" && r.URL.Path == "/api/changes/12":
 			chk := "success"
 			_ = json.NewEncoder(w).Encode(api.ChangeDetail{Change: api.Change{Number: 12, Head: head, Title: "chore(demo): update web image", State: "open"}, Check: &chk})
-		case r.Method == "POST" && r.URL.Path == "/api/changes/12/merge":
+		case r.Method == "GET" && r.URL.Path == "/api/changes/13":
+			chk := "success"
+			_ = json.NewEncoder(w).Encode(api.ChangeDetail{
+				Change:  api.Change{Number: 13, Head: head, Title: "chore(demo): major upgrade web", State: "open"},
+				Check:   &chk,
+				Reviews: []api.ChangeReview{{Reviewer: "github-actions[bot]", Revision: head, Body: "> [!WARNING] Breaking Major Upgrade: 2.19.3 → 3.1.0\nReview v3.0.0 release notes."}},
+			})
+		case r.Method == "POST" && (r.URL.Path == "/api/changes/12/merge" || r.URL.Path == "/api/changes/13/merge"):
 			w.WriteHeader(http.StatusAccepted)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 500})
+		case r.Method == "GET" && r.URL.Path == "/api/deployments":
+			conc := "success"
+			demoHost := "demo"
+			otherHost := "other"
+			_ = json.NewEncoder(w).Encode(api.DeploymentList{Runs: []api.DeploymentRun{
+				{ID: 500, Status: "completed", Conclusion: &conc, Revision: rev, Source: api.DeploymentSource{Title: "Deploy demo", Host: &demoHost}},
+				{ID: 501, Status: "completed", Conclusion: &conc, Revision: rev, Source: api.DeploymentSource{Title: "Deploy other", Host: &otherHost}},
+			}})
 		case r.Method == "GET" && r.URL.Path == "/api/deployments/500":
 			if deployPolls.Add(1) == 1 {
 				_ = json.NewEncoder(w).Encode(api.DeploymentDetail{Status: "in_progress", Attempt: 1, Revision: rev, BatchPhase: "validatingBatch"})
@@ -239,6 +261,26 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 		t.Fatalf("change merge --wait --stream failed (%d): out=%s err=%s", code, out, errOut)
 	}
 
+	// 6b. Breaking Major Upgrade blocks merge until --acknowledge-breaking is set.
+	code, _, errOut = runCLI(t, cfgDir, "", "change", "merge", "13")
+	if code != output.ExitUsage || !strings.Contains(errOut, `"breakingMajorUpgrade"`) {
+		t.Fatalf("expected ExitUsage + breakingMajorUpgrade for PR #13, got code=%d err=%s", code, errOut)
+	}
+	code, out, errOut = runCLI(t, cfgDir, "", "change", "merge", "13", "--acknowledge-breaking")
+	if code != output.ExitOK || !strings.Contains(out, `"status": "queued"`) {
+		t.Fatalf("change merge 13 --acknowledge-breaking failed (%d): out=%s err=%s", code, out, errOut)
+	}
+
+	// 6c. Change list & deploy list filtering.
+	code, out, errOut = runCLI(t, cfgDir, "", "change", "list", "--state", "open", "--limit", "1")
+	if code != output.ExitOK || !strings.Contains(out, `"number": 12`) || strings.Contains(out, `"number": 14`) || strings.Contains(out, `"number": 13`) {
+		t.Fatalf("change list --state open --limit 1 failed (%d): out=%s err=%s", code, out, errOut)
+	}
+	code, out, errOut = runCLI(t, cfgDir, "", "deploy", "list", "--host", "demo", "--limit", "1")
+	if code != output.ExitOK || !strings.Contains(out, `"id": 500`) || strings.Contains(out, `"id": 501`) {
+		t.Fatalf("deploy list --host demo --limit 1 failed (%d): out=%s err=%s", code, out, errOut)
+	}
+
 	// 7. Failed deployment inspect omits raw log by default; watch returns ExitRemote (6) with diagnosis.
 	code, out, errOut = runCLI(t, cfgDir, "", "deploy", "get", "501")
 	if code != output.ExitOK || !strings.Contains(out, `"reason": "diskSpace"`) || strings.Contains(out, "HUGE RAW LOG") {
@@ -264,6 +306,11 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 	written, _ := lastWrittenEnv.Load().(string)
 	if !strings.Contains(written, `"value":"my-secret-val"`) {
 		t.Fatalf("decrypted env write mismatch: %s", written)
+	}
+
+	code, out, errOut = runCLI(t, cfgDir, "", "env", "list", "demo")
+	if code != output.ExitOK || !strings.Contains(out, `"DB_PASSWORD"`) || strings.Contains(out, "super-secret-db-pass") {
+		t.Fatalf("env list failed (%d): out=%s err=%s", code, out, errOut)
 	}
 
 	code, out, errOut = runCLI(t, cfgDir, "", "env", "read", "demo", "--file", "web", "--keys", "DB_PASSWORD")

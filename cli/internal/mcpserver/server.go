@@ -81,9 +81,10 @@ type changeCreateInput struct {
 }
 
 type changeHeadInput struct {
-	Number int    `json:"number" jsonschema:"Pull request number"`
-	Head   string `json:"head,omitempty" jsonschema:"Expected head SHA (fetched automatically if omitted)"`
-	Wait   bool   `json:"wait,omitempty" jsonschema:"Wait for the dispatched deployment run to finish (merge only)"`
+	Number              int    `json:"number" jsonschema:"Pull request number"`
+	Head                string `json:"head,omitempty" jsonschema:"Expected head SHA (fetched automatically if omitted)"`
+	Wait                bool   `json:"wait,omitempty" jsonschema:"Wait for the dispatched deployment run to finish (merge only)"`
+	AcknowledgeBreaking bool   `json:"acknowledgeBreaking,omitempty" jsonschema:"Confirm merging a PR flagged with a Breaking Major Upgrade warning"`
 }
 
 type deployRunInput struct {
@@ -379,13 +380,23 @@ func registerWriteTools(server *mcp.Server, client *api.Client) {
 		Description: "Queue a validated console pull request for merge and deployment.",
 		Annotations: mutating,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in changeHeadInput) (*mcp.CallToolResult, map[string]any, error) {
+		detail, _, err := client.GetChange(ctx, in.Number)
+		if err != nil {
+			return nil, nil, err
+		}
 		head := in.Head
 		if head == "" {
-			detail, _, err := client.GetChange(ctx, in.Number)
-			if err != nil {
-				return nil, nil, err
-			}
 			head = detail.Head
+		}
+		if !in.AcknowledgeBreaking {
+			for _, rev := range detail.Reviews {
+				if rev.Revision != "" && detail.Head != "" && rev.Revision != detail.Head {
+					continue
+				}
+				if strings.Contains(rev.Body, "Breaking Major Upgrade") {
+					return nil, nil, fmt.Errorf("change #%d includes a Breaking Major Upgrade warning; inspect migration notes and re-call with acknowledgeBreaking=true", in.Number)
+				}
+			}
 		}
 		runID, _, err := client.MergeChange(ctx, in.Number, head)
 		if err != nil {
@@ -394,8 +405,8 @@ func registerWriteTools(server *mcp.Server, client *api.Client) {
 		if !in.Wait {
 			return nil, map[string]any{"number": in.Number, "runId": runID, "status": "queued"}, nil
 		}
-		detail, _, err := service.WatchDeployment(ctx, client, runID, 4*time.Second, nil)
-		return nil, map[string]any{"number": in.Number, "runId": runID, "deployment": detail}, err
+		deployDetail, _, err := service.WatchDeployment(ctx, client, runID, 4*time.Second, nil)
+		return nil, map[string]any{"number": in.Number, "runId": runID, "deployment": deployDetail}, err
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
