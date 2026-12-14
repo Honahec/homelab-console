@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.3.1
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Fix the GoReleaser Homebrew Tap and AUR credential template format so tagged releases automatically publish the `homelab` Cask to `Honahec/homebrew-tap` and advance the `latest` install branch.
+
+### 中文
+
+- 修复 GoReleaser 中 Homebrew Tap 与 AUR 凭据模板写法，确保标签发布时自动同步 `homelab` Cask 到 `Honahec/homebrew-tap` 并推进 `latest` 安装分支。
+
 ## v3.3.0
 
 <!-- private-deployment-files: false -->
