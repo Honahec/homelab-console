@@ -33,7 +33,7 @@ homelab auth login --console https://console.example.com
 homelab project use owner/my-homelab
 ```
 
-在无浏览器环境或 SSH 会话中，可使用 `--no-browser` 输出授权链接并粘贴一次性授权码，或通过环境变量 `HOMELAB_TOKEN`（及 `homelab auth login --token ...`）提供令牌。凭据以 `0600` 权限保存在用户配置目录中（Linux 下为 `~/.config/homelab/credentials.json`）。
+在无浏览器环境或 SSH 会话中，可使用 `--no-browser` 输出授权链接并粘贴一次性授权码或完整回调链接（`--callback-url`），或通过环境变量 `HOMELAB_TOKEN`（及 `homelab auth login --token ...`）提供令牌。凭据以 `0600` 权限保存在用户配置目录中（Linux 下为 `~/.config/homelab/credentials.json`）。当 GitHub App 启用了用户令牌过期机制时，浏览器 Cookie 和 CLI Bearer 令牌都会在临近过期时借助 refresh token 透明续期，也可以手动执行 `homelab auth refresh`。
 
 ## Agent 友好特性
 
@@ -44,7 +44,7 @@ homelab project use owner/my-homelab
 - **自描述能力**：
   - `homelab describe [command...]` 以 JSON 输出完整命令树、参数、退出码与环境变量说明。
   - `homelab config schema` 导出当前项目 CUE Schema 对应的 `#Host` JSON Schema。
-- **安全护栏**：所有配置变更命令都会先用内嵌 CUE 引擎在本地完成校验，并支持 `--dry-run` 预览统一 diff；破坏性操作（`change cancel`、`deploy cancel`、`host retire`、`host remove-unreachable`、`host cleanup-legacy`）必须显式传入 `--yes`。
+- **安全护栏**：所有配置变更命令都会先用内嵌 CUE 引擎在本地完成校验，并支持 `--dry-run` 预览统一 diff；若 PR 审查包含 `Breaking Major Upgrade` 主版本破坏性升级警告，合并时必须显式传入 `--acknowledge-breaking`；破坏性操作（`change cancel`、`deploy cancel`、`host retire`、`host remove-unreachable`、`host cleanup-legacy`）必须显式传入 `--yes`。
 
 ## 常用工作流
 
@@ -63,17 +63,21 @@ homelab config patch demo --path hosts.demo.metadata \
   --set imageDelivery='"direct"' \
   --title "chore(demo): use direct image pulls"
 
-# 合并 PR 并流式等待部署完成与自动故障诊断
+# 合并 PR、按条件过滤历史、查看故障诊断或一键回滚主机配置
+homelab change list --state open --limit 10
 homelab change merge 12 --wait --stream
+homelab deploy list --host demo --limit 5
 homelab deploy get 500
 homelab deploy logs 500 --step-only
+homelab deploy rollback demo --dry-run
 
-# 客户端 age 加密写入与读取主机环境变量
+# 客户端 age 加密列出、写入与读取主机环境变量
+homelab env list demo
 printf '%s' "$API_KEY" | homelab env set demo web API_KEY --value-stdin --wait
-homelab env read demo --file web --keys API_KEY
+homelab env read demo --file web
 ```
 
-`homelab env read` 默认对密钥脱敏（仅返回 `set`、`length` 和 `sha256Prefix`），避免密文意外进入 Agent 对话记录。如需保存明文，可使用 `--output-file secrets.json` 以 `0600` 权限写入本地文件，或仅在确有必要时显式传入 `--reveal`。
+`homelab env list` 会列出主机及所有已挂载服务 `.env` 文件中的全部键名（即使 CUE 中未显式声明 `service.env` 也可查看）。`homelab env read` 默认对密钥脱敏（仅返回 `set`、`length` 和 `sha256Prefix`），省略 `--keys` 时会读取该文件的全部键，避免密文意外进入 Agent 对话记录。如需保存明文，可使用 `--output-file secrets.json` 以 `0600` 权限写入本地文件，或仅在确有必要时显式传入 `--reveal`。
 
 ## AI Agent Skill 与 MCP 服务
 

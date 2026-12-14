@@ -33,7 +33,7 @@ homelab auth login --console https://console.example.com
 homelab project use owner/my-homelab
 ```
 
-On headless machines or SSH sessions, use `--no-browser` to print the authorization URL and exchange the one-time code, or supply an existing token via `HOMELAB_TOKEN` (or `homelab auth login --token ...`). Credentials are stored with mode `0600` in your user config directory (`~/.config/homelab/credentials.json` on Linux).
+On headless machines or SSH sessions, use `--no-browser` to print the authorization URL and paste either the one-time code or full `--callback-url`, or supply an existing token via `HOMELAB_TOKEN` (or `homelab auth login --token ...`). Credentials are stored with mode `0600` in your user config directory (`~/.config/homelab/credentials.json` on Linux). When GitHub App user token expiration is enabled, both browser cookies and CLI Bearer tokens transparently renew near expiry via GitHub App refresh tokens (and you can also run `homelab auth refresh` manually).
 
 ## Agent-friendly design
 
@@ -44,7 +44,7 @@ On headless machines or SSH sessions, use `--no-browser` to print the authorizat
 - **Self-description**:
   - `homelab describe [command...]` outputs the full command tree, flags, exit codes, and environment variables as JSON.
   - `homelab config schema` exports the live `#Host` JSON Schema from your project's CUE schema.
-- **Safety guardrails**: Mutating config commands validate locally with the embedded CUE engine and support `--dry-run` unified diffs. Destructive operations (`change cancel`, `deploy cancel`, `host retire`, `host remove-unreachable`, `host cleanup-legacy`) require `--yes`.
+- **Safety guardrails**: Mutating config commands validate locally with the embedded CUE engine and support `--dry-run` unified diffs. Merging a pull request flagged with a `Breaking Major Upgrade` warning requires `--acknowledge-breaking`. Destructive operations (`change cancel`, `deploy cancel`, `host retire`, `host remove-unreachable`, `host cleanup-legacy`) require `--yes`.
 
 ## Common workflows
 
@@ -63,17 +63,21 @@ homelab config patch demo --path hosts.demo.metadata \
   --set imageDelivery='"direct"' \
   --title "chore(demo): use direct image pulls"
 
-# Merge a PR and watch deployment with NDJSON progress and failure diagnosis
+# Merge a PR, filter history, diagnose failures, or roll back a host
+homelab change list --state open --limit 10
 homelab change merge 12 --wait --stream
+homelab deploy list --host demo --limit 5
 homelab deploy get 500
 homelab deploy logs 500 --step-only
+homelab deploy rollback demo --dry-run
 
-# Write and read client-side age-encrypted host environment values
+# List, write, and read client-side age-encrypted host environment values
+homelab env list demo
 printf '%s' "$API_KEY" | homelab env set demo web API_KEY --value-stdin --wait
-homelab env read demo --file web --keys API_KEY
+homelab env read demo --file web
 ```
 
-`homelab env read` redacts values by default (returning `set`, `length`, and `sha256Prefix`) so secrets are not printed into agent transcripts. Use `--output-file secrets.json` to write mode `0600` directly to disk, or `--reveal` when plaintext output is explicitly needed.
+`homelab env list` lists every key across authorized host and mounted service `.env` files (even when `service.env` is not explicitly declared in CUE). `homelab env read` redacts values by default (returning `set`, `length`, and `sha256Prefix`) so secrets are not printed into agent transcripts, and omitting `--keys` reads all keys in the target file. Use `--output-file secrets.json` to write mode `0600` directly to disk, or `--reveal` when plaintext output is explicitly needed.
 
 ## AI Agent Skill and MCP Server
 
