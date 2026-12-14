@@ -94,9 +94,15 @@ type deployRunInput struct {
 
 type envReadInput struct {
 	Host     string              `json:"host" jsonschema:"Host ID"`
-	Files    map[string][]string `json:"files" jsonschema:"Map of env file base name (e.g. host ID or service name) to list of uppercase variable names"`
+	Files    map[string][]string `json:"files" jsonschema:"Map of env file base name (e.g. host ID or service name) to list of uppercase variable names (or ['*'] to list all keys)"`
 	Revision string              `json:"revision,omitempty" jsonschema:"Expected main SHA"`
 	Reveal   bool                `json:"reveal,omitempty" jsonschema:"Return plaintext secret values (defaults to false / redacted)"`
+}
+
+type envListInput struct {
+	Host     string `json:"host" jsonschema:"Host ID"`
+	File     string `json:"file,omitempty" jsonschema:"Optional env file base name (e.g. pocket-id); omit to list all mounted env files"`
+	Revision string `json:"revision,omitempty" jsonschema:"Expected main SHA"`
 }
 
 func registerReadTools(server *mcp.Server, client *api.Client) {
@@ -243,6 +249,53 @@ func registerReadTools(server *mcp.Server, client *api.Client) {
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in imageResolveInput) (*mcp.CallToolResult, *api.ImageResolveResult, error) {
 		res, err := service.ResolveImage(ctx, client, in.Source, in.Wait)
+		return nil, res, err
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "homelab_env_list",
+		Description: "List all keys in mounted host/service environment files (always redacted, supports undeclared keys like pocket-id.env).",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in envListInput) (*mcp.CallToolResult, *service.EnvReadResult, error) {
+		files := map[string][]string{}
+		revision := in.Revision
+		if strings.TrimSpace(in.File) != "" {
+			files[strings.TrimSpace(in.File)] = []string{"*"}
+		} else {
+			snap, _, err := client.GetConfig(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			if revision == "" {
+				revision = snap.Revision
+			}
+			hosts, err := service.InspectSnapshot(snap)
+			if err != nil {
+				return nil, nil, err
+			}
+			h, ok := hosts[in.Host]
+			if !ok {
+				return nil, nil, fmt.Errorf("host %q not found", in.Host)
+			}
+			if len(h.HostEnv) > 0 {
+				files[in.Host] = []string{"*"}
+			}
+			for svcName, svc := range h.Services {
+				if svcName == in.Host {
+					continue
+				}
+				expected := "/srv/homelab/env/" + svcName + ".env"
+				if rawList, ok := svc.Compose["env_file"].([]any); ok {
+					for _, entry := range rawList {
+						if obj, ok := entry.(map[string]any); ok && obj["path"] == expected {
+							files[svcName] = []string{"*"}
+							break
+						}
+					}
+				}
+			}
+		}
+		res, _, err := service.ReadHostEnv(ctx, client, in.Host, revision, files, false)
 		return nil, res, err
 	})
 

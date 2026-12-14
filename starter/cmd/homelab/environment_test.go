@@ -109,6 +109,49 @@ func TestExportEnvironmentSelectsDeclaredKeysAndEncryptsBeforeOutput(t *testing.
 	}
 }
 
+func TestExportEnvironmentWildcardListsAuthorizedUndeclaredKeys(t *testing.T) {
+	root := t.TempDir()
+	envDir := filepath.Join(root, "env")
+	if err := os.Mkdir(envDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(envDir, "pocket-id.env"), []byte("APP_URL=https://auth.example.com\nENCRYPTION_KEY=secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(envDir, "unauthorized.env"), []byte("NOPE=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	policy := `{"pocket-id":{"keys":[],"raw":false}}`
+	if err := os.WriteFile(filepath.Join(root, "env-files.json"), []byte(policy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "age"), []byte("#!/bin/sh\ncat > \"$ENCRYPTION_INPUT\"\nprintf 'encrypted'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	plainPath := filepath.Join(root, "wildcard-input.json")
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	t.Setenv("ENCRYPTION_INPUT", plainPath)
+	request := `{"recipient":"age1` + strings.Repeat("q", 58) + `","files":{"pocket-id":["*"],"unauthorized":["*"]}}`
+	var output bytes.Buffer
+	if err := exportProductionEnv([]string{"--config", root, "--root", root}, strings.NewReader(request), &output); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := os.ReadFile(plainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]map[string]any
+	if err := json.Unmarshal(plain, &values); err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := values["unauthorized"]; leaked {
+		t.Fatalf("unauthorized file should not be exported: %+v", values)
+	}
+	if !maps.Equal(values["pocket-id"], map[string]any{"APP_URL": "https://auth.example.com", "ENCRYPTION_KEY": "secret"}) {
+		t.Fatalf("unexpected wildcard export: %+v", values["pocket-id"])
+	}
+}
+
 func TestInitializeEnvironmentKeepsRotationsAndCommitsCompleteFile(t *testing.T) {
 	root := t.TempDir()
 	env := filepath.Join(root, "env")

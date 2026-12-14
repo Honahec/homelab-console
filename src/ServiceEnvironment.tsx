@@ -56,6 +56,11 @@ export function ServiceEnvironment({
 }) {
   const { t, i18n } = useTranslation();
   const service = host.services[serviceId];
+  const hasServiceEnvFile =
+    serviceId !== hostId &&
+    Boolean(
+      service?.compose.env_file?.some(({ path }) => path === "/srv/homelab/env/" + serviceId + ".env"),
+    );
   const variables = service
     ? serviceEnvironment(host, hostId, serviceId)
     : new Map<string, EnvironmentSource[]>();
@@ -68,9 +73,15 @@ export function ServiceEnvironment({
       else files.set(file, new Set([key]));
     }
   }
+  if (hasServiceEnvFile) {
+    const keys = files.get(serviceId);
+    if (keys) keys.add("*");
+    else files.set(serviceId, new Set(["*"]));
+  }
   for (const key of stagedVariables) variables.set(key, [{ key, file: serviceId }]);
   const managed = host.metadata.credentials === "managed" && host.metadata.lifecycle === "active";
-  const hasFile = [...variables.values()].some((sources) => sources.some((source) => source.file));
+  const hasFile =
+    hasServiceEnvFile || [...variables.values()].some((sources) => sources.some((source) => source.file));
   const [selected, select] = useState<{ name: string; key?: string; draft?: boolean }>();
   const sources = selected ? (variables.get(selected.name) ?? []) : [];
   const target = sources.find((source) => source.key === selected?.key);
@@ -125,6 +136,11 @@ export function ServiceEnvironment({
   const valueOf = ({ file, key }: EnvironmentSource) =>
     file ? read.values?.[file]?.[key] : undefined;
 
+  const discoveredServiceKeys = hasServiceEnvFile && read.values?.[serviceId]
+    ? Object.keys(read.values[serviceId]).filter((key) => !variables.has(key)).sort()
+    : [];
+  const totalItems = variables.size + discoveredServiceKeys.length;
+
   function renderValue(value: string | null | undefined) {
     if (value) return <code className="wrap-anywhere whitespace-pre-wrap text-sm/5">{value}</code>;
     return (
@@ -142,8 +158,10 @@ export function ServiceEnvironment({
 
   return (
     <section className="flex flex-col gap-3" aria-label={t("environment.environmentVariables")}>
-      {variables.size === 0 && (
-        <p className="text-sm text-muted-foreground">{t("environment.empty")}</p>
+      {totalItems === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t(hasServiceEnvFile ? "environment.undeclaredFileHint" : "environment.empty")}
+        </p>
       )}
       {hasFile && !ready && !operations.error && (
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
@@ -210,7 +228,7 @@ export function ServiceEnvironment({
         </div>
       )}
       <Issue error={read.error} />
-      {variables.size > 0 && (
+      {totalItems > 0 && (
         <ul className="@container divide-y rounded-lg border">
           {[...variables].map(([name, bindings]) => {
             const staged = stagedVariables.includes(name);
@@ -284,6 +302,22 @@ export function ServiceEnvironment({
               </li>
             );
           })}
+          {discoveredServiceKeys.map((name) => (
+            <li
+              key={"host:" + name}
+              className="grid min-h-14 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 px-3 py-2"
+            >
+              <div className="grid gap-x-4 gap-y-1 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] @lg:items-center">
+                <div className="flex min-w-0 flex-col">
+                  <code className="wrap-anywhere text-sm/5 font-medium">{name}</code>
+                  <span className="text-sm/5 text-muted-foreground">
+                    {t("environment.undeclaredServiceVariable")}
+                  </span>
+                </div>
+                {renderValue(read.values?.[serviceId]?.[name])}
+              </div>
+            </li>
+          ))}
         </ul>
       )}
       {runId !== undefined && !redeployed && (

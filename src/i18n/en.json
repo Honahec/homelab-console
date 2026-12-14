@@ -335,6 +335,8 @@
     "viewHostSettings": "View host settings",
     "composeLiteral": "Compose literal",
     "undeclaredHostVariable": "Undeclared host variable",
+    "undeclaredServiceVariable": "On host (not declared in CUE)",
+    "undeclaredFileHint": "This service mounts an environment file without declared keys in CUE. Read values from the host to inspect keys.",
     "hostVariable": "Host variable",
     "serviceVariable": "Service variable",
     "readValues": "Read host values",

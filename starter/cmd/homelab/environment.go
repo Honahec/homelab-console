@@ -112,15 +112,25 @@ func exportEnvironment(ctx context.Context, config, root string, input io.Reader
 		if !envFileName.MatchString(name) {
 			return errors.New("invalid environment file name")
 		}
-		file := policy[name]
+		file, authorized := policy[name]
+		if !authorized {
+			continue
+		}
+		wildcard := slices.Contains(keys, "*")
 		selected := make(map[string]*string)
-		for _, key := range keys {
-			if slices.Contains(file.Keys, key) {
+		if wildcard {
+			for _, key := range file.Keys {
 				selected[key] = nil
 			}
-		}
-		if len(selected) == 0 {
-			continue
+		} else {
+			for _, key := range keys {
+				if slices.Contains(file.Keys, key) {
+					selected[key] = nil
+				}
+			}
+			if len(selected) == 0 {
+				continue
+			}
 		}
 		content, err := readPrivateEnv(filepath.Join(root, "env", name+".env"))
 		if err != nil {
@@ -130,9 +140,19 @@ func exportEnvironment(ctx context.Context, config, root string, input io.Reader
 		if err != nil {
 			return err
 		}
-		for key := range selected {
-			if value, ok := values[key]; ok {
-				selected[key] = &value
+		if wildcard {
+			for key, value := range values {
+				if envKey.MatchString(key) {
+					v := value
+					selected[key] = &v
+				}
+			}
+		} else {
+			for key := range selected {
+				if value, ok := values[key]; ok {
+					v := value
+					selected[key] = &v
+				}
 			}
 		}
 		result[name] = selected

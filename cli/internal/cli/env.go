@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"homelab/console/cli/internal/api"
 	"homelab/console/cli/internal/output"
 	"homelab/console/cli/internal/service"
 )
@@ -16,12 +17,70 @@ import (
 func (a *App) newEnvCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "env",
-		Short: "Write and read client-side age-encrypted host environment values",
+		Short: "Write, read, and list client-side age-encrypted host environment values",
 	}
 	cmd.AddCommand(
+		a.newEnvListCmd(),
 		a.newEnvSetCmd(),
 		a.newEnvReadCmd(),
 	)
+	return cmd
+}
+
+func (a *App) newEnvListCmd() *cobra.Command {
+	var (
+		file     string
+		revision string
+	)
+	cmd := &cobra.Command{
+		Use:     "list <host>",
+		Short:   "List all environment keys on a host or service file (always redacted, supports undeclared keys)",
+		Example: `homelab env list aliyun --file pocket-id`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			host := args[0]
+			client, rt, err := a.resolveClient(true, true)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := a.commandContext(cmd)
+			defer cancel()
+			snap, _, err := client.GetConfig(ctx)
+			if err != nil {
+				return err
+			}
+			if revision == "" {
+				revision = snap.Revision
+			}
+			files, err := resolveEnvReadFiles(snap, host, file, nil, nil)
+			if err != nil {
+				return err
+			}
+			res, meta, err := service.ReadHostEnv(ctx, client, host, revision, files, false)
+			if err != nil {
+				return err
+			}
+			rows := make([][]string, 0)
+			for _, fName := range slices.Sorted(maps.Keys(res.Redacted)) {
+				for _, k := range slices.Sorted(maps.Keys(res.Redacted[fName])) {
+					r := res.Redacted[fName][k]
+					state := "unset"
+					if r.Set {
+						state = fmt.Sprintf("set (len=%d sha256=%s)", r.Length, r.SHA256Prefix)
+					}
+					rows = append(rows, []string{fName, k, state})
+				}
+			}
+			return a.Printer.Result(
+				res,
+				&output.Meta{Project: rt.Project, Revision: res.Revision, RequestID: meta.RequestID},
+				&output.TableData{Headers: []string{"FILE", "KEY", "STATE"}, Rows: rows, Empty: "No environment keys found."},
+				"",
+			)
+		},
+	}
+	cmd.Flags().StringVar(&file, "file", "", "Env file base name (host ID or service name; omit to list all mounted env files)")
+	cmd.Flags().StringVar(&revision, "revision", "", "Expected main revision SHA")
 	return cmd
 }
 
@@ -84,36 +143,37 @@ func (a *App) newEnvReadCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:     "read <host>",
-		Short:   "Read host environment values via Cloudflare VPC or Actions using ephemeral age encryption (redacted by default)",
-		Example: `homelab env read demo --file web --keys DB_NAME,API_KEY`,
+		Short:   "Read host environment values via Cloudflare VPC or Actions using ephemeral age encryption (redacted by default; omit --keys to read all keys)",
+		Example: `homelab env read demo --file web`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host := args[0]
-			files := map[string][]string{}
-			if file != "" && len(keys) > 0 {
-				files[file] = append(files[file], keys...)
-			}
-			for _, item := range spec {
-				fName, rawKeys, ok := strings.Cut(item, ":")
-				if !ok || strings.TrimSpace(fName) == "" || strings.TrimSpace(rawKeys) == "" {
-					return output.UsageError("invalidEnvSpec", fmt.Sprintf("invalid --spec %q (expected file:KEY1,KEY2)", item), "", nil)
-				}
-				for _, k := range strings.Split(rawKeys, ",") {
-					if trimmed := strings.TrimSpace(k); trimmed != "" {
-						files[strings.TrimSpace(fName)] = append(files[strings.TrimSpace(fName)], trimmed)
-					}
-				}
-			}
-			if len(files) == 0 {
-				return output.UsageError("envKeysRequired", "specify keys with --file <name> --keys KEY1,KEY2 or --spec <file>:<KEY1,KEY2>", "", nil)
-			}
-
 			client, rt, err := a.resolveClient(true, true)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := a.commandContext(cmd)
 			defer cancel()
+
+			var files map[string][]string
+			if len(spec) > 0 || (file != "" && len(keys) > 0) {
+				files, err = resolveEnvReadFiles(nil, host, file, keys, spec)
+				if err != nil {
+					return err
+				}
+			} else {
+				snap, _, snapErr := client.GetConfig(ctx)
+				if snapErr != nil {
+					return snapErr
+				}
+				if revision == "" {
+					revision = snap.Revision
+				}
+				files, err = resolveEnvReadFiles(snap, host, file, keys, spec)
+				if err != nil {
+					return err
+				}
+			}
 			// If writing to --output-file, decrypt plaintext locally so we can write mode 0600 without printing plaintext to stdout!
 			needPlain := reveal || outputFile != ""
 			res, meta, err := service.ReadHostEnv(ctx, client, host, revision, files, needPlain)
@@ -210,4 +270,65 @@ func redactFromPlain(res *service.EnvReadResult) (map[string]map[string]map[stri
 		out[fName] = group
 	}
 	return out, count, nil
+}
+
+func resolveEnvReadFiles(snap *api.ConfigSnapshot, host, file string, keys, spec []string) (map[string][]string, error) {
+	files := map[string][]string{}
+	if file != "" {
+		if len(keys) > 0 {
+			files[file] = append(files[file], keys...)
+		} else {
+			files[file] = []string{"*"}
+		}
+	}
+	for _, item := range spec {
+		fName, rawKeys, ok := strings.Cut(item, ":")
+		if !ok || strings.TrimSpace(fName) == "" {
+			return nil, output.UsageError("invalidEnvSpec", fmt.Sprintf("invalid --spec %q (expected file:KEY1,KEY2 or file:*)", item), "", nil)
+		}
+		if strings.TrimSpace(rawKeys) == "" {
+			files[strings.TrimSpace(fName)] = []string{"*"}
+			continue
+		}
+		for _, k := range strings.Split(rawKeys, ",") {
+			if trimmed := strings.TrimSpace(k); trimmed != "" {
+				files[strings.TrimSpace(fName)] = append(files[strings.TrimSpace(fName)], trimmed)
+			}
+		}
+	}
+	if len(files) > 0 {
+		return files, nil
+	}
+	if snap == nil {
+		return nil, output.UsageError("envKeysRequired", "specify --file <name> or run against a host with configured env files", "", nil)
+	}
+	hosts, err := service.InspectSnapshot(snap)
+	if err != nil {
+		return nil, err
+	}
+	h, ok := hosts[host]
+	if !ok {
+		return nil, output.UsageError("hostNotFound", fmt.Sprintf("host %q not found", host), "", nil)
+	}
+	if len(h.HostEnv) > 0 {
+		files[host] = []string{"*"}
+	}
+	for svcName, svc := range h.Services {
+		if svcName == host {
+			continue
+		}
+		expected := "/srv/homelab/env/" + svcName + ".env"
+		if rawList, ok := svc.Compose["env_file"].([]any); ok {
+			for _, entry := range rawList {
+				if obj, ok := entry.(map[string]any); ok && obj["path"] == expected {
+					files[svcName] = []string{"*"}
+					break
+				}
+			}
+		}
+	}
+	if len(files) == 0 {
+		return nil, output.UsageError("noEnvFiles", fmt.Sprintf("host %q has no mounted environment files", host), "", nil)
+	}
+	return files, nil
 }

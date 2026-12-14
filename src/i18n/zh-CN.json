@@ -333,6 +333,8 @@
     "viewHostSettings": "查看主机配置",
     "composeLiteral": "Compose 固定值",
     "undeclaredHostVariable": "主机变量未声明",
+    "undeclaredServiceVariable": "主机已有（未在 CUE 中声明）",
+    "undeclaredFileHint": "此服务挂载了环境变量文件，但未在 CUE 中声明键名。可从主机读取以查看现有变量。",
     "hostVariable": "主机变量",
     "serviceVariable": "服务变量",
     "readValues": "读取主机值",

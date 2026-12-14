@@ -95,10 +95,15 @@ outputs: {
 					keys: [for name, _ in host.hostEnv {name}]
 					raw: false
 				}
-				for app, service in host.services if app != hostName && service.env != _|_ && service.compose.env_file != _|_ {
+				for app, service in host.services if app != hostName && service.compose.env_file != _|_ {
 					for _, envFile in service.compose.env_file if envFile.path == "/srv/homelab/env/\(app).env" {
 						"\(app)": {
-							keys: [for name, _ in service.env {name}]
+							if service.env != _|_ {
+								keys: [for name, _ in service.env {name}]
+							}
+							if service.env == _|_ {
+								keys: []
+							}
 							raw: envFile.format != _|_
 							if service.initialEnv != _|_ {initial: service.initialEnv}
 						}

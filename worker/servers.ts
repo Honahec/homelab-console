@@ -647,7 +647,7 @@ serverRoutes.post("/:host/environment/read", async (c) => {
     revision: revisionSchema,
     recipient: z.string().regex(/^age1[0-9a-z]{58}$/),
     files: z.record(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
-      z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).min(1)),
+      z.array(z.string().regex(/^(?:\*|[A-Z][A-Z0-9_]*)$/)).min(1)),
   }).parse(await c.req.json());
   const payload = JSON.stringify(request);
   if (!Object.keys(request.files).length || payload.length > 60_000) {
