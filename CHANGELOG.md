@@ -1,5 +1,29 @@
 # Changelog
 
+## v3.4.0
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Automatically renew GitHub App sessions for both browser cookies and CLI Bearer tokens via GitHub App refresh tokens (with sliding cookie renewal, transparent `X-Homelab-Refreshed-Token` rotation, `homelab auth refresh`, and `homelab auth login --callback-url`).
+- List and read all authorized host and service environment files — including services that mount `/srv/homelab/env/<app>.env` without declaring `service.env` in CUE — across the console UI, `homelab env list`, `homelab env read` (now allowing omitted `--keys`), and MCP (`homelab_env_list`).
+- Capture container health and tail logs on `docker compose up --wait` failures in the Starter deployment runner, surface container-level error evidence in console diagnostics, retry transient GitHub Actions 404 races on freshly dispatched runs, and add `--limit`, `--host`, and `--status`/`--state` filters to `homelab deploy list` and `homelab change list`.
+- Warn on SemVer major image upgrades (`Breaking Major Upgrade`) in image-review PR comments while aggregating intervening `vX.0.0` release notes, and guard CLI/MCP merges with `--acknowledge-breaking` (`acknowledgeBreaking`).
+- Support declarative `uid`, `gid`, and `mode` fields on `bind` mounts in CUE (`#Mount`) so deployments idempotently create directories and reconcile permissions and ownership before starting containers.
+- Support reading historical CUE snapshots (`GET /api/config?revision=<sha>`) and add one-command host rollback (`homelab deploy rollback <host> [--to <sha>] [--dry-run]` and MCP `homelab_deploy_rollback`).
+- To enable undeclared service `.env` listing, container failure log diagnostics, major-upgrade release notes aggregation, and bind mount `uid`/`gid`/`mode` reconciliation in an existing project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 借助 GitHub App refresh token 为浏览器会话与 CLI Bearer 令牌提供透明自动续期（浏览器滑动续签 Cookie，CLI 通过 `X-Homelab-Refreshed-Token` 自动轮换落盘），并新增 `homelab auth refresh` 与 `homelab auth login --callback-url`。
+- 在 Homelab 控制台界面、`homelab env list`、`homelab env read`（现支持省略 `--keys` 读取整个文件）及 MCP（`homelab_env_list`）中列出并读取全部已授权的主机与服务环境变量文件，包括已挂载 `/srv/homelab/env/<app>.env` 但未在 CUE 中声明 `service.env` 的服务。
+- 在 Starter 部署器中于 `docker compose up --wait` 失败时自动采集容器健康状态与末尾日志并在控制台故障诊断中展示，修复刚触发部署的短暂 404 竞态，并为 `homelab deploy list` 与 `homelab change list` 新增 `--limit`、`--host` 与 `--status`/`--state` 过滤参数。
+- 在镜像审查 PR 评论中为跨主版本升级添加 `Breaking Major Upgrade` 警告并自动聚合所跨越的 `vX.0.0` 发布说明；CLI 与 MCP 合并此类 PR 时需显式传入 `--acknowledge-breaking`（`acknowledgeBreaking`）。
+- 在 CUE `#Mount` 的 `bind` 挂载中支持声明式 `uid`、`gid` 与 `mode` 字段，在启动容器前幂等创建目录并校正权限与属主。
+- 支持读取历史提交的 CUE 配置快照（`GET /api/config?revision=<sha>`），并新增一键主机回滚命令 `homelab deploy rollback <host> [--to <sha>] [--dry-run]` 与 MCP 工具 `homelab_deploy_rollback`。
+- 现有项目如需启用未声明服务 `.env` 键列举、容器失败日志采集、跨主版本发布说明聚合以及 `bind` 挂载 `uid`/`gid`/`mode` 对账，请在升级控制台时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.3.1
 
 <!-- private-deployment-files: false -->
