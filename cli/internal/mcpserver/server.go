@@ -93,6 +93,13 @@ type deployRunInput struct {
 	Wait     bool   `json:"wait,omitempty" jsonschema:"Wait until the deployment completes"`
 }
 
+type deployRollbackInput struct {
+	Host   string `json:"host" jsonschema:"Host ID to roll back"`
+	To     string `json:"to,omitempty" jsonschema:"40-character target commit SHA (defaults to previous verified revision)"`
+	Title  string `json:"title,omitempty" jsonschema:"Optional pull request title"`
+	DryRun bool   `json:"dryRun,omitempty" jsonschema:"Validate and return rollback diff without opening a PR"`
+}
+
 type envReadInput struct {
 	Host     string              `json:"host" jsonschema:"Host ID"`
 	Files    map[string][]string `json:"files" jsonschema:"Map of env file base name (e.g. host ID or service name) to list of uppercase variable names (or ['*'] to list all keys)"`
@@ -431,5 +438,14 @@ func registerWriteTools(server *mcp.Server, client *api.Client) {
 		}
 		detail, _, err := service.WatchDeployment(ctx, client, runID, 4*time.Second, nil)
 		return nil, map[string]any{"host": in.Host, "revision": revision, "runId": runID, "deployment": detail}, err
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "homelab_deploy_rollback",
+		Description: "Restore a host's CUE configuration from a previous verified revision and open a rollback PR (or dry-run diff).",
+		Annotations: mutating,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in deployRollbackInput) (*mcp.CallToolResult, *service.RollbackProposal, error) {
+		proposal, _, err := service.RollbackHost(ctx, client, in.Host, in.To, in.Title, in.DryRun)
+		return nil, proposal, err
 	})
 }

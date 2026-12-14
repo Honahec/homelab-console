@@ -120,3 +120,104 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+
+type RollbackProposal struct {
+	ChangeProposal
+	TargetRevision string `json:"targetRevision"`
+}
+
+// RollbackHost resolves a previous revision for host (either explicit targetRevision or the
+// latest PreviousRevision / verified revision from recent deployments), loads config/<host>.cue
+// at that revision, validates it against the current main schema, and opens a rollback PR
+// (or previews the diff when dryRun is true).
+func RollbackHost(
+	ctx context.Context,
+	client *api.Client,
+	host, targetRevision, title string,
+	dryRun bool,
+) (*RollbackProposal, api.ResponseMeta, error) {
+	if !hostIDPattern.MatchString(host) || len(host) > 32 {
+		return nil, api.ResponseMeta{}, output.UsageError("invalidHostId", fmt.Sprintf("invalid host ID %q", host), "Use lowercase letters, digits, and hyphens.", nil)
+	}
+	if targetRevision == "" {
+		snap, _, err := client.GetConfig(ctx)
+		if err != nil {
+			return nil, api.ResponseMeta{}, err
+		}
+		list, _, err := client.ListDeployments(ctx, 1)
+		if err != nil {
+			return nil, api.ResponseMeta{}, err
+		}
+		var fallbackVerified string
+		checked := 0
+		for _, run := range list.Runs {
+			if run.Source.Host != nil && *run.Source.Host != host {
+				continue
+			}
+			if checked >= 10 {
+				break
+			}
+			checked++
+			detail, _, err := client.GetDeployment(ctx, run.ID)
+			if err != nil {
+				continue
+			}
+			for _, res := range detail.Results {
+				if res.Host != host {
+					continue
+				}
+				if res.PreviousRevision != "" && res.PreviousRevision != snap.Revision {
+					targetRevision = res.PreviousRevision
+					break
+				}
+				if fallbackVerified == "" && res.State == "verified" && res.Revision != "" && res.Revision != snap.Revision {
+					fallbackVerified = res.Revision
+				}
+			}
+			if targetRevision != "" {
+				break
+			}
+		}
+		if targetRevision == "" {
+			targetRevision = fallbackVerified
+		}
+		if targetRevision == "" {
+			return nil, api.ResponseMeta{}, output.UsageError(
+				"rollbackRevisionNotFound",
+				fmt.Sprintf("no previous revision found for host %q in recent deployments", host),
+				"Pass --to <40-char-commit-sha> explicitly.",
+				nil,
+			)
+		}
+	}
+
+	historical, _, err := client.GetConfigAt(ctx, targetRevision)
+	if err != nil {
+		return nil, api.ResponseMeta{}, err
+	}
+	fileKey := "config/" + host + ".cue"
+	source, ok := historical.Files[fileKey]
+	if !ok {
+		return nil, api.ResponseMeta{}, output.UsageError(
+			"hostNotFoundAtRevision",
+			fmt.Sprintf("host %q does not exist at revision %s", host, targetRevision),
+			"Choose a commit where config/"+host+".cue existed.",
+			nil,
+		)
+	}
+	if title == "" {
+		shortRev := targetRevision
+		if len(shortRev) > 7 {
+			shortRev = shortRev[:7]
+		}
+		title = fmt.Sprintf("revert(%s): roll back to %s", host, shortRev)
+	}
+	proposal, meta, err := ProposeChange(ctx, client, host, title, source, "", dryRun)
+	if err != nil {
+		return nil, meta, err
+	}
+	return &RollbackProposal{
+		ChangeProposal: *proposal,
+		TargetRevision: targetRevision,
+	}, meta, nil
+}

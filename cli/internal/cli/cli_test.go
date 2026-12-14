@@ -64,8 +64,14 @@ func runCLI(t *testing.T, cfgDir, stdin string, args ...string) (int, string, st
 func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 	files := loadStarterFiles(t)
 	rev := strings.Repeat("a", 40)
+	prevRev := strings.Repeat("1", 40)
 	head := strings.Repeat("b", 40)
 	digest := "sha256:" + strings.Repeat("c", 64)
+	oldFiles := make(map[string]string, len(files))
+	for k, v := range files {
+		oldFiles[k] = v
+	}
+	oldFiles["config/demo.cue"] = strings.Replace(sampleHostCUE, `target: "example/web:v1"`, `target: "example/web:v0"`, 1)
 
 	hostAgeID, err := crypto.GenerateAgeIdentity()
 	if err != nil {
@@ -99,6 +105,10 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 		case r.Method == "GET" && r.URL.Path == "/api/projects/resolve":
 			_ = json.NewEncoder(w).Encode(api.ProjectInfo{ID: "9", Name: "tester/lab", DefaultBranch: "main", CanWrite: true})
 		case r.Method == "GET" && r.URL.Path == "/api/config":
+			if r.URL.Query().Get("revision") == prevRev {
+				_ = json.NewEncoder(w).Encode(api.ConfigSnapshot{Revision: prevRev, Files: oldFiles})
+				return
+			}
 			_ = json.NewEncoder(w).Encode(api.ConfigSnapshot{Revision: rev, Files: files})
 		case r.Method == "POST" && r.URL.Path == "/api/images/resolve":
 			w.WriteHeader(http.StatusAccepted)
@@ -149,7 +159,14 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 				return
 			}
 			conc := "success"
-			_ = json.NewEncoder(w).Encode(api.DeploymentDetail{Status: "completed", Conclusion: &conc, Outcome: "verified", Attempt: 1, Revision: rev})
+			_ = json.NewEncoder(w).Encode(api.DeploymentDetail{
+				Status:     "completed",
+				Conclusion: &conc,
+				Outcome:    "verified",
+				Attempt:    1,
+				Revision:   rev,
+				Results:    []api.DeployResult{{Host: "demo", Revision: rev, PreviousRevision: prevRev, State: "verified"}},
+			})
 		case r.Method == "GET" && r.URL.Path == "/api/deployments/501":
 			conc := "failure"
 			_ = json.NewEncoder(w).Encode(api.DeploymentDetail{
@@ -279,6 +296,12 @@ func TestEndToEndCLIAgentWorkflows(t *testing.T) {
 	code, out, errOut = runCLI(t, cfgDir, "", "deploy", "list", "--host", "demo", "--limit", "1")
 	if code != output.ExitOK || !strings.Contains(out, `"id": 500`) || strings.Contains(out, `"id": 501`) {
 		t.Fatalf("deploy list --host demo --limit 1 failed (%d): out=%s err=%s", code, out, errOut)
+	}
+
+	// 6d. deploy rollback auto-detects PreviousRevision and produces dry-run diff.
+	code, out, errOut = runCLI(t, cfgDir, "", "deploy", "rollback", "demo", "--dry-run")
+	if code != output.ExitOK || !strings.Contains(out, prevRev) || !strings.Contains(out, "example/web:v0") {
+		t.Fatalf("deploy rollback --dry-run failed (%d): out=%s err=%s", code, out, errOut)
 	}
 
 	// 7. Failed deployment inspect omits raw log by default; watch returns ExitRemote (6) with diagnosis.

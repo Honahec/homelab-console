@@ -63,8 +63,16 @@ func (c *Client) InitializeProject(ctx context.Context, fullName, id string) (*P
 // Config
 
 func (c *Client) GetConfig(ctx context.Context) (*ConfigSnapshot, ResponseMeta, error) {
+	return c.GetConfigAt(ctx, "")
+}
+
+func (c *Client) GetConfigAt(ctx context.Context, revision string) (*ConfigSnapshot, ResponseMeta, error) {
 	var out ConfigSnapshot
-	meta, err := c.DoJSON(ctx, "GET", "config", nil, &out)
+	path := "config"
+	if strings.TrimSpace(revision) != "" {
+		path += "?" + url.Values{"revision": {strings.TrimSpace(revision)}}.Encode()
+	}
+	meta, err := c.DoJSON(ctx, "GET", path, nil, &out)
 	return &out, meta, err
 }
 

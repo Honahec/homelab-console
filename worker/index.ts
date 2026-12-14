@@ -265,7 +265,9 @@ app.route("/api/images", imageRoutes);
 app.get("/api/config", async (c) => {
   const { owner, repo, client } = repository(c);
   // Read the current ref with the caller's Contents permission before using its snapshot.
-  const revision = await mainRevision(client, owner, repo);
+  const currentRevision = await mainRevision(client, owner, repo);
+  const requested = c.req.query("revision");
+  const revision = requested ? revisionSchema.parse(requested) : currentRevision;
   const cache = await openProjectCache(c);
   const key = "config/" + revision;
   const headers = { "Content-Type": "application/json" };

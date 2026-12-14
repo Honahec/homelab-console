@@ -23,6 +23,7 @@ func (a *App) newDeployCmd() *cobra.Command {
 		a.newDeployRunCmd(),
 		a.newDeployWatchCmd(),
 		a.newDeployCancelCmd(),
+		a.newDeployRollbackCmd(),
 	)
 	return cmd
 }
@@ -382,5 +383,52 @@ func (a *App) newDeployCancelCmd() *cobra.Command {
 	}
 	cmd.Flags().IntVar(&attempt, "attempt", 0, "Deployment attempt number (auto-detected if omitted)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "Confirm cancelling the deployment")
+	return cmd
+}
+
+func (a *App) newDeployRollbackCmd() *cobra.Command {
+	var (
+		toRevision string
+		title      string
+		dryRun     bool
+	)
+	cmd := &cobra.Command{
+		Use:         "rollback <host>",
+		Short:       "Open a rollback pull request restoring config/<host>.cue from a previous verified revision",
+		Args:        cobra.ExactArgs(1),
+		Annotations: map[string]string{"mutating": "true"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			host := args[0]
+			client, rt, err := a.resolveClient(true, true)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := a.commandContext(cmd)
+			defer cancel()
+			proposal, meta, err := service.RollbackHost(ctx, client, host, toRevision, title, dryRun)
+			if err != nil {
+				return err
+			}
+			if dryRun {
+				return a.Printer.Result(
+					proposal,
+					&output.Meta{Project: rt.Project, Revision: proposal.Revision, RequestID: meta.RequestID},
+					nil,
+					fmt.Sprintf("Dry run passed: rolling back %s to %s.\n\n%s", host, proposal.TargetRevision, proposal.Diff),
+				)
+			}
+			return a.Printer.Result(
+				proposal,
+				&output.Meta{Project: rt.Project, Revision: proposal.Revision, RequestID: meta.RequestID},
+				nil,
+				fmt.Sprintf("Opened rollback pull request #%d for %s (restoring %s).", proposal.Number, host, proposal.TargetRevision),
+				output.NextAction{Command: fmt.Sprintf("homelab change get %d", proposal.Number), Description: "Inspect rollback pull request checks"},
+				output.NextAction{Command: fmt.Sprintf("homelab change merge %d --wait", proposal.Number), Description: "Merge and deploy rollback"},
+			)
+		},
+	}
+	cmd.Flags().StringVar(&toRevision, "to", "", "40-character target commit SHA (defaults to the host's last previous verified revision)")
+	cmd.Flags().StringVar(&title, "title", "", "Custom pull request title (defaults to revert(<host>): roll back to <sha>)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate and print the rollback diff without opening a pull request")
 	return cmd
 }

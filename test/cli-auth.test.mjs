@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { Hono } from "hono";
 import app from "../worker/index.ts";
-import { createSession, safeReturnPath } from "../worker/session.ts";
+import { createCliToken, createSession, safeReturnPath } from "../worker/session.ts";
 
 const origin = "https://console.example";
 const env = { SESSION_SECRET: "unit-test-session-secret-32-characters" };
@@ -316,4 +316,52 @@ test("sessions transparently refresh near-expiry GitHub tokens for both browser 
   );
   assert.equal(changesResp.status, 200);
   assert.ok(lastAuthHeader.includes("ghu_fresh_access_"));
+});
+
+test("GET /api/config?revision=<sha> reads historical CUE snapshot while rejecting malformed SHAs", async (t) => {
+  const { token } = await createCliToken(env, { login: "tester", token: "gh-user-token" }, 3600);
+  const mainSha = "a".repeat(40);
+  const oldSha = "1".repeat(40);
+  const seenRefs = [];
+
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = new URL(url);
+    const path = decodeURIComponent(u.pathname);
+    if (path === "/repos/tester/lab") return Response.json(meta);
+    if (path === "/repos/tester/lab/git/ref/heads/main") {
+      return Response.json({ object: { sha: mainSha } });
+    }
+    if (path === "/repos/tester/lab/contents/config") {
+      const ref = u.searchParams.get("ref");
+      seenRefs.push(ref);
+      return Response.json([{ name: "demo.cue", path: "config/demo.cue", type: "file" }]);
+    }
+    if (path === "/repos/tester/lab/contents/cue.mod/module.cue") {
+      return Response.json({ type: "file", encoding: "base64", content: Buffer.from('module: "example.com/lab"\n').toString("base64") });
+    }
+    if (path === "/repos/tester/lab/contents/config/demo.cue") {
+      const ref = u.searchParams.get("ref");
+      const content = ref === oldSha ? "package homelab // old\n" : "package homelab // main\n";
+      return Response.json({ type: "file", encoding: "base64", content: Buffer.from(content).toString("base64") });
+    }
+    throw new Error("unexpected fetch: " + u.href);
+  });
+
+  const hist = await app.request(
+    origin + "/api/config?revision=" + oldSha,
+    { headers: { Authorization: "Bearer " + token, "X-Homelab-Project": "tester/lab" } },
+    env,
+  );
+  assert.equal(hist.status, 200);
+  const body = await hist.json();
+  assert.equal(body.revision, oldSha);
+  assert.equal(body.files["config/demo.cue"], "package homelab // old\n");
+  assert.deepEqual(seenRefs, [oldSha]);
+
+  const bad = await app.request(
+    origin + "/api/config?revision=not-a-sha",
+    { headers: { Authorization: "Bearer " + token, "X-Homelab-Project": "tester/lab" } },
+    env,
+  );
+  assert.equal(bad.status, 400);
 });
