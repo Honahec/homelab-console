@@ -10,7 +10,7 @@
 
 [![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
 
-[安装指南](docs/setup.zh.md) · [更新已安装的控制台](docs/setup.zh.md#更新已安装的控制台) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/Honahec/homelab-console/releases)
+[安装指南](docs/setup.zh.md) · [CLI 指南](docs/cli.zh.md) · [更新已安装的控制台](docs/setup.zh.md#更新已安装的控制台) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/Honahec/homelab-console/releases)
 
 ## 参与贡献
 

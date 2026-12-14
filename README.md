@@ -18,7 +18,7 @@ environment secrets and deployment history in the same project.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Honahec/homelab-console/tree/latest)
 
-[Setup guide](docs/setup.md) · [Updating an installation](docs/setup.md#update-an-installed-console) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
+[Setup guide](docs/setup.md) · [CLI guide](docs/cli.md) · [Updating an installation](docs/setup.md#update-an-installed-console) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Honahec/homelab-console/releases)
 
 ## Contributing
 
