@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/Honahec/homelab-console/discussions
+    about: Ask questions, share setups, or discuss architecture ideas.
+  - name: Security Vulnerability
+    url: https://github.com/Honahec/homelab-console/blob/main/SECURITY.md
+    about: Report a security issue privately instead of opening a public issue.

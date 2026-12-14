@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a bug in Homelab Console, the CLI, or the Starter workflows.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please replace real domains, IP addresses, and credentials with example values (such as `example.com` and placeholders) before submitting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Web Console (React / Cloudflare Worker)
+        - CLI / MCP Server (`homelab`)
+        - Starter (CUE schema / GitHub Actions / deployment scripts)
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "e.g. v3.4.0"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include redacted CUE snippets, CLI commands, or workflow logs if relevant.
+    validations:
+      required: false
