@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"encoding/json"
@@ -24,7 +24,7 @@ func TestEditNamedVolumes(t *testing.T) {
 			if tc.topLevel != "" {
 				source = strings.Replace(source, "hostEnv: {}", "hostEnv: {}\n\t"+tc.topLevel, 1)
 			}
-			source, err := editFields(request{
+			source, err := editFields(Request{
 				Source: source,
 				Path:   servicePath,
 				Values: map[string]json.RawMessage{
@@ -34,7 +34,7 @@ func TestEditNamedVolumes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			source, err = editFields(request{
+			source, err = editFields(Request{
 				Source: source,
 				Path:   []string{"hosts", "demo", "topLevel", "volumes"},
 				Values: map[string]json.RawMessage{"app-data": json.RawMessage(`{}`)},
@@ -43,7 +43,7 @@ func TestEditNamedVolumes(t *testing.T) {
 				t.Fatal(err)
 			}
 			files["config/demo.cue"] = source
-			if _, err := run(request{Action: "inspect", Files: files}); err != nil {
+			if _, err := Run(Request{Action: "inspect", Files: files}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.name == "existing volumes" &&
@@ -57,7 +57,7 @@ func TestEditNamedVolumes(t *testing.T) {
 
 func TestEditHostImageDelivery(t *testing.T) {
 	files := sampleFiles(t)
-	source, err := editFields(request{
+	source, err := editFields(Request{
 		Source: sampleHost,
 		Path:   []string{"hosts", "demo", "metadata"},
 		Values: map[string]json.RawMessage{"imageDelivery": json.RawMessage(`"direct"`)},
@@ -66,7 +66,7 @@ func TestEditHostImageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["config/demo.cue"] = source
-	raw, err := run(request{Action: "inspect", Files: files})
+	raw, err := Run(Request{Action: "inspect", Files: files})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestEditHostImageDelivery(t *testing.T) {
 		t.Fatalf("imageDelivery = %q, want direct\n%s", got, source)
 	}
 
-	proxied, err := editFields(request{
+	proxied, err := editFields(Request{
 		Source: sampleHost,
 		Path:   []string{"hosts", "demo", "metadata"},
 		Values: map[string]json.RawMessage{"imageProxy": json.RawMessage(`"hub.example.com"`)},
@@ -91,7 +91,7 @@ func TestEditHostImageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["config/demo.cue"] = proxied
-	raw, err = run(request{Action: "inspect", Files: files})
+	raw, err = Run(Request{Action: "inspect", Files: files})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestEditHostImageDelivery(t *testing.T) {
 		t.Fatalf("proxied metadata = %+v, want direct + hub.example.com\n%s", got, proxied)
 	}
 
-	invalid, err := editFields(request{
+	invalid, err := editFields(Request{
 		Source: proxied,
 		Path:   []string{"hosts", "demo", "metadata"},
 		Values: map[string]json.RawMessage{"imageDelivery": json.RawMessage(`"ssh"`)},
@@ -117,7 +117,39 @@ func TestEditHostImageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["config/demo.cue"] = invalid
-	if _, err := run(request{Action: "inspect", Files: files}); err == nil {
+	if _, err := Run(Request{Action: "inspect", Files: files}); err == nil {
 		t.Fatalf("expected conflict between imageDelivery=ssh and imageProxy:\n%s", invalid)
+	}
+}
+
+func TestValidateAndHostSchema(t *testing.T) {
+	files := sampleFiles(t)
+	if diags := Validate(files); len(diags) != 0 {
+		t.Fatalf("unexpected diagnostics: %+v", diags)
+	}
+
+	broken := make(map[string]string, len(files))
+	for k, v := range files {
+		broken[k] = v
+	}
+	broken["config/demo.cue"] = strings.Replace(sampleHost, `restart: "unless-stopped"`, `restart: "invalid-policy"`, 1)
+	diags := Validate(broken)
+	if len(diags) == 0 {
+		t.Fatal("expected diagnostics for invalid restart policy")
+	}
+	if diags[0].File != "config/demo.cue" || diags[0].Line == 0 {
+		t.Fatalf("expected file and line in diagnostic, got %+v", diags[0])
+	}
+
+	schema, err := HostSchema(files)
+	if err != nil {
+		t.Fatalf("HostSchema failed: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(schema, &parsed); err != nil {
+		t.Fatalf("HostSchema returned invalid JSON: %v", err)
+	}
+	if _, ok := parsed["properties"]; !ok {
+		t.Fatalf("HostSchema missing properties: %s", string(schema))
 	}
 }

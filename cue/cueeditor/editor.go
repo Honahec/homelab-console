@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"crypto/ed25519"
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing/fstest"
 
 	"cuelang.org/go/cue"
@@ -17,10 +18,11 @@ import (
 	"cuelang.org/go/cue/format"
 	"cuelang.org/go/cue/load"
 	"cuelang.org/go/cue/parser"
+	"cuelang.org/go/encoding/jsonschema"
 	"golang.org/x/crypto/ssh"
 )
 
-type request struct {
+type Request struct {
 	Original string                     `json:"original"`
 	Paths    [][]string                 `json:"paths"`
 	Action   string                     `json:"action"`
@@ -28,37 +30,29 @@ type request struct {
 	Source   string                     `json:"source"`
 	Filename string                     `json:"filename"`
 	Offset   int                        `json:"offset"`
-	Range    *sourceRange               `json:"range"`
+	Range    *SourceRange               `json:"range"`
 	Path     []string                   `json:"path"`
 	Values   map[string]json.RawMessage `json:"values"`
 	Remove   []string                   `json:"remove"`
 }
 
-func run(req request) (any, error) {
+// FileDiagnostic describes a CUE validation error with human- and agent-friendly location fields.
+type FileDiagnostic struct {
+	File    string `json:"file,omitempty"`
+	Line    int    `json:"line,omitempty"`
+	Column  int    `json:"column,omitempty"`
+	Offset  int    `json:"offset,omitempty"`
+	Message string `json:"message"`
+}
+
+func Run(req Request) (any, error) {
 	switch req.Action {
 	case "new-key":
-		_, privateKey, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			return nil, err
-		}
-		block, err := ssh.MarshalPrivateKey(privateKey, "homelab-console")
-		if err != nil {
-			return nil, err
-		}
-		return string(pem.EncodeToMemory(block)), nil
+		return NewDeployKey()
 	case "inspect":
-		pkg := buildPackage(req.Files)
-		if err := pkg.Validate(); err != nil {
-			return nil, fmt.Errorf("evaluate package: %s", errors.Details(err, nil))
-		}
-		data, err := pkg.LookupPath(cue.ParsePath("hosts")).MarshalJSON()
-		if err != nil {
-			return nil, fmt.Errorf("evaluate hosts: %s", errors.Details(err, nil))
-		}
-		return json.RawMessage(data), nil
+		return Inspect(req.Files)
 	case "format":
-		source, err := format.Source([]byte(req.Source))
-		return string(source), err
+		return Format(req.Source)
 	case "service-range":
 		return serviceRange(req.Source, req.Path)
 	case "format-service":
@@ -76,6 +70,104 @@ func run(req request) (any, error) {
 	}
 }
 
+func NewDeployKey() (string, error) {
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return "", err
+	}
+	block, err := ssh.MarshalPrivateKey(privateKey, "homelab-console")
+	if err != nil {
+		return "", err
+	}
+	return string(pem.EncodeToMemory(block)), nil
+}
+
+func Inspect(files map[string]string) (json.RawMessage, error) {
+	pkg := buildPackage(files)
+	if err := pkg.Validate(); err != nil {
+		return nil, fmt.Errorf("evaluate package: %s", errors.Details(err, nil))
+	}
+	data, err := pkg.LookupPath(cue.ParsePath("hosts")).MarshalJSON()
+	if err != nil {
+		return nil, fmt.Errorf("evaluate hosts: %s", errors.Details(err, nil))
+	}
+	return json.RawMessage(data), nil
+}
+
+func Format(source string) (string, error) {
+	formatted, err := format.Source([]byte(source))
+	return string(formatted), err
+}
+
+func Edit(source string, path []string, values map[string]json.RawMessage, remove []string) (string, error) {
+	return editFields(Request{Source: source, Path: path, Values: values, Remove: remove})
+}
+
+func Validate(files map[string]string) []FileDiagnostic {
+	pkg := buildPackage(files)
+	err := pkg.Validate()
+	if err == nil {
+		_, err = pkg.LookupPath(cue.ParsePath("hosts")).MarshalJSON()
+	}
+	if err == nil {
+		return nil
+	}
+	var out []FileDiagnostic
+	for _, item := range errors.Errors(err) {
+		positions := errors.Positions(item)
+		if len(positions) == 0 {
+			out = append(out, FileDiagnostic{Message: item.Error()})
+			continue
+		}
+		pos := positions[0]
+		for _, candidate := range positions {
+			if strings.HasPrefix(strings.TrimPrefix(candidate.Filename(), "/"), "config/") {
+				pos = candidate
+				break
+			}
+		}
+		out = append(out, FileDiagnostic{
+			File:    strings.TrimPrefix(pos.Filename(), "/"),
+			Line:    pos.Line(),
+			Column:  pos.Column(),
+			Offset:  pos.Offset(),
+			Message: item.Error(),
+		})
+	}
+	slices.SortStableFunc(out, func(a, b FileDiagnostic) int {
+		aConfig := strings.HasPrefix(a.File, "config/")
+		bConfig := strings.HasPrefix(b.File, "config/")
+		if aConfig != bConfig {
+			if aConfig {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+func HostSchema(files map[string]string) (json.RawMessage, error) {
+	pkg := buildPackage(files)
+	if err := pkg.Err(); err != nil {
+		return nil, fmt.Errorf("load package: %s", errors.Details(err, nil))
+	}
+	hostDef := pkg.LookupPath(cue.MakePath(cue.Def("Host")))
+	if err := hostDef.Err(); err != nil {
+		return nil, fmt.Errorf("lookup #Host: %s", errors.Details(err, nil))
+	}
+	expr, err := jsonschema.Generate(hostDef, &jsonschema.GenerateConfig{})
+	if err != nil {
+		return nil, fmt.Errorf("generate json schema: %w", err)
+	}
+	data, err := pkg.Context().BuildExpr(expr).MarshalJSON()
+	if err != nil {
+		return nil, fmt.Errorf("encode json schema: %w", err)
+	}
+	return json.RawMessage(data), nil
+}
+
 func buildPackage(sources map[string]string) cue.Value {
 	files := fstest.MapFS{}
 	for name, source := range sources {
@@ -85,7 +177,7 @@ func buildPackage(sources map[string]string) cue.Value {
 	return cuecontext.New().BuildInstance(instances[0])
 }
 
-func editFields(req request) (string, error) {
+func editFields(req Request) (string, error) {
 	file, err := parser.ParseFile("host.cue", req.Source, parser.ParseComments)
 	if err != nil {
 		return "", err

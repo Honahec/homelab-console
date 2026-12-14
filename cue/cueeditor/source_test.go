@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"maps"
@@ -35,7 +35,7 @@ func sampleFiles(t *testing.T) map[string]string {
 	t.Helper()
 	files := map[string]string{"config/demo.cue": sampleHost}
 	for _, name := range []string{"cue.mod/module.cue", "config/00-package.cue", "homelab-schema.cue", "homelab-outputs.cue"} {
-		data, err := os.ReadFile("../starter/" + name)
+		data, err := os.ReadFile("../../starter/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,14 +95,14 @@ func TestServiceCompletions(t *testing.T) {
 			source, tail, _ := strings.Cut(sampleHost, "{networks: [\"backend\"]}")
 			before := source + "{\n" + left
 			full := before + right + "\n}" + tail
-			result := complete(request{Files: files, Source: full, Offset: utf16Offset(before, len(before))})
+			result := complete(Request{Files: files, Source: full, Offset: utf16Offset(before, len(before))})
 			if tc.want == "" {
 				if len(result.Items) > 0 {
 					t.Fatalf("got completions inside a comment: %+v", result)
 				}
 				return
 			}
-			if !slices.ContainsFunc(result.Items, func(item completion) bool { return item.Label == tc.want && item.Text == tc.edit }) {
+			if !slices.ContainsFunc(result.Items, func(item Completion) bool { return item.Label == tc.want && item.Text == tc.edit }) {
 				t.Fatalf("want %q → %q, got %+v", tc.want, tc.edit, result)
 			}
 		})
@@ -112,14 +112,14 @@ func TestServiceCompletions(t *testing.T) {
 func TestSourceDiagnostics(t *testing.T) {
 	files := sampleFiles(t)
 	filename := "config/demo.cue"
-	if result := diagnostics(request{Files: files, Filename: filename}); len(result) > 0 {
+	if result := diagnostics(Request{Files: files, Filename: filename}); len(result) > 0 {
 		t.Fatalf("unexpected diagnostics: %+v", result)
 	}
 	for _, bad := range []string{`{network_mode: }`, `{network_mode: "missing"}`} {
 		edited := maps.Clone(files)
 		edited[filename] = strings.Replace(sampleHost, "{networks: [\"backend\"]}", bad, 1)
-		result := diagnostics(request{Files: edited, Filename: filename})
-		if !slices.ContainsFunc(result, func(item diagnostic) bool {
+		result := diagnostics(Request{Files: edited, Filename: filename})
+		if !slices.ContainsFunc(result, func(item Diagnostic) bool {
 			at := byteOffset(edited[filename], item.Offset)
 			start := strings.Index(edited[filename], bad)
 			return at >= start && at <= start+len(bad)
@@ -134,7 +134,7 @@ func TestSourceDiagnostics(t *testing.T) {
 	cut := byteOffset(sampleHost, scope.To) - 1
 	files[filename] = sampleHost[:cut] + sampleHost[cut+1:]
 	scope.To--
-	if result := diagnostics(request{Files: files, Filename: filename, Range: scope}); len(result) == 0 {
+	if result := diagnostics(Request{Files: files, Filename: filename, Range: scope}); len(result) == 0 {
 		t.Fatal("missing service delimiter was not diagnosed inside its scope")
 	}
 }

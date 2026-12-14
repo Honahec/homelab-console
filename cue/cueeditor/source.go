@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"fmt"
@@ -12,17 +12,17 @@ import (
 	"cuelang.org/go/cue/parser"
 )
 
-type sourceRange struct {
+type SourceRange struct {
 	From int `json:"from"`
 	To   int `json:"to"`
 }
 
-func serviceRange(source string, path []string) (*sourceRange, error) {
+func serviceRange(source string, path []string) (*SourceRange, error) {
 	expr, err := serviceExpr(source, path)
 	if expr == nil {
 		return nil, err
 	}
-	return &sourceRange{utf16Offset(source, expr.Pos().Offset()), utf16Offset(source, expr.End().Offset())}, nil
+	return &SourceRange{utf16Offset(source, expr.Pos().Offset()), utf16Offset(source, expr.End().Offset())}, nil
 }
 
 func serviceExpr(source string, path []string) (ast.Expr, error) {
@@ -104,12 +104,12 @@ func byteOffset(source string, units int) int {
 	return len(source)
 }
 
-type diagnostic struct {
+type Diagnostic struct {
 	Offset  int    `json:"offset"`
 	Message string `json:"message"`
 }
 
-func diagnostics(req request) []diagnostic {
+func diagnostics(req Request) []Diagnostic {
 	pkg := buildPackage(req.Files)
 	err := pkg.Validate()
 	if err == nil {
@@ -117,7 +117,7 @@ func diagnostics(req request) []diagnostic {
 	}
 	source := req.Files[req.Filename]
 	if req.Range == nil {
-		return positionedDiagnostics(req.Filename, source, err, sourceRange{To: utf16Offset(source, len(source))})
+		return positionedDiagnostics(req.Filename, source, err, SourceRange{To: utf16Offset(source, len(source))})
 	}
 	result := positionedDiagnostics(req.Filename, source, err, *req.Range)
 	if err == nil || len(result) != 0 {
@@ -127,15 +127,15 @@ func diagnostics(req request) []diagnostic {
 	// the service. Parse its expression alone to locate that error in the tab.
 	value := source[byteOffset(source, req.Range.From):byteOffset(source, req.Range.To)]
 	_, syntaxErr := parser.ParseExpr(req.Filename, value)
-	result = positionedDiagnostics(req.Filename, value, syntaxErr, sourceRange{To: req.Range.To - req.Range.From})
+	result = positionedDiagnostics(req.Filename, value, syntaxErr, SourceRange{To: req.Range.To - req.Range.From})
 	for i := range result {
 		result[i].Offset += req.Range.From
 	}
 	return result
 }
 
-func positionedDiagnostics(filename, source string, err error, limit sourceRange) []diagnostic {
-	var result []diagnostic
+func positionedDiagnostics(filename, source string, err error, limit SourceRange) []Diagnostic {
+	var result []Diagnostic
 	for _, item := range errors.Errors(err) {
 		for _, pos := range errors.Positions(item) {
 			name := strings.TrimPrefix(pos.Filename(), "/")
@@ -144,7 +144,7 @@ func positionedDiagnostics(filename, source string, err error, limit sourceRange
 			}
 			offset := utf16Offset(source, pos.Offset())
 			if offset >= limit.From && offset <= limit.To {
-				result = append(result, diagnostic{offset, item.Error()})
+				result = append(result, Diagnostic{offset, item.Error()})
 				break
 			}
 		}

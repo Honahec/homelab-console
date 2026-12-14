@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 
 // Copy the declarations, including expressions and comments, from the checked-in
 // host file. Copying evaluated JSON would turn inherited defaults into overrides.
-func restoreFields(req request) (string, error) {
+func restoreFields(req Request) (string, error) {
 	current, err := parser.ParseFile("draft.cue", req.Source, parser.ParseComments)
 	if err != nil {
 		return "", err

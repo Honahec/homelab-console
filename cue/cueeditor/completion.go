@@ -1,4 +1,4 @@
-package main
+package cueeditor
 
 import (
 	"maps"
@@ -15,22 +15,22 @@ import (
 
 const completionMarker = "_homelabConsoleCompletion"
 
-type completion struct {
+type Completion struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
 	Field bool   `json:"field,omitempty"`
 }
 
-type completions struct {
-	sourceRange
-	Items []completion `json:"items"`
+type Completions struct {
+	SourceRange
+	Items []Completion `json:"items"`
 }
 
-func complete(req request) completions {
+func complete(req Request) Completions {
 	offset := byteOffset(req.Source, req.Offset)
 	from, to, ok := completionToken(req.Source, offset)
 	if !ok {
-		return completions{}
+		return Completions{}
 	}
 	tail := strings.TrimLeft(req.Source[to:], " \t")
 	labelContinues := strings.HasPrefix(strings.TrimLeft(strings.TrimLeft(tail, "?!"), " \t"), ":")
@@ -41,7 +41,7 @@ func complete(req request) completions {
 		}
 	}
 	if len(nodes) == 0 {
-		return completions{}
+		return Completions{}
 	}
 
 	var selectors []cue.Selector
@@ -63,7 +63,7 @@ func complete(req request) completions {
 		}
 	}
 
-	items := map[string]completion{}
+	items := map[string]Completion{}
 	parent := nodes[len(nodes)-2]
 	field, isField := parent.(*ast.Field)
 	isLabel := isField && field.Label == nodes[len(nodes)-1]
@@ -84,17 +84,17 @@ func complete(req request) completions {
 				if !labelContinues {
 					text += ": "
 				}
-				items[label] = completion{Label: label, Text: text, Field: true}
+				items[label] = Completion{Label: label, Text: text, Field: true}
 			}
 		}
 	} else {
 		for _, value := range schemaValues(req.Files, selectors) {
 			for _, option := range literalCompletions(value) {
-				items[option] = completion{Label: option, Text: option}
+				items[option] = Completion{Label: option, Text: option}
 			}
 		}
 	}
-	result := completions{sourceRange: sourceRange{utf16Offset(req.Source, from), utf16Offset(req.Source, to)}}
+	result := Completions{SourceRange: SourceRange{utf16Offset(req.Source, from), utf16Offset(req.Source, to)}}
 	for _, label := range slices.Sorted(maps.Keys(items)) {
 		result.Items = append(result.Items, items[label])
 	}

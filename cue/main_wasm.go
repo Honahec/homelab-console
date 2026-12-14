@@ -5,15 +5,17 @@ package main
 import (
 	"encoding/json"
 	"syscall/js"
+
+	"homelab/console/editor/cueeditor"
 )
 
 func main() {
 	js.Global().Set("homelabCue", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		var req request
+		var req cueeditor.Request
 		if err := json.Unmarshal([]byte(args[0].String()), &req); err != nil {
 			return encode(nil, err)
 		}
-		value, err := run(req)
+		value, err := cueeditor.Run(req)
 		return encode(value, err)
 	}))
 	select {}
