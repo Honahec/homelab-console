@@ -549,6 +549,9 @@
     "hostInputPending": "Stage or revert the pending edits in the host CUE editor to edit this service here."
   },
   "errors": {
+    "invalidCliCode": "CLI authorization code is invalid or expired. Start login again.",
+    "browserSessionRequired": "Approve CLI login from a signed-in browser session.",
+    "projectRequired": "Specify a project before calling this endpoint.",
     "staleHostRun": "This run belongs to an earlier host registration. Refresh and run the operation for the current host.",
     "originMismatch": "Request origin does not match the console",
     "oauthUnconfigured": "GitHub OAuth is not configured",
@@ -674,8 +677,25 @@
     "GET project/starter-update": "Check Starter version",
     "POST project/starter-update": "Open migration PR",
     "POST projects/bind": "Bind project",
+    "GET projects/resolve": "Resolve project",
     "POST projects/create": "Create project",
-    "POST projects/initialize": "Initialize project"
+    "POST projects/initialize": "Initialize project",
+    "POST auth/cli/approve": "Authorize CLI",
+    "POST auth/cli/token": "Exchange CLI token"
+  },
+  "cliAuth": {
+    "title": "Authorize Homelab CLI",
+    "description": "Grant the local Homelab CLI a session with your GitHub App permissions for this console.",
+    "signInPrompt": "Sign in with GitHub to continue authorizing the Homelab CLI.",
+    "account": "Account",
+    "authorize": "Authorize CLI",
+    "cancel": "Cancel",
+    "redirecting": "Authorization approved. Returning to the CLI — if the browser did not redirect, copy the code below.",
+    "codeReady": "Authorization approved. Copy the one-time code below into your terminal.",
+    "oneTimeCode": "One-time code",
+    "copyCode": "Copy code",
+    "copied": "Copied",
+    "invalidRequest": "This CLI login link is incomplete or invalid. Start `homelab auth login` again."
   },
   "operations": {
     "failedRun": "Failed run",

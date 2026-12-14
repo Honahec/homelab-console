@@ -17,13 +17,19 @@ import {
   revisionPattern,
 } from "./github.ts";
 import {
+  bearerToken,
   clearSession,
   consumeOAuthState,
+  createCliCode,
   createSession,
+  exchangeCliCode,
   oauthReady,
+  readBearerSession,
   readSession,
   readProject,
+  safeReturnPath,
   setOAuthState,
+  sha256Base64Url,
 } from "./session.ts";
 import { diagnoseDeployment } from "./deployment-diagnostics.ts";
 import { readArtifact, readDeploymentLog } from "./artifacts.ts";
@@ -52,7 +58,11 @@ app.use("/api/*", recordOperation);
 
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
+  const hasBearer = Boolean(bearerToken(c));
+  const isCliTokenExchange = c.req.method === "POST" && c.req.path === "/api/auth/cli/token";
   if (
+    !hasBearer &&
+    !isCliTokenExchange &&
     c.req.method !== "GET" &&
     c.req.method !== "HEAD" &&
     c.req.header("Origin") !== new URL(c.req.url).origin
@@ -65,12 +75,19 @@ app.use("/api/*", async (c, next) => {
 app.get("/api/console/update", checkUpdates);
 
 app.get("/api/session", async (c) => {
-  const session = await readSession(c);
-  if (session) c.set("session", session);
+  const hasBearer = Boolean(bearerToken(c));
+  const session = hasBearer ? await readBearerSession(c) : await readSession(c);
+  const authMode = hasBearer ? "bearer" : "cookie";
+  if (session) {
+    c.set("session", session);
+    c.set("authMode", authMode);
+  }
   return c.json({
     login: session?.login ?? null,
     configured: oauthReady(c.env),
-    project: session ? await readProject(c, session.login) ?? null : null,
+    project: !hasBearer && session ? (await readProject(c, session.login)) ?? null : null,
+    ...(session ? { authMode } : {}),
+    ...(session?.exp ? { expiresAt: new Date(session.exp * 1000).toISOString() } : {}),
   });
 });
 
@@ -78,14 +95,8 @@ app.get("/api/auth/login", async (c) => {
   if (!oauthReady(c.env)) return c.json({ error: "GitHub OAuth is not configured", code: "oauthUnconfigured" }, 503);
   const state = crypto.randomUUID();
   const verifier = crypto.randomUUID() + crypto.randomUUID();
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
-  );
-  const challenge = btoa(String.fromCharCode(...digest))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-  await setOAuthState(c, state, verifier);
+  const challenge = await sha256Base64Url(verifier);
+  await setOAuthState(c, state, verifier, c.req.query("return_to"));
   const url = new URL("https://github.com/login/oauth/authorize");
   url.search = new URLSearchParams({
     client_id: c.env.GITHUB_CLIENT_ID!,
@@ -124,8 +135,33 @@ app.get("/api/auth/callback", async (c) => {
     { token: token.data.access_token, login: user.login },
     token.data.expires_in,
   );
-  return c.redirect("/");
+  return c.redirect(safeReturnPath(oauth.returnTo) ?? "/");
 });
+
+app.post(
+  "/api/auth/cli/token",
+  bodyLimit({
+    maxSize: 16 * 1024,
+    onError: (c) => c.json({ error: "Authorization request is too large", code: "changeTooLarge" }, 413),
+  }),
+  async (c) => {
+    const input = z
+      .object({
+        code: z.string().min(20).max(4096),
+        codeVerifier: z.string().min(43).max(128).regex(/^[A-Za-z0-9._~-]+$/),
+        state: z.string().min(16).max(128).regex(/^[A-Za-z0-9._-]+$/),
+      })
+      .parse(await c.req.json());
+    const issued = await exchangeCliCode(c.env, input.code, input.codeVerifier, input.state);
+    if (!issued) {
+      return c.json(
+        { error: "CLI authorization code is invalid or expired. Start login again.", code: "invalidCliCode" },
+        401,
+      );
+    }
+    return c.json(issued);
+  },
+);
 
 app.post("/api/auth/logout", async (c) => {
   const session = await readSession(c);
@@ -135,9 +171,21 @@ app.post("/api/auth/logout", async (c) => {
 });
 
 app.use("/api/*", async (c, next) => {
+  const hasBearer = Boolean(bearerToken(c));
+  if (hasBearer) {
+    const session = await readBearerSession(c);
+    if (!session) {
+      return c.json({ error: "The CLI session expired. Run `homelab auth login` again.", code: "sessionExpired" }, 401);
+    }
+    c.set("session", session);
+    c.set("authMode", "bearer");
+    await next();
+    return;
+  }
   const session = await readSession(c);
   if (!session) return c.json({ error: "Sign in with GitHub to continue", code: "signInRequired" }, 401);
   c.set("session", session);
+  c.set("authMode", "cookie");
   await next();
 });
 
@@ -148,6 +196,21 @@ app.use(
     onError: (c) => c.json({ error: "The proposed change is too large", code: "changeTooLarge" }, 413),
   }),
 );
+
+app.post("/api/auth/cli/approve", async (c) => {
+  if (c.get("authMode") !== "cookie") {
+    return c.json({ error: "Approve CLI login from a signed-in browser session.", code: "browserSessionRequired" }, 403);
+  }
+  const input = z
+    .object({
+      codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      state: z.string().min(16).max(128).regex(/^[A-Za-z0-9._-]+$/),
+    })
+    .parse(await c.req.json());
+  const session = c.get("session");
+  const code = await createCliCode(c.env, session, input.codeChallenge, input.state);
+  return c.json({ code, login: session.login });
+});
 
 app.post("/api/console/update", applyUpdate);
 app.route("/api/projects", projectRoutes);
@@ -921,7 +984,7 @@ app.onError((error, c) => {
   }
   const status = "status" in error ? error.status : undefined;
   if (status === 401) {
-    clearSession(c);
+    if (c.get("authMode") !== "bearer") clearSession(c);
     return c.json({ error: "The GitHub session expired. Sign in again.", code: "sessionExpired" }, 401);
   }
   if (status === 404) return c.json({ error: "Resource not found. Check the repository and GitHub App installation access.", code: "githubNotFound" }, 404);

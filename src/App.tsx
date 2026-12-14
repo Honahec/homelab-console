@@ -55,6 +55,7 @@ import { navigate, positiveId, useLocationParams } from "./lib/navigation";
 import { useDispatchDeployment } from "./lib/deployments";
 import { Operations } from "./Operations";
 import { Projects } from "./Projects";
+import { CliAuth } from "./CliAuth";
 
 const Workspace = lazy(() =>
   import("./Workspace").then(({ Workspace }) => ({ default: Workspace })),
@@ -158,6 +159,18 @@ export default function App() {
   const deployment = useDispatchDeployment((id) => {
     navigate({ page: "deployments", run: id, pull: undefined, historyPage: undefined });
   });
+
+  if (params.get("cli_auth") === "1") {
+    return (
+      <CliAuth
+        login={session.data?.login ?? null}
+        configured={Boolean(session.data?.configured)}
+        checking={session.isPending}
+        sessionError={session.error}
+        params={params}
+      />
+    );
+  }
 
   if (!session.data?.login) {
     return (

@@ -13,6 +13,19 @@ const fullName = z
   .string()
   .trim()
   .regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}$/);
+projectRoutes.get("/resolve", async (c) => {
+  const { token } = c.get("session");
+  const name = fullName.parse(c.req.query("name"));
+  const target = await privateRepo(token, name);
+  await checkLayout(target);
+  return c.json({
+    id: String(target.data.id),
+    name: target.data.full_name,
+    defaultBranch: target.data.default_branch,
+    canWrite: target.data.permissions?.push === true,
+  });
+});
+
 projectRoutes.post("/bind", async (c) => {
   const { token, login } = c.get("session");
   const { name } = z.object({ name: fullName }).parse(await c.req.json());
@@ -41,11 +54,28 @@ projectRoutes.post("/create", async (c) => {
 
 projectRoutes.post("/initialize", async (c) => {
   const { login, token } = c.get("session");
-  const project = await readProject(c, login);
-  const { id } = z.object({ id: z.string().regex(/^\d+$/) }).parse(await c.req.json());
-  if (!project?.pending || project.id !== id)
-    throw new ConsoleError(409, "请选择刚创建的仓库继续初始化。", "chooseNewRepo");
-  const target = await privateRepo(token, project.name, id);
+  const isBearer = c.get("authMode") === "bearer";
+  const body = z
+    .object({
+      id: z.string().regex(/^\d+$/).optional(),
+      name: fullName.optional(),
+    })
+    .parse(await c.req.json());
+  let repoName: string;
+  let expectedId = body.id;
+  let pendingProject: Awaited<ReturnType<typeof readProject>>;
+  if (isBearer) {
+    if (!body.name)
+      throw new ConsoleError(400, "Specify the repository name to initialize.", "invalidFields");
+    repoName = body.name;
+  } else {
+    pendingProject = await readProject(c, login);
+    if (!pendingProject?.pending || !body.id || pendingProject.id !== body.id)
+      throw new ConsoleError(409, "请选择刚创建的仓库继续初始化。", "chooseNewRepo");
+    repoName = pendingProject.name;
+    expectedId = pendingProject.id;
+  }
+  const target = await privateRepo(token, repoName, expectedId);
   const { client, owner, repo, data } = target;
   const branch = data.default_branch;
   const { data: head } = await client.request("GET /repos/{owner}/{repo}/commits/{ref}", {
@@ -83,14 +113,43 @@ projectRoutes.post("/initialize", async (c) => {
     repo,
     environment_name: "production",
   });
-  await selectProject(c, { ...project, pending: false });
-  return c.json({ id });
+  const id = String(data.id);
+  if (pendingProject) await selectProject(c, { ...pendingProject, pending: false });
+  return c.json({ id, name: data.full_name });
 });
 
 export const requireProject: MiddlewareHandler<Environment> = async (c, next) => {
   const { login, token } = c.get("session");
+  const header = c.req.header("X-Homelab-Project")?.trim();
+  if (c.get("authMode") === "bearer") {
+    if (!header)
+      throw new ConsoleError(400, "Specify a project in X-Homelab-Project.", "projectRequired");
+    let targetName = header;
+    let expectedId: string | undefined;
+    if (/^\d+$/.test(header)) {
+      const { data } = await github(token).request("GET /repositories/{repository_id}", {
+        repository_id: Number(header),
+      });
+      targetName = data.full_name;
+      expectedId = header;
+    } else if (!fullName.safeParse(header).success) {
+      throw new ConsoleError(400, "Specify a project as owner/repository or numeric ID.", "invalidFields");
+    }
+    const target = await privateRepo(token, targetName, expectedId);
+    if (target.data.default_branch !== defaultBranch)
+      throw new ConsoleError(409, "Homelab 的默认分支需要是 main。", "mainRequired");
+    c.set("project", {
+      id: String(target.data.id),
+      name: target.data.full_name,
+      login,
+      pending: false,
+    });
+    c.set("canWriteProject", target.data.permissions?.push === true);
+    await next();
+    return;
+  }
   const project = await readProject(c, login);
-  if (!project || project.pending || project.id !== c.req.header("X-Homelab-Project"))
+  if (!project || project.pending || project.id !== header)
     throw new ConsoleError(409, "当前项目已更改，请刷新页面并确认目标仓库。", "projectChanged");
   const target = await privateRepo(token, project.name, project.id);
   if (target.data.default_branch !== defaultBranch)

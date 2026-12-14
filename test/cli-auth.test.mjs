@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { Hono } from "hono";
+import app from "../worker/index.ts";
+import { createSession, safeReturnPath } from "../worker/session.ts";
+
+const origin = "https://console.example";
+const env = { SESSION_SECRET: "unit-test-session-secret-32-characters" };
+const login = new Hono().get("/", async (c) => {
+  await createSession(c, { login: "tester", token: "gh-user-token" }, 3600);
+  return c.text("");
+});
+
+function pkceChallenge(verifier) {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+const meta = {
+  visibility: "private",
+  default_branch: "main",
+  name: "lab",
+  full_name: "tester/lab",
+  owner: { login: "tester" },
+  id: 9,
+  permissions: { push: true },
+};
+const tree = {
+  tree: [
+    "cue.mod/module.cue",
+    "homelab-schema.cue",
+    "homelab-outputs.cue",
+    "config/00-package.cue",
+    ".github/workflows/deploy.yml",
+    ".github/workflows/validate.yml",
+    ".github/workflows/host-lifecycle.yml",
+  ].map((path) => ({ type: "blob", path })),
+};
+
+function mockGitHub(t, handle) {
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const key = (options.method ?? "GET") + " " + new URL(url).pathname;
+    const result = await handle(key, options.body && JSON.parse(options.body), new URL(url));
+    assert.notEqual(result, undefined, "unmocked GitHub request: " + key);
+    const response =
+      result instanceof Response
+        ? result
+        : Response.json(result, { status: typeof result.status === "number" ? result.status : 200 });
+    Object.defineProperty(response, "url", { value: String(url) });
+    return response;
+  });
+}
+
+test("CLI PKCE authorization exchanges browser-approved code for a Bearer session", async (t) => {
+  const cookie = (await login.request(origin, {}, env)).headers.get("set-cookie").split(";")[0];
+  const verifier = "verifier-abcdefghijklmnopqrstuvwxyz-0123456789-ABCDEFGHI";
+  const challenge = pkceChallenge(verifier);
+  const state = "state-0123456789abcdef";
+
+  // 1. Cookie POST without Origin is still rejected (CSRF protection intact).
+  const badOrigin = await app.request(
+    origin + "/api/auth/cli/approve",
+    {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ codeChallenge: challenge, state }),
+    },
+    env,
+  );
+  assert.equal(badOrigin.status, 403);
+
+  // 2. Browser approves CLI login.
+  const approved = await app.request(
+    origin + "/api/auth/cli/approve",
+    {
+      method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ codeChallenge: challenge, state }),
+    },
+    env,
+  );
+  assert.equal(approved.status, 200);
+  const { code, login: approvedLogin } = await approved.json();
+  assert.equal(approvedLogin, "tester");
+  assert.ok(typeof code === "string" && code.length > 40);
+
+  // 3. Wrong PKCE verifier is rejected.
+  const wrongVerifier = await app.request(
+    origin + "/api/auth/cli/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, codeVerifier: verifier + "X", state }),
+    },
+    env,
+  );
+  assert.equal(wrongVerifier.status, 401);
+  assert.equal((await wrongVerifier.json()).code, "invalidCliCode");
+
+  // 4. Wrong state is rejected.
+  const wrongState = await app.request(
+    origin + "/api/auth/cli/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, codeVerifier: verifier, state: state + "x" }),
+    },
+    env,
+  );
+  assert.equal(wrongState.status, 401);
+
+  // 5. Valid PKCE exchange returns Bearer token without Origin header.
+  const exchanged = await app.request(
+    origin + "/api/auth/cli/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, codeVerifier: verifier, state }),
+    },
+    env,
+  );
+  assert.equal(exchanged.status, 200);
+  const { token, login: tokenLogin, expiresAt } = await exchanged.json();
+  assert.equal(tokenLogin, "tester");
+  assert.ok(token);
+  assert.ok(Date.parse(expiresAt) > Date.now());
+
+  // 6. CLI Bearer token cannot approve new CLI codes (browser session required).
+  const reApprove = await app.request(
+    origin + "/api/auth/cli/approve",
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ codeChallenge: challenge, state }),
+    },
+    env,
+  );
+  assert.equal(reApprove.status, 403);
+  assert.equal((await reApprove.json()).code, "browserSessionRequired");
+
+  // 7. Using cli_code directly as Bearer token is rejected (token kind separation).
+  const codeAsBearer = await app.request(
+    origin + "/api/session",
+    { headers: { Authorization: "Bearer " + code } },
+    env,
+  );
+  assert.equal(codeAsBearer.status, 200);
+  assert.equal((await codeAsBearer.json()).login, null);
+
+  // 8. Valid Bearer token works on /api/session, /api/projects/resolve, and project-scoped routes.
+  const sessionResp = await app.request(
+    origin + "/api/session",
+    { headers: { Authorization: "Bearer " + token } },
+    env,
+  );
+  assert.equal(sessionResp.status, 200);
+  const sessionBody = await sessionResp.json();
+  assert.equal(sessionBody.login, "tester");
+  assert.equal(sessionBody.authMode, "bearer");
+  assert.ok(sessionBody.expiresAt);
+
+  mockGitHub(t, (key) => {
+    if (key === "GET /repos/tester/lab") return meta;
+    if (key === "GET /repositories/9") return meta;
+    if (key === "GET /repos/tester/lab/git/trees/main") return tree;
+    if (key === "GET /repos/tester/lab/pulls") return [];
+  });
+
+  const resolved = await app.request(
+    origin + "/api/projects/resolve?name=tester%2Flab",
+    { headers: { Authorization: "Bearer " + token } },
+    env,
+  );
+  assert.equal(resolved.status, 200);
+  assert.deepEqual(await resolved.json(), {
+    id: "9",
+    name: "tester/lab",
+    defaultBranch: "main",
+    canWrite: true,
+  });
+
+  // Missing X-Homelab-Project returns 400 projectRequired.
+  const missingProject = await app.request(
+    origin + "/api/changes",
+    { headers: { Authorization: "Bearer " + token } },
+    env,
+  );
+  assert.equal(missingProject.status, 400);
+  assert.equal((await missingProject.json()).code, "projectRequired");
+
+  // Accepts owner/repo in X-Homelab-Project.
+  const byName = await app.request(
+    origin + "/api/changes",
+    { headers: { Authorization: "Bearer " + token, "X-Homelab-Project": "tester/lab" } },
+    env,
+  );
+  assert.equal(byName.status, 200);
+  assert.deepEqual(await byName.json(), { changes: [] });
+
+  // Also accepts numeric ID in X-Homelab-Project.
+  const byId = await app.request(
+    origin + "/api/changes",
+    { headers: { Authorization: "Bearer " + token, "X-Homelab-Project": "9" } },
+    env,
+  );
+  assert.equal(byId.status, 200);
+  assert.deepEqual(await byId.json(), { changes: [] });
+});
+
+test("safeReturnPath rejects external or protocol-relative redirects", () => {
+  assert.equal(safeReturnPath("/?cli_auth=1&state=abc"), "/?cli_auth=1&state=abc");
+  assert.equal(safeReturnPath("//evil.example/steal"), undefined);
+  assert.equal(safeReturnPath("https://evil.example/"), undefined);
+  assert.equal(safeReturnPath("/\\evil.example"), undefined);
+  assert.equal(safeReturnPath(undefined), undefined);
+});

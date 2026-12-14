@@ -19,8 +19,19 @@ export type Bindings = {
   SESSION_SECRET?: string;
 };
 
-export type Session = { token: string; login: string };
-export type Environment = { Bindings: Bindings; Variables: { session: Session; project: Project; canWriteProject: boolean; diagnosis?: string; hostTarget?: string } };
+export type Session = { token: string; login: string; exp?: number };
+export type AuthMode = "cookie" | "bearer";
+export type Environment = {
+  Bindings: Bindings;
+  Variables: {
+    session: Session;
+    authMode: AuthMode;
+    project: Project;
+    canWriteProject: boolean;
+    diagnosis?: string;
+    hostTarget?: string;
+  };
+};
 
 const sessionName = "homelab_session";
 const oauthName = "homelab_oauth";
@@ -50,11 +61,10 @@ async function encrypt(env: Bindings, payload: Record<string, unknown>, lifetime
     .encrypt(await key(env));
 }
 
-async function decrypt(c: Context<Environment>, name: string) {
-  const value = getCookie(c, name);
+async function decryptToken(env: Bindings, value: string | undefined) {
   if (!value) return undefined;
   try {
-    const { payload } = await jwtDecrypt(value, await key(c.env), {
+    const { payload } = await jwtDecrypt(value, await key(env), {
       keyManagementAlgorithms: ["dir"],
       contentEncryptionAlgorithms: ["A256GCM"],
     });
@@ -64,14 +74,64 @@ async function decrypt(c: Context<Environment>, name: string) {
   }
 }
 
-const stateSchema = z.object({ state: z.string(), verifier: z.string() });
-const sessionSchema = z.object({ token: z.string(), login: z.string() });
+async function decrypt(c: Context<Environment>, name: string) {
+  return decryptToken(c.env, getCookie(c, name));
+}
 
-export async function setOAuthState(c: Context<Environment>, state: string, verifier: string) {
-  setCookie(c, oauthName, await encrypt(c.env, { state, verifier }, 600), {
-    ...cookieOptions(c),
-    maxAge: 600,
-  });
+const stateSchema = z.object({
+  state: z.string(),
+  verifier: z.string(),
+  returnTo: z.string().optional(),
+});
+const sessionSchema = z.object({
+  token: z.string(),
+  login: z.string(),
+  exp: z.number().optional(),
+  kind: z.string().optional(),
+});
+const cliCodeSchema = z.object({
+  kind: z.literal("cli_code"),
+  token: z.string(),
+  login: z.string(),
+  sessionExp: z.number().int().positive(),
+  challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  state: z.string().min(16).max(128),
+});
+const cliTokenSchema = z.object({
+  kind: z.literal("cli_token"),
+  token: z.string(),
+  login: z.string(),
+  exp: z.number().optional(),
+});
+
+export function safeReturnPath(value: string | undefined): string | undefined {
+  if (!value || value.length > 2048) return undefined;
+  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return undefined;
+  try {
+    const parsed = new URL(value, "https://console.invalid");
+    if (parsed.origin !== "https://console.invalid") return undefined;
+    return parsed.pathname + parsed.search;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function setOAuthState(
+  c: Context<Environment>,
+  state: string,
+  verifier: string,
+  returnTo?: string,
+) {
+  const safe = safeReturnPath(returnTo);
+  setCookie(
+    c,
+    oauthName,
+    await encrypt(c.env, safe ? { state, verifier, returnTo: safe } : { state, verifier }, 600),
+    {
+      ...cookieOptions(c),
+      maxAge: 600,
+    },
+  );
 }
 
 export async function consumeOAuthState(c: Context<Environment>) {
@@ -80,12 +140,97 @@ export async function consumeOAuthState(c: Context<Environment>) {
   return state.data;
 }
 
-export async function readSession(c: Context<Environment>) {
-  return sessionSchema.safeParse(await decrypt(c, sessionName)).data;
+export async function readSession(c: Context<Environment>): Promise<Session | undefined> {
+  const parsed = sessionSchema.safeParse(await decrypt(c, sessionName)).data;
+  if (!parsed || (parsed.kind && parsed.kind !== "session")) return undefined;
+  return { token: parsed.token, login: parsed.login, exp: parsed.exp };
+}
+
+export function bearerToken(c: Context<Environment>): string | undefined {
+  const header = c.req.header("Authorization");
+  if (!header) return undefined;
+  const match = header.match(/^Bearer\s+([^\s]+)$/);
+  return match?.[1];
+}
+
+export async function readBearerSession(c: Context<Environment>): Promise<Session | undefined> {
+  const raw = bearerToken(c);
+  if (!raw) return undefined;
+  const parsed = cliTokenSchema.safeParse(await decryptToken(c.env, raw)).data;
+  if (!parsed) return undefined;
+  return { token: parsed.token, login: parsed.login, exp: parsed.exp };
+}
+
+export async function createCliCode(
+  env: Bindings,
+  session: Session,
+  challenge: string,
+  state: string,
+) {
+  const now = Math.floor(Date.now() / 1000);
+  const sessionExp = session.exp && session.exp > now ? session.exp : now + 28_800;
+  return encrypt(
+    env,
+    {
+      kind: "cli_code",
+      token: session.token,
+      login: session.login,
+      sessionExp,
+      challenge,
+      state,
+    },
+    120,
+  );
+}
+
+function constantTimeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function sha256Base64Url(value: string) {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+  );
+  return btoa(String.fromCharCode(...digest))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+export async function exchangeCliCode(
+  env: Bindings,
+  code: string,
+  codeVerifier: string,
+  state: string,
+): Promise<{ token: string; login: string; expiresAt: string } | undefined> {
+  const parsed = cliCodeSchema.safeParse(await decryptToken(env, code)).data;
+  if (!parsed) return undefined;
+  if (!constantTimeEqual(parsed.state, state)) return undefined;
+  const computed = await sha256Base64Url(codeVerifier);
+  if (!constantTimeEqual(computed, parsed.challenge)) return undefined;
+  const now = Math.floor(Date.now() / 1000);
+  const remaining = parsed.sessionExp - now;
+  if (remaining < 30) return undefined;
+  const lifetime = Math.min(remaining, 30 * 24 * 60 * 60);
+  const token = await encrypt(
+    env,
+    { kind: "cli_token", token: parsed.token, login: parsed.login },
+    lifetime,
+  );
+  return {
+    token,
+    login: parsed.login,
+    expiresAt: new Date((now + lifetime) * 1000).toISOString(),
+  };
 }
 
 export async function createSession(c: Context<Environment>, session: Session, lifetime: number) {
-  setCookie(c, sessionName, await encrypt(c.env, session, lifetime), {
+  setCookie(c, sessionName, await encrypt(c.env, { token: session.token, login: session.login }, lifetime), {
     ...cookieOptions(c),
     maxAge: lifetime,
   });

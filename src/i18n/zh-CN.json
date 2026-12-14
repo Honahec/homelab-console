@@ -546,6 +546,9 @@
     "hostInputPending": "请先在主机 CUE 编辑器中暂存或撤销当前输入，再回到这里编辑此服务。"
   },
   "errors": {
+    "invalidCliCode": "CLI 授权码无效或已过期，请重新发起登录。",
+    "browserSessionRequired": "请在已登录的浏览器会话中确认 CLI 授权。",
+    "projectRequired": "调用此接口前请先指定目标项目。",
     "staleHostRun": "此运行属于之前的主机登记。请刷新后运行当前主机的操作。",
     "originMismatch": "请求来源与控制台不匹配。",
     "oauthUnconfigured": "尚未配置 GitHub OAuth。",
@@ -671,8 +674,25 @@
     "GET project/starter-update": "检查 Starter 版本",
     "POST project/starter-update": "创建迁移 PR",
     "POST projects/bind": "绑定项目",
+    "GET projects/resolve": "解析项目",
     "POST projects/create": "新建项目",
-    "POST projects/initialize": "初始化项目"
+    "POST projects/initialize": "初始化项目",
+    "POST auth/cli/approve": "授权 CLI",
+    "POST auth/cli/token": "换取 CLI 令牌"
+  },
+  "cliAuth": {
+    "title": "授权 Homelab CLI",
+    "description": "向本机 Homelab CLI 授予当前控制台会话，并使用你的 GitHub App 权限。",
+    "signInPrompt": "请先使用 GitHub 登录，再确认授权 Homelab CLI。",
+    "account": "账号",
+    "authorize": "授权 CLI",
+    "cancel": "取消",
+    "redirecting": "已确认授权，正在返回 CLI。若浏览器未自动跳转，请复制下方一次性授权码。",
+    "codeReady": "已确认授权，请复制下方一次性授权码并粘贴到终端。",
+    "oneTimeCode": "一次性授权码",
+    "copyCode": "复制授权码",
+    "copied": "已复制",
+    "invalidRequest": "此 CLI 登录链接不完整或无效，请重新运行 `homelab auth login`。"
   },
   "operations": {
     "failedRun": "部署失败",
