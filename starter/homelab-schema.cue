@@ -164,6 +164,9 @@ import "list"
 	path:   string & =~"^/[^:]+$"
 	target: string & =~"^/[^:]+$"
 	access: *"rw" | #MountAccess
+	uid?:   int & >=0
+	gid?:   int & >=0
+	mode?:  string & =~"^0?[0-7]{3,4}$"
 } | {
 	kind:   "volume"
 	name:   #ServiceName

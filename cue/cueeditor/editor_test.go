@@ -153,3 +153,36 @@ func TestValidateAndHostSchema(t *testing.T) {
 		t.Fatalf("HostSchema missing properties: %s", string(schema))
 	}
 }
+
+func TestBindMountOwnershipSchema(t *testing.T) {
+	files := sampleFiles(t)
+	source, err := editFields(Request{
+		Source: sampleHost,
+		Path:   servicePath,
+		Values: map[string]json.RawMessage{
+			"mounts": json.RawMessage(`[{"kind":"bind","path":"/srv/homelab/data/app","target":"/app/data","access":"rw","uid":1000,"gid":1000,"mode":"0750"}]`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["config/demo.cue"] = source
+	if diags := Validate(files); len(diags) != 0 {
+		t.Fatalf("expected valid bind mount with uid/gid/mode, got %+v\n%s", diags, source)
+	}
+
+	invalid, err := editFields(Request{
+		Source: sampleHost,
+		Path:   servicePath,
+		Values: map[string]json.RawMessage{
+			"mounts": json.RawMessage(`[{"kind":"bind","path":"/srv/homelab/data/app","target":"/app/data","mode":"999"}]`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["config/demo.cue"] = invalid
+	if diags := Validate(files); len(diags) == 0 {
+		t.Fatalf("expected validation error for non-octal mode 999:\n%s", invalid)
+	}
+}

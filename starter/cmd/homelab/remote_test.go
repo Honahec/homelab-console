@@ -143,3 +143,61 @@ func TestContainerDiagnosticsHelpers(t *testing.T) {
 		t.Fatalf("extractContainerErrorLine() = %q, want permission denied line", got)
 	}
 }
+
+func TestReconcileBindMounts(t *testing.T) {
+	root := t.TempDir()
+	policyFile := filepath.Join(root, "mounts.json")
+	existingDir := filepath.Join(root, "data", "existing")
+	if err := os.MkdirAll(existingDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nestedFile := filepath.Join(existingDir, "app.db")
+	writeTestFile(t, nestedFile, "sqlite", 0o640)
+
+	policy := `[
+		{"path": "/srv/homelab/data/created", "uid": 1000, "gid": 1000, "mode": "0750"},
+		{"path": "/srv/homelab/data/existing", "uid": 2000, "gid": 2000, "mode": "0700"}
+	]`
+	writeTestFile(t, policyFile, policy, 0o644)
+
+	type chownCall struct {
+		path     string
+		uid, gid int
+	}
+	var calls []chownCall
+	err := reconcileBindMountsWithChown(policyFile, root, func(p string, uid, gid int) error {
+		calls = append(calls, chownCall{path: p, uid: uid, gid: gid})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("reconcileBindMountsWithChown() error = %v", err)
+	}
+
+	createdInfo, err := os.Stat(filepath.Join(root, "data", "created"))
+	if err != nil || !createdInfo.IsDir() || createdInfo.Mode().Perm() != 0o750 {
+		t.Fatalf("created bind mount = %v, err=%v; want dir mode 0750", createdInfo, err)
+	}
+	existingInfo, err := os.Stat(existingDir)
+	if err != nil || existingInfo.Mode().Perm() != 0o700 {
+		t.Fatalf("existing bind mount mode = %v, want 0700", existingInfo.Mode().Perm())
+	}
+	// Nested file mode must NOT be altered to directory mode 0700, while ownership IS reconciled.
+	nestedInfo, err := os.Stat(nestedFile)
+	if err != nil || nestedInfo.Mode().Perm() != 0o640 {
+		t.Fatalf("nested file mode changed to %v, want preserved 0640", nestedInfo.Mode().Perm())
+	}
+	sawNestedChown := false
+	for _, call := range calls {
+		if call.path == nestedFile && call.uid == 2000 && call.gid == 2000 {
+			sawNestedChown = true
+		}
+	}
+	if !sawNestedChown {
+		t.Fatalf("expected nested file %s to be chowned to 2000:2000; calls=%+v", nestedFile, calls)
+	}
+
+	// Missing mounts.json is a backward-compatible no-op.
+	if err := reconcileBindMountsWithChown(filepath.Join(root, "missing.json"), root, os.Lchown); err != nil {
+		t.Fatalf("missing mounts.json should succeed, got %v", err)
+	}
+}

@@ -37,6 +37,13 @@ type caddyConfig struct {
 	RouteSites          map[string]routeSite `json:"routeSites"`
 }
 
+type bindMountPolicy struct {
+	Path string `json:"path"`
+	UID  *int   `json:"uid,omitempty"`
+	GID  *int   `json:"gid,omitempty"`
+	Mode string `json:"mode,omitempty"`
+}
+
 type generatedConfig struct {
 	EnvFiles    map[string]envFilePolicy     `json:"envFiles"`
 	Compose     string                       `json:"compose"`
@@ -45,6 +52,7 @@ type generatedConfig struct {
 	HostEnv     map[string]string            `json:"hostEnv"`
 	Caddy       caddyConfig                  `json:"caddy"`
 	EnvExamples map[string]map[string]string `json:"envExamples"`
+	BindMounts  []bindMountPolicy            `json:"bindMounts"`
 }
 
 func main() {
@@ -168,6 +176,17 @@ func generateHost(dir string, config generatedConfig) error {
 		return err
 	}
 	if err := writeFile(filepath.Join(dir, "env-files.json"), string(policy)+"\n"); err != nil {
+		return err
+	}
+	mounts := config.BindMounts
+	if mounts == nil {
+		mounts = []bindMountPolicy{}
+	}
+	mountsJSON, err := json.Marshal(mounts)
+	if err != nil {
+		return err
+	}
+	if err := writeFile(filepath.Join(dir, "mounts.json"), string(mountsJSON)+"\n"); err != nil {
 		return err
 	}
 	for app, values := range config.EnvExamples {

@@ -156,6 +156,9 @@ func deploy(args []string) (deployErr error) {
 	if err := runCommand("", nil, filepath.Join(opsDir, "init-databases.sh"), *host, *config); err != nil {
 		return err
 	}
+	if err := reconcileBindMounts(filepath.Join(*config, "mounts.json"), *root); err != nil {
+		return err
+	}
 	runtime := filepath.Join(*root, "runtime", *host)
 	if err := os.MkdirAll(runtime, 0o755); err != nil {
 		return err
@@ -511,4 +514,108 @@ func extractContainerErrorLine(logs string) string {
 		}
 	}
 	return ""
+}
+
+func reconcileBindMounts(policyPath, root string) error {
+	return reconcileBindMountsWithChown(policyPath, root, os.Lchown)
+}
+
+func reconcileBindMountsWithChown(policyPath, root string, lchown func(string, int, int) error) error {
+	raw, err := os.ReadFile(policyPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var mounts []bindMountPolicy
+	if err := json.Unmarshal(raw, &mounts); err != nil {
+		return fmt.Errorf("parse %s: %w", policyPath, err)
+	}
+	for _, mount := range mounts {
+		if mount.Path == "" {
+			continue
+		}
+		targetPath := mount.Path
+		if strings.HasPrefix(targetPath, "/srv/homelab/") && root != "/srv/homelab" {
+			targetPath = filepath.Join(root, strings.TrimPrefix(targetPath, "/srv/homelab/"))
+		}
+		var desiredMode os.FileMode
+		hasMode := false
+		if mount.Mode != "" {
+			parsed, err := strconv.ParseUint(mount.Mode, 8, 32)
+			if err != nil {
+				return fmt.Errorf("invalid mount mode %q for %s: %w", mount.Mode, mount.Path, err)
+			}
+			desiredMode = os.FileMode(parsed)
+			hasMode = true
+		}
+		info, err := os.Lstat(targetPath)
+		if errors.Is(err, os.ErrNotExist) {
+			createMode := os.FileMode(0o755)
+			if hasMode {
+				createMode = desiredMode
+			}
+			if err := os.MkdirAll(targetPath, createMode); err != nil {
+				return fmt.Errorf("create bind mount directory %s: %w", targetPath, err)
+			}
+			info, err = os.Lstat(targetPath)
+			if err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		if hasMode && info.Mode().Perm() != desiredMode {
+			if err := os.Chmod(targetPath, desiredMode); err != nil {
+				return fmt.Errorf("chmod bind mount %s to %s: %w", targetPath, mount.Mode, err)
+			}
+		}
+		if mount.UID == nil && mount.GID == nil {
+			continue
+		}
+		if info.IsDir() {
+			err = filepath.WalkDir(targetPath, func(p string, d os.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				entryInfo, err := d.Info()
+				if err != nil {
+					return err
+				}
+				return ensureOwnership(p, entryInfo, mount.UID, mount.GID, lchown)
+			})
+			if err != nil {
+				return fmt.Errorf("chown bind mount %s: %w", targetPath, err)
+			}
+		} else {
+			if err := ensureOwnership(targetPath, info, mount.UID, mount.GID, lchown); err != nil {
+				return fmt.Errorf("chown bind mount %s: %w", targetPath, err)
+			}
+		}
+	}
+	return nil
+}
+
+func ensureOwnership(path string, info os.FileInfo, uid, gid *int, lchown func(string, int, int) error) error {
+	wantUID := -1
+	wantGID := -1
+	needChange := false
+	stat, hasStat := info.Sys().(*syscall.Stat_t)
+	if uid != nil {
+		wantUID = *uid
+		if !hasStat || int(stat.Uid) != wantUID {
+			needChange = true
+		}
+	}
+	if gid != nil {
+		wantGID = *gid
+		if !hasStat || int(stat.Gid) != wantGID {
+			needChange = true
+		}
+	}
+	if !needChange {
+		return nil
+	}
+	return lchown(path, wantUID, wantGID)
 }

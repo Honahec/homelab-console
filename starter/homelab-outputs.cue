@@ -115,6 +115,16 @@ outputs: {
 					"\(serviceName)": service.env
 				}
 			}
+			bindMounts: [
+				for _, service in host.services if service.mounts != _|_ {
+					for _, mount in service.mounts if mount.kind == "bind" && (mount.uid != _|_ || mount.gid != _|_ || mount.mode != _|_) {
+						path: mount.path
+						if mount.uid != _|_ {uid: mount.uid}
+						if mount.gid != _|_ {gid: mount.gid}
+						if mount.mode != _|_ {mode: mount.mode}
+					}
+				},
+			]
 		}
 	}
 }
