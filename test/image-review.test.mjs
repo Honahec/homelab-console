@@ -32,7 +32,7 @@ after = ImageMetadata("sha256:new", "3.1.0", "", "example/app")
 lines = changelog.release_notes(before, after)
 print(json.dumps(lines, ensure_ascii=False))
 `;
-  const output = execFileSync("python3", ["-c", script], { encoding: "utf8" });
+  const output = execFileSync("python3", ["-B", "-c", script], { encoding: "utf8" });
   const lines = JSON.parse(output);
   const joined = lines.join("\n");
   assert.match(joined, /上游发布说明 · v3\.1\.0/);
