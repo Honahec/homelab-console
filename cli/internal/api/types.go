@@ -7,11 +7,12 @@ import (
 )
 
 type Session struct {
-	Login      *string      `json:"login"`
-	Configured bool         `json:"configured"`
-	Project    *ProjectInfo `json:"project,omitempty"`
-	AuthMode   string       `json:"authMode,omitempty"`
-	ExpiresAt  string       `json:"expiresAt,omitempty"`
+	Login           *string      `json:"login"`
+	Configured      bool         `json:"configured"`
+	Project         *ProjectInfo `json:"project,omitempty"`
+	AuthMode        string       `json:"authMode,omitempty"`
+	ExpiresAt       string       `json:"expiresAt,omitempty"`
+	AccessExpiresAt string       `json:"accessExpiresAt,omitempty"`
 }
 
 type ProjectInfo struct {
@@ -23,9 +24,11 @@ type ProjectInfo struct {
 }
 
 type CLITokenResponse struct {
-	Token     string `json:"token"`
-	Login     string `json:"login"`
-	ExpiresAt string `json:"expiresAt"`
+	Token           string `json:"token"`
+	Login           string `json:"login"`
+	ExpiresAt       string `json:"expiresAt"`
+	AccessExpiresAt string `json:"accessExpiresAt,omitempty"`
+	Refreshed       bool   `json:"refreshed,omitempty"`
 }
 
 type ConfigSnapshot struct {

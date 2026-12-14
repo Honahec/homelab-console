@@ -19,7 +19,13 @@ export type Bindings = {
   SESSION_SECRET?: string;
 };
 
-export type Session = { token: string; login: string; exp?: number };
+export type Session = {
+  token: string;
+  login: string;
+  exp?: number;
+  accessExp?: number;
+  refreshToken?: string;
+};
 export type AuthMode = "cookie" | "bearer";
 export type Environment = {
   Bindings: Bindings;
@@ -32,6 +38,9 @@ export type Environment = {
     hostTarget?: string;
   };
 };
+
+const maxSessionLifetime = 180 * 24 * 60 * 60;
+const refreshLeadSeconds = 15 * 60;
 
 const sessionName = "homelab_session";
 const oauthName = "homelab_oauth";
@@ -87,6 +96,8 @@ const sessionSchema = z.object({
   token: z.string(),
   login: z.string(),
   exp: z.number().optional(),
+  accessExp: z.number().optional(),
+  refreshToken: z.string().optional(),
   kind: z.string().optional(),
 });
 const cliCodeSchema = z.object({
@@ -94,6 +105,8 @@ const cliCodeSchema = z.object({
   token: z.string(),
   login: z.string(),
   sessionExp: z.number().int().positive(),
+  accessExp: z.number().int().positive().optional(),
+  refreshToken: z.string().optional(),
   challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   state: z.string().min(16).max(128),
 });
@@ -102,6 +115,14 @@ const cliTokenSchema = z.object({
   token: z.string(),
   login: z.string(),
   exp: z.number().optional(),
+  accessExp: z.number().optional(),
+  refreshToken: z.string().optional(),
+});
+const refreshResponseSchema = z.object({
+  access_token: z.string(),
+  expires_in: z.number().int().positive(),
+  refresh_token: z.string().optional(),
+  refresh_token_expires_in: z.number().int().positive().optional(),
 });
 
 export function safeReturnPath(value: string | undefined): string | undefined {
@@ -143,7 +164,13 @@ export async function consumeOAuthState(c: Context<Environment>) {
 export async function readSession(c: Context<Environment>): Promise<Session | undefined> {
   const parsed = sessionSchema.safeParse(await decrypt(c, sessionName)).data;
   if (!parsed || (parsed.kind && parsed.kind !== "session")) return undefined;
-  return { token: parsed.token, login: parsed.login, exp: parsed.exp };
+  return {
+    token: parsed.token,
+    login: parsed.login,
+    exp: parsed.exp,
+    accessExp: parsed.accessExp,
+    refreshToken: parsed.refreshToken,
+  };
 }
 
 export function bearerToken(c: Context<Environment>): string | undefined {
@@ -158,7 +185,13 @@ export async function readBearerSession(c: Context<Environment>): Promise<Sessio
   if (!raw) return undefined;
   const parsed = cliTokenSchema.safeParse(await decryptToken(c.env, raw)).data;
   if (!parsed) return undefined;
-  return { token: parsed.token, login: parsed.login, exp: parsed.exp };
+  return {
+    token: parsed.token,
+    login: parsed.login,
+    exp: parsed.exp,
+    accessExp: parsed.accessExp,
+    refreshToken: parsed.refreshToken,
+  };
 }
 
 export async function createCliCode(
@@ -176,6 +209,8 @@ export async function createCliCode(
       token: session.token,
       login: session.login,
       sessionExp,
+      ...(session.accessExp ? { accessExp: session.accessExp } : {}),
+      ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
       challenge,
       state,
     },
@@ -202,12 +237,38 @@ export async function sha256Base64Url(value: string) {
     .replace(/=+$/, "");
 }
 
+export async function createCliToken(
+  env: Bindings,
+  session: Session,
+  lifetime: number,
+): Promise<{ token: string; login: string; expiresAt: string; accessExpiresAt?: string }> {
+  const now = Math.floor(Date.now() / 1000);
+  const bounded = Math.max(60, Math.min(Math.floor(lifetime), maxSessionLifetime));
+  const token = await encrypt(
+    env,
+    {
+      kind: "cli_token",
+      token: session.token,
+      login: session.login,
+      ...(session.accessExp ? { accessExp: session.accessExp } : {}),
+      ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
+    },
+    bounded,
+  );
+  return {
+    token,
+    login: session.login,
+    expiresAt: new Date((now + bounded) * 1000).toISOString(),
+    ...(session.accessExp ? { accessExpiresAt: new Date(session.accessExp * 1000).toISOString() } : {}),
+  };
+}
+
 export async function exchangeCliCode(
   env: Bindings,
   code: string,
   codeVerifier: string,
   state: string,
-): Promise<{ token: string; login: string; expiresAt: string } | undefined> {
+): Promise<{ token: string; login: string; expiresAt: string; accessExpiresAt?: string } | undefined> {
   const parsed = cliCodeSchema.safeParse(await decryptToken(env, code)).data;
   if (!parsed) return undefined;
   if (!constantTimeEqual(parsed.state, state)) return undefined;
@@ -216,24 +277,112 @@ export async function exchangeCliCode(
   const now = Math.floor(Date.now() / 1000);
   const remaining = parsed.sessionExp - now;
   if (remaining < 30) return undefined;
-  const lifetime = Math.min(remaining, 30 * 24 * 60 * 60);
-  const token = await encrypt(
+  return createCliToken(
     env,
-    { kind: "cli_token", token: parsed.token, login: parsed.login },
-    lifetime,
+    {
+      token: parsed.token,
+      login: parsed.login,
+      accessExp: parsed.accessExp,
+      refreshToken: parsed.refreshToken,
+    },
+    remaining,
+  );
+}
+
+export async function refreshGitHubSession(env: Bindings, session: Session): Promise<Session | undefined> {
+  if (!session.refreshToken || !oauthReady(env)) return undefined;
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID!,
+      client_secret: env.GITHUB_CLIENT_SECRET!,
+      grant_type: "refresh_token",
+      refresh_token: session.refreshToken,
+    }),
+  }).catch(() => undefined);
+  if (!response?.ok) return undefined;
+  const parsed = refreshResponseSchema.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) return undefined;
+  const now = Math.floor(Date.now() / 1000);
+  const accessExp = now + parsed.data.expires_in;
+  const outerLifetime = Math.min(
+    parsed.data.refresh_token_expires_in ??
+      (session.exp ? Math.max(session.exp - now, parsed.data.expires_in) : parsed.data.expires_in),
+    maxSessionLifetime,
   );
   return {
-    token,
-    login: parsed.login,
-    expiresAt: new Date((now + lifetime) * 1000).toISOString(),
+    token: parsed.data.access_token,
+    login: session.login,
+    accessExp,
+    exp: now + outerLifetime,
+    refreshToken: parsed.data.refresh_token ?? session.refreshToken,
+  };
+}
+
+export async function ensureFreshSession(
+  c: Context<Environment>,
+  session: Session,
+  authMode: AuthMode,
+  force = false,
+): Promise<{ session: Session; refreshedToken?: string; expiresAt?: string } | undefined> {
+  const now = Math.floor(Date.now() / 1000);
+  const accessExp = session.accessExp ?? session.exp;
+  const needsRefresh =
+    Boolean(session.refreshToken) &&
+    oauthReady(c.env) &&
+    (force || (accessExp !== undefined && accessExp - now <= refreshLeadSeconds));
+
+  if (!needsRefresh) {
+    if (accessExp !== undefined && accessExp <= now) return undefined;
+    return { session };
+  }
+
+  const refreshed = await refreshGitHubSession(c.env, session);
+  if (!refreshed) {
+    // Allow in-flight requests if the current access token is still valid.
+    if (accessExp !== undefined && accessExp > now + 30) return { session };
+    return undefined;
+  }
+
+  const lifetime = refreshed.exp ? Math.max(60, refreshed.exp - now) : 28_800;
+  if (authMode === "cookie") {
+    await createSession(c, refreshed, lifetime);
+    return {
+      session: refreshed,
+      expiresAt: new Date((now + lifetime) * 1000).toISOString(),
+    };
+  }
+  const issued = await createCliToken(c.env, refreshed, lifetime);
+  c.header("X-Homelab-Refreshed-Token", issued.token);
+  c.header("X-Homelab-Token-Expires-At", issued.expiresAt);
+  return {
+    session: refreshed,
+    refreshedToken: issued.token,
+    expiresAt: issued.expiresAt,
   };
 }
 
 export async function createSession(c: Context<Environment>, session: Session, lifetime: number) {
-  setCookie(c, sessionName, await encrypt(c.env, { token: session.token, login: session.login }, lifetime), {
-    ...cookieOptions(c),
-    maxAge: lifetime,
-  });
+  const bounded = Math.max(60, Math.min(Math.floor(lifetime), maxSessionLifetime));
+  setCookie(
+    c,
+    sessionName,
+    await encrypt(
+      c.env,
+      {
+        token: session.token,
+        login: session.login,
+        ...(session.accessExp ? { accessExp: session.accessExp } : {}),
+        ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
+      },
+      bounded,
+    ),
+    {
+      ...cookieOptions(c),
+      maxAge: bounded,
+    },
+  );
 }
 
 export function clearSession(c: Context<Environment>) {

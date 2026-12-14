@@ -204,7 +204,20 @@ func (a *App) resolveClient(requireAuth, requireProject bool) (*api.Client, *con
 			nil,
 		)
 	}
-	return api.NewClient(rt.ConsoleURL, rt.Token, rt.Project, Version), rt, nil
+	client := api.NewClient(rt.ConsoleURL, rt.Token, rt.Project, Version)
+	// Persist transparently refreshed tokens from the Worker whenever using stored credentials.
+	if hasCred && os.Getenv("HOMELAB_TOKEN") == "" {
+		profileName := rt.Profile
+		currentCred := cred
+		client.OnTokenRefresh = func(newToken, newExpiresAt string) {
+			currentCred.Token = newToken
+			if newExpiresAt != "" {
+				currentCred.ExpiresAt = newExpiresAt
+			}
+			_ = store.Put(profileName, currentCred)
+		}
+	}
+	return client, rt, nil
 }
 
 func (a *App) commandContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {

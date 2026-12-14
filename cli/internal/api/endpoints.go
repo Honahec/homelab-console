@@ -27,6 +27,12 @@ func (c *Client) ExchangeCLIToken(ctx context.Context, code, codeVerifier, state
 	return &out, meta, err
 }
 
+func (c *Client) RefreshCLIToken(ctx context.Context) (*CLITokenResponse, ResponseMeta, error) {
+	var out CLITokenResponse
+	meta, err := c.DoJSON(ctx, "POST", "auth/cli/refresh", map[string]any{}, &out)
+	return &out, meta, err
+}
+
 // Projects
 
 func (c *Client) ResolveProject(ctx context.Context, fullName string) (*ProjectInfo, ResponseMeta, error) {

@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ func (a *App) newAuthCmd() *cobra.Command {
 	cmd.AddCommand(
 		a.newAuthLoginCmd(),
 		a.newAuthStatusCmd(),
+		a.newAuthRefreshCmd(),
 		a.newAuthLogoutCmd(),
 	)
 	return cmd
@@ -28,11 +30,12 @@ func (a *App) newAuthCmd() *cobra.Command {
 
 func (a *App) newAuthLoginCmd() *cobra.Command {
 	var (
-		noBrowser bool
-		token     string
-		code      string
-		verifier  string
-		state     string
+		noBrowser   bool
+		token       string
+		code        string
+		callbackURL string
+		verifier    string
+		state       string
 	)
 	cmd := &cobra.Command{
 		Use:         "login",
@@ -73,6 +76,27 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 					Token:      token,
 					Login:      *sess.Login,
 					ExpiresAt:  sess.ExpiresAt,
+				}
+			case callbackURL != "":
+				parsed, parseErr := url.Parse(strings.TrimSpace(callbackURL))
+				if parseErr != nil {
+					return output.UsageError("invalidCallbackUrl", parseErr.Error(), "", nil)
+				}
+				cbCode := parsed.Query().Get("code")
+				cbState := parsed.Query().Get("state")
+				if cbCode == "" || cbState == "" || verifier == "" {
+					return output.UsageError("pkceParamsRequired", "--callback-url requires a callback URL containing code & state plus --verifier.", "", nil)
+				}
+				client := api.NewClient(rt.ConsoleURL, "", "", Version)
+				issued, _, err := client.ExchangeCLIToken(ctx, cbCode, verifier, cbState)
+				if err != nil {
+					return err
+				}
+				cred = auth.Credential{
+					ConsoleURL: rt.ConsoleURL,
+					Token:      issued.Token,
+					Login:      issued.Login,
+					ExpiresAt:  issued.ExpiresAt,
 				}
 			case code != "":
 				if verifier == "" || state == "" {
@@ -120,13 +144,18 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 						)
 					}
 					a.Printer.Log("Open this URL in a browser to authorize Homelab CLI:\n  %s\n", authURL)
-					a.Printer.Log("Paste the one-time authorization code and press Enter:")
+					a.Printer.Log("Paste the one-time authorization code (or full callback URL) and press Enter:")
 					reader := bufio.NewReader(a.In)
 					line, err := reader.ReadString('\n')
 					if err != nil && len(strings.TrimSpace(line)) == 0 {
 						return fmt.Errorf("read authorization code: %w", err)
 					}
 					authCode = strings.TrimSpace(line)
+					if strings.HasPrefix(authCode, "http://") || strings.HasPrefix(authCode, "https://") {
+						if parsed, pErr := url.Parse(authCode); pErr == nil && parsed.Query().Get("code") != "" {
+							authCode = parsed.Query().Get("code")
+						}
+					}
 				} else {
 					loopback, err := auth.StartLoopback(pkce.State)
 					if err != nil {
@@ -201,7 +230,8 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Do not open a local browser or loopback server; use copy-paste code flow")
 	cmd.Flags().StringVar(&token, "token", "", "Store and verify an existing CLI Bearer token non-interactively")
 	cmd.Flags().StringVar(&code, "code", "", "One-time authorization code from the browser")
-	cmd.Flags().StringVar(&verifier, "verifier", "", "PKCE verifier paired with --code")
+	cmd.Flags().StringVar(&callbackURL, "callback-url", "", "Full http://127.0.0.1:<port>/callback?code=...&state=... URL copied from another machine")
+	cmd.Flags().StringVar(&verifier, "verifier", "", "PKCE verifier paired with --code or --callback-url")
 	cmd.Flags().StringVar(&state, "state", "", "OAuth state paired with --code")
 	return cmd
 }
@@ -275,6 +305,47 @@ func (a *App) newAuthStatusCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&verify, "verify", true, "Verify the token live against /api/session")
 	return cmd
+}
+
+func (a *App) newAuthRefreshCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:         "refresh",
+		Short:       "Refresh the stored CLI session token using its encrypted GitHub refresh token",
+		Annotations: map[string]string{"mutating": "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			client, rt, err := a.resolveClient(true, false)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := a.commandContext(cmd)
+			defer cancel()
+			issued, meta, err := client.RefreshCLIToken(ctx)
+			if err != nil {
+				return err
+			}
+			store := auth.NewStore(rt.ConfigDir)
+			if err := store.Put(rt.Profile, auth.Credential{
+				ConsoleURL: rt.ConsoleURL,
+				Token:      issued.Token,
+				Login:      issued.Login,
+				ExpiresAt:  issued.ExpiresAt,
+			}); err != nil {
+				return err
+			}
+			return a.Printer.Result(
+				map[string]any{
+					"profile":         rt.Profile,
+					"login":           issued.Login,
+					"expiresAt":       issued.ExpiresAt,
+					"accessExpiresAt": issued.AccessExpiresAt,
+					"refreshed":       issued.Refreshed,
+				},
+				&output.Meta{Project: rt.Project, RequestID: meta.RequestID},
+				nil,
+				fmt.Sprintf("CLI session refreshed for %s (expires %s).", issued.Login, issued.ExpiresAt),
+			)
+		},
+	}
 }
 
 func (a *App) newAuthLogoutCmd() *cobra.Command {

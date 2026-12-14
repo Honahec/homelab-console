@@ -548,6 +548,7 @@
   "errors": {
     "invalidCliCode": "CLI 授权码无效或已过期，请重新发起登录。",
     "browserSessionRequired": "请在已登录的浏览器会话中确认 CLI 授权。",
+    "bearerSessionRequired": "刷新会话仅支持 CLI Bearer 令牌。",
     "projectRequired": "调用此接口前请先指定目标项目。",
     "staleHostRun": "此运行属于之前的主机登记。请刷新后运行当前主机的操作。",
     "originMismatch": "请求来源与控制台不匹配。",
@@ -678,7 +679,8 @@
     "POST projects/create": "新建项目",
     "POST projects/initialize": "初始化项目",
     "POST auth/cli/approve": "授权 CLI",
-    "POST auth/cli/token": "换取 CLI 令牌"
+    "POST auth/cli/token": "换取 CLI 令牌",
+    "POST auth/cli/refresh": "刷新 CLI 会话"
   },
   "cliAuth": {
     "title": "授权 Homelab CLI",

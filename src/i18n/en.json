@@ -551,6 +551,7 @@
   "errors": {
     "invalidCliCode": "CLI authorization code is invalid or expired. Start login again.",
     "browserSessionRequired": "Approve CLI login from a signed-in browser session.",
+    "bearerSessionRequired": "Refresh requires a CLI Bearer session.",
     "projectRequired": "Specify a project before calling this endpoint.",
     "staleHostRun": "This run belongs to an earlier host registration. Refresh and run the operation for the current host.",
     "originMismatch": "Request origin does not match the console",
@@ -681,7 +682,8 @@
     "POST projects/create": "Create project",
     "POST projects/initialize": "Initialize project",
     "POST auth/cli/approve": "Authorize CLI",
-    "POST auth/cli/token": "Exchange CLI token"
+    "POST auth/cli/token": "Exchange CLI token",
+    "POST auth/cli/refresh": "Refresh CLI session"
   },
   "cliAuth": {
     "title": "Authorize Homelab CLI",

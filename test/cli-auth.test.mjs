@@ -214,3 +214,106 @@ test("safeReturnPath rejects external or protocol-relative redirects", () => {
   assert.equal(safeReturnPath("/\\evil.example"), undefined);
   assert.equal(safeReturnPath(undefined), undefined);
 });
+
+test("sessions transparently refresh near-expiry GitHub tokens for both browser cookies and CLI Bearer tokens", async (t) => {
+  const oauthEnv = {
+    ...env,
+    GITHUB_CLIENT_ID: "client-id",
+    GITHUB_CLIENT_SECRET: "client-secret",
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const seedLogin = new Hono().get("/", async (c) => {
+    await createSession(
+      c,
+      {
+        login: "tester",
+        token: "ghu_old_access",
+        accessExp: now + 120, // within 15m refresh lead window
+        refreshToken: "ghr_initial_refresh",
+      },
+      60 * 60 * 24 * 30,
+    );
+    return c.text("");
+  });
+  const cookie = (await seedLogin.request(origin, {}, oauthEnv)).headers.get("set-cookie").split(";")[0];
+
+  let refreshCalls = 0;
+  let lastAuthHeader = "";
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const u = new URL(url);
+    if (u.href === "https://github.com/login/oauth/access_token") {
+      refreshCalls++;
+      return Response.json({
+        access_token: "ghu_fresh_access_" + refreshCalls,
+        expires_in: 28800,
+        refresh_token: "ghr_rotated_refresh_" + refreshCalls,
+        refresh_token_expires_in: 15897600,
+      });
+    }
+    lastAuthHeader = new Headers(options.headers).get("authorization") ?? "";
+    if (u.pathname === "/repos/tester/lab") return Response.json(meta);
+    if (u.pathname === "/repos/tester/lab/pulls") return Response.json([]);
+    throw new Error("unexpected fetch: " + u.href);
+  });
+
+  // 1. Browser cookie request transparently refreshes and emits Set-Cookie with new session.
+  const sessResp = await app.request(origin + "/api/session", { headers: { Cookie: cookie } }, oauthEnv);
+  assert.equal(sessResp.status, 200);
+  const renewedCookie = sessResp.headers.get("set-cookie");
+  assert.ok(renewedCookie && renewedCookie.includes("homelab_session="));
+  assert.equal(refreshCalls, 1);
+
+  // 2. Approve CLI code from a near-expiry browser session -> Bearer token inherits refresh token.
+  const verifier = "verifier-refresh-test-0123456789-ABCDEFGHIJKLMNOPQRST";
+  const challenge = pkceChallenge(verifier);
+  const state = "state-refresh-0123456789";
+  const approved = await app.request(
+    origin + "/api/auth/cli/approve",
+    {
+      method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ codeChallenge: challenge, state }),
+    },
+    oauthEnv,
+  );
+  // Approving already triggered refresh via middleware; now test explicit /api/auth/cli/refresh too.
+  assert.equal(approved.status, 200);
+  const { code } = await approved.json();
+  const exchanged = await app.request(
+    origin + "/api/auth/cli/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, codeVerifier: verifier, state }),
+    },
+    oauthEnv,
+  );
+  assert.equal(exchanged.status, 200);
+  const { token: cliToken } = await exchanged.json();
+
+  // 3. Explicit /api/auth/cli/refresh forces refresh and returns rotated token + header.
+  const refreshedResp = await app.request(
+    origin + "/api/auth/cli/refresh",
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer " + cliToken, "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    },
+    oauthEnv,
+  );
+  assert.equal(refreshedResp.status, 200);
+  const refreshedHeader = refreshedResp.headers.get("X-Homelab-Refreshed-Token");
+  assert.ok(refreshedHeader && refreshedHeader.length > 40);
+  const refreshedBody = await refreshedResp.json();
+  assert.equal(refreshedBody.refreshed, true);
+  assert.equal(refreshedBody.token, refreshedHeader);
+
+  // 4. Subsequent request with the rotated token uses the refreshed GitHub access token.
+  const changesResp = await app.request(
+    origin + "/api/changes",
+    { headers: { Authorization: "Bearer " + refreshedBody.token, "X-Homelab-Project": "tester/lab" } },
+    oauthEnv,
+  );
+  assert.equal(changesResp.status, 200);
+  assert.ok(lastAuthHeader.includes("ghu_fresh_access_"));
+});

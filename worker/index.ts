@@ -21,7 +21,9 @@ import {
   clearSession,
   consumeOAuthState,
   createCliCode,
+  createCliToken,
   createSession,
+  ensureFreshSession,
   exchangeCliCode,
   oauthReady,
   readBearerSession,
@@ -50,7 +52,12 @@ import { hostEnrollment, withHostEnrollment } from "../shared/host-enrollment.ts
 import type { DeploymentOutcome } from "../shared/deployment-log.ts";
 
 const app = new Hono<Environment>();
-const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number().int().positive() });
+const tokenSchema = z.object({
+  access_token: z.string(),
+  expires_in: z.number().int().positive(),
+  refresh_token: z.string().optional(),
+  refresh_token_expires_in: z.number().int().positive().optional(),
+});
 const numberSchema = z.coerce.number().int().positive();
 const revisionSchema = z.string().regex(revisionPattern);
 
@@ -76,8 +83,10 @@ app.get("/api/console/update", checkUpdates);
 
 app.get("/api/session", async (c) => {
   const hasBearer = Boolean(bearerToken(c));
-  const session = hasBearer ? await readBearerSession(c) : await readSession(c);
+  const rawSession = hasBearer ? await readBearerSession(c) : await readSession(c);
   const authMode = hasBearer ? "bearer" : "cookie";
+  const fresh = rawSession ? await ensureFreshSession(c, rawSession, authMode) : undefined;
+  const session = fresh?.session;
   if (session) {
     c.set("session", session);
     c.set("authMode", authMode);
@@ -88,6 +97,7 @@ app.get("/api/session", async (c) => {
     project: !hasBearer && session ? (await readProject(c, session.login)) ?? null : null,
     ...(session ? { authMode } : {}),
     ...(session?.exp ? { expiresAt: new Date(session.exp * 1000).toISOString() } : {}),
+    ...(session?.accessExp ? { accessExpiresAt: new Date(session.accessExp * 1000).toISOString() } : {}),
   });
 });
 
@@ -129,12 +139,18 @@ app.get("/api/auth/callback", async (c) => {
   if (!response.ok || !token.success) return c.redirect("/?auth=denied");
   const client = github(token.data.access_token);
   const { data: user } = await client.request("GET /user");
-  c.set("session", { token: token.data.access_token, login: user.login });
-  await createSession(
-    c,
-    { token: token.data.access_token, login: user.login },
-    token.data.expires_in,
-  );
+  const now = Math.floor(Date.now() / 1000);
+  const outerLifetime = token.data.refresh_token
+    ? (token.data.refresh_token_expires_in ?? 180 * 24 * 60 * 60)
+    : token.data.expires_in;
+  const createdSession = {
+    token: token.data.access_token,
+    login: user.login,
+    accessExp: now + token.data.expires_in,
+    refreshToken: token.data.refresh_token,
+  };
+  c.set("session", createdSession);
+  await createSession(c, createdSession, outerLifetime);
   return c.redirect(safeReturnPath(oauth.returnTo) ?? "/");
 });
 
@@ -173,18 +189,20 @@ app.post("/api/auth/logout", async (c) => {
 app.use("/api/*", async (c, next) => {
   const hasBearer = Boolean(bearerToken(c));
   if (hasBearer) {
-    const session = await readBearerSession(c);
-    if (!session) {
+    const rawSession = await readBearerSession(c);
+    const fresh = rawSession ? await ensureFreshSession(c, rawSession, "bearer") : undefined;
+    if (!fresh) {
       return c.json({ error: "The CLI session expired. Run `homelab auth login` again.", code: "sessionExpired" }, 401);
     }
-    c.set("session", session);
+    c.set("session", fresh.session);
     c.set("authMode", "bearer");
     await next();
     return;
   }
-  const session = await readSession(c);
-  if (!session) return c.json({ error: "Sign in with GitHub to continue", code: "signInRequired" }, 401);
-  c.set("session", session);
+  const rawSession = await readSession(c);
+  const fresh = rawSession ? await ensureFreshSession(c, rawSession, "cookie") : undefined;
+  if (!fresh) return c.json({ error: "Sign in with GitHub to continue", code: "signInRequired" }, 401);
+  c.set("session", fresh.session);
   c.set("authMode", "cookie");
   await next();
 });
@@ -196,6 +214,28 @@ app.use(
     onError: (c) => c.json({ error: "The proposed change is too large", code: "changeTooLarge" }, 413),
   }),
 );
+
+app.post("/api/auth/cli/refresh", async (c) => {
+  if (c.get("authMode") !== "bearer") {
+    return c.json({ error: "Refresh requires a CLI Bearer session.", code: "bearerSessionRequired" }, 403);
+  }
+  const current = c.get("session");
+  const now = Math.floor(Date.now() / 1000);
+  const fresh = await ensureFreshSession(c, current, "bearer", true);
+  if (!fresh) {
+    return c.json({ error: "The CLI session could not be refreshed. Run `homelab auth login` again.", code: "sessionExpired" }, 401);
+  }
+  const lifetime = fresh.session.exp ? Math.max(60, fresh.session.exp - now) : 28_800;
+  const issued = fresh.refreshedToken
+    ? {
+        token: fresh.refreshedToken,
+        login: fresh.session.login,
+        expiresAt: fresh.expiresAt!,
+        ...(fresh.session.accessExp ? { accessExpiresAt: new Date(fresh.session.accessExp * 1000).toISOString() } : {}),
+      }
+    : await createCliToken(c.env, fresh.session, lifetime);
+  return c.json({ ...issued, refreshed: Boolean(fresh.refreshedToken) });
+});
 
 app.post("/api/auth/cli/approve", async (c) => {
   if (c.get("authMode") !== "cookie") {

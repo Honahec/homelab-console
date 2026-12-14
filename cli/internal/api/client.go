@@ -14,11 +14,12 @@ import (
 )
 
 type Client struct {
-	BaseURL    string
-	Token      string
-	Project    string
-	UserAgent  string
-	HTTPClient *http.Client
+	BaseURL        string
+	Token          string
+	Project        string
+	UserAgent      string
+	HTTPClient     *http.Client
+	OnTokenRefresh func(token, expiresAt string)
 }
 
 func NewClient(baseURL, token, project, version string) *Client {
@@ -130,6 +131,12 @@ func (c *Client) DoRaw(ctx context.Context, method, path string, body any) ([]by
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
 	if err != nil {
 		return nil, ResponseMeta{}, fmt.Errorf("read response body: %w", err)
+	}
+	if refreshed := strings.TrimSpace(resp.Header.Get("X-Homelab-Refreshed-Token")); refreshed != "" {
+		c.Token = refreshed
+		if c.OnTokenRefresh != nil {
+			c.OnTokenRefresh(refreshed, strings.TrimSpace(resp.Header.Get("X-Homelab-Token-Expires-At")))
+		}
 	}
 	meta := ResponseMeta{
 		StatusCode:  resp.StatusCode,
