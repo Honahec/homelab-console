@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -31,7 +32,12 @@ func (a *App) newChangeCmd() *cobra.Command {
 }
 
 func (a *App) newChangeListCmd() *cobra.Command {
-	return &cobra.Command{
+	var (
+		limit int
+		host  string
+		state string
+	)
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List console configuration pull requests",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -45,19 +51,41 @@ func (a *App) newChangeListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			filtered := changes[:0]
+			wantHost := strings.ToLower(strings.TrimSpace(host))
+			wantState := strings.ToLower(strings.TrimSpace(state))
+			for _, ch := range changes {
+				effState := ch.State
+				if ch.Merged {
+					effState = "merged"
+				} else if ch.Draft {
+					effState = "draft"
+				}
+				if wantState != "" && wantState != "all" && !strings.EqualFold(effState, wantState) && !strings.EqualFold(ch.State, wantState) {
+					continue
+				}
+				if wantHost != "" && !strings.Contains(strings.ToLower(ch.Title), wantHost) {
+					continue
+				}
+				filtered = append(filtered, ch)
+				if limit > 0 && len(filtered) >= limit {
+					break
+				}
+			}
+			changes = filtered
 			rows := make([][]string, 0, len(changes))
 			for _, ch := range changes {
-				state := ch.State
+				st := ch.State
 				if ch.Merged {
-					state = "merged"
+					st = "merged"
 				} else if ch.Draft {
-					state = "draft"
+					st = "draft"
 				}
 				shortHead := ch.Head
 				if len(shortHead) > 7 {
 					shortHead = shortHead[:7]
 				}
-				rows = append(rows, []string{fmt.Sprintf("#%d", ch.Number), state, shortHead, ch.Title})
+				rows = append(rows, []string{fmt.Sprintf("#%d", ch.Number), st, shortHead, ch.Title})
 			}
 			return a.Printer.Result(
 				map[string]any{"changes": changes},
@@ -67,6 +95,10 @@ func (a *App) newChangeListCmd() *cobra.Command {
 			)
 		},
 	}
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of changes to return (0 = all)")
+	cmd.Flags().StringVar(&host, "host", "", "Filter changes by host ID in title")
+	cmd.Flags().StringVar(&state, "state", "", "Filter by state: open, closed, merged, draft, all")
+	return cmd
 }
 
 func (a *App) newChangeGetCmd() *cobra.Command {

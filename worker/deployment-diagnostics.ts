@@ -46,22 +46,38 @@ const causes: [RegExp, string][] = [
 export function diagnoseDeployment(log: string, conclusion: string | null) {
   if (conclusion !== "failure" && conclusion !== "timed_out") return {};
   let evidence: string | undefined;
+  let containerDetail: string | undefined;
+  let matchedReason: string | undefined;
+  let matchedEvidence: string | undefined;
   let inCommand = false;
   for (const raw of log.split(/\r?\n/)) {
     const { kind, text } = logLine(raw);
     if (kind === "group") inCommand = /^Run(?: |$)/.test(text);
     if (kind === "endgroup") inCommand = false;
     if (inCommand || (kind && kind !== "error")) continue;
-    const match = causes.find(([pattern]) => pattern.test(text));
-    if (match) return { reason: match[1], evidence: text.slice(0, 512) };
+    if (kind === "error" && /^container \S+ \(.+\): .+/.test(text)) {
+      containerDetail ??= text.slice(0, 512);
+    }
+    if (!matchedReason) {
+      const match = causes.find(([pattern]) => pattern.test(text));
+      if (match) {
+        matchedReason = match[1];
+        matchedEvidence = text.slice(0, 512);
+      }
+    }
     if (
       (kind === "error" || /^(?:fatal|error): /i.test(text)) &&
       !/^Process completed with exit code \d+\.?$/.test(text)
     )
       evidence ??= text.slice(0, 512);
   }
+  if (matchedReason) {
+    const finalEvidence =
+      matchedReason === "containerUnhealthy" && containerDetail ? containerDetail : matchedEvidence;
+    return { reason: matchedReason, evidence: finalEvidence };
+  }
   return {
     reason: conclusion === "timed_out" ? "deploymentTimeout" : "deploymentFailed",
-    evidence,
+    evidence: containerDetail ?? evidence,
   };
 }

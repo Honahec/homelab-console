@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -27,7 +28,12 @@ func (a *App) newDeployCmd() *cobra.Command {
 }
 
 func (a *App) newDeployListCmd() *cobra.Command {
-	var page int
+	var (
+		page   int
+		limit  int
+		host   string
+		status string
+	)
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List recent deployment runs",
@@ -42,6 +48,34 @@ func (a *App) newDeployListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			filtered := list.Runs[:0]
+			wantHost := strings.ToLower(strings.TrimSpace(host))
+			wantStatus := strings.ToLower(strings.TrimSpace(status))
+			for _, run := range list.Runs {
+				if wantHost != "" {
+					matchedHost := (run.Source.Host != nil && strings.EqualFold(*run.Source.Host, wantHost)) ||
+						strings.Contains(strings.ToLower(run.Source.Title), wantHost)
+					if !matchedHost {
+						continue
+					}
+				}
+				if wantStatus != "" {
+					conclusion := ""
+					if run.Conclusion != nil {
+						conclusion = *run.Conclusion
+					}
+					if !strings.EqualFold(run.Status, wantStatus) &&
+						!strings.EqualFold(conclusion, wantStatus) &&
+						!strings.EqualFold(run.Outcome, wantStatus) {
+						continue
+					}
+				}
+				filtered = append(filtered, run)
+				if limit > 0 && len(filtered) >= limit {
+					break
+				}
+			}
+			list.Runs = filtered
 			rows := make([][]string, 0, len(list.Runs))
 			for _, run := range list.Runs {
 				outcome := run.Outcome
@@ -66,6 +100,9 @@ func (a *App) newDeployListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&page, "page", 1, "History page number (1-indexed)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of runs to return (0 = all on page)")
+	cmd.Flags().StringVar(&host, "host", "", "Filter runs by target host ID or title")
+	cmd.Flags().StringVar(&status, "status", "", "Filter runs by status, conclusion, or outcome (e.g. verified, failure, in_progress)")
 	return cmd
 }
 

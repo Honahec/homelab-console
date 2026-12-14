@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { diagnoseDeployment } from "../worker/deployment-diagnostics.ts";
 
 const workflow = readFileSync(new URL("../starter/workflows/deploy.yml", import.meta.url), "utf8");
 const summarize = workflow.split("        id: outcome\n")[1]
@@ -36,4 +37,14 @@ test("Starter summarizes the report layouts used by single and multiple download
     } });
     assert.equal(readFileSync(output, "utf8").trim(), `result=${expected}`);
   }
+});
+
+test("diagnoseDeployment surfaces container error details over generic unhealthy message", () => {
+  const log = [
+    "2026-12-14T15:33:10Z dependency failed to start: container homelab-demo-pocket-id-1 is unhealthy",
+    "2026-12-14T15:33:11Z ##[error]container homelab-demo-pocket-id-1 (running/unhealthy): open /app/data/pocket-id.db: permission denied",
+  ].join("\n");
+  const result = diagnoseDeployment(log, "failure");
+  assert.equal(result.reason, "containerUnhealthy");
+  assert.match(result.evidence ?? "", /permission denied/);
 });

@@ -195,6 +195,7 @@ func deploy(args []string) (deployErr error) {
 		}()
 	}
 	if err := runCommand("", nil, "docker", append(composeArgs, "up", "-d", "--pull", "never", "--remove-orphans", "--wait", "--wait-timeout", "180")...); err != nil {
+		reportUnhealthyContainers(composeArgs)
 		return err
 	}
 	if containsLine(services, "caddy") {
@@ -405,4 +406,109 @@ func containsLine(output, expected string) bool {
 		}
 	}
 	return false
+}
+
+type composeContainerSummary struct {
+	ID       string `json:"ID"`
+	Name     string `json:"Name"`
+	Service  string `json:"Service"`
+	State    string `json:"State"`
+	Status   string `json:"Status"`
+	Health   string `json:"Health"`
+	ExitCode int    `json:"ExitCode"`
+}
+
+// reportUnhealthyContainers dumps container health and tail logs on compose up failure
+// so deployment logs and Console diagnostics surface the actual container error.
+func reportUnhealthyContainers(composeArgs []string) {
+	psOut, err := commandOutput("", "docker", append(composeArgs, "ps", "-a", "--format", "json")...)
+	if err != nil || strings.TrimSpace(psOut) == "" {
+		return
+	}
+	containers := parseComposePSJSON(psOut)
+	for _, item := range containers {
+		unhealthy := item.Health == "unhealthy" || item.Health == "starting"
+		notRunning := item.State != "running"
+		if !unhealthy && !notRunning {
+			continue
+		}
+		label := item.Name
+		if label == "" {
+			label = item.Service
+		}
+		stateDesc := item.State
+		if item.Health != "" {
+			stateDesc += "/" + item.Health
+		}
+		fmt.Fprintf(os.Stderr, "::group::Container diagnostics: %s (%s)\n", label, stateDesc)
+		fmt.Fprintf(os.Stderr, "service=%s state=%s health=%s exitCode=%d status=%s\n", item.Service, item.State, item.Health, item.ExitCode, item.Status)
+
+		var detailLine string
+		if healthJSON, err := commandOutput("", "docker", "inspect", "--format", "{{json .State.Health}}", item.ID); err == nil {
+			trimmed := strings.TrimSpace(healthJSON)
+			if trimmed != "" && trimmed != "null" {
+				fmt.Fprintf(os.Stderr, "health=%s\n", trimmed)
+			}
+		}
+		if logsOut, err := commandOutput("", "docker", "logs", "--tail", "80", item.ID); err == nil && strings.TrimSpace(logsOut) != "" {
+			fmt.Fprintln(os.Stderr, logsOut)
+			detailLine = extractContainerErrorLine(logsOut)
+		}
+		fmt.Fprintln(os.Stderr, "::endgroup::")
+		if detailLine != "" {
+			fmt.Fprintf(os.Stderr, "::error::container %s (%s): %s\n", label, stateDesc, detailLine)
+		}
+	}
+}
+
+func parseComposePSJSON(raw string) []composeContainerSummary {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var list []composeContainerSummary
+		if json.Unmarshal([]byte(trimmed), &list) == nil {
+			return list
+		}
+	}
+	var out []composeContainerSummary
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var item composeContainerSummary
+		if json.Unmarshal([]byte(line), &item) == nil && item.ID != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+var containerErrorHint = regexp.MustCompile(`(?i)(permission denied|eacces|enoent|fatal|panic|error[: ]|failed to|cannot |unable to|address already in use|connection refused|timed out|killed)`)
+
+func extractContainerErrorLine(logs string) string {
+	lines := strings.Split(strings.TrimSpace(logs), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		if containerErrorHint.MatchString(line) {
+			if len(line) > 360 {
+				return line[:360]
+			}
+			return line
+		}
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			if len(line) > 360 {
+				return line[:360]
+			}
+			return line
+		}
+	}
+	return ""
 }

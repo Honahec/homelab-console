@@ -31,11 +31,17 @@ func WatchDeployment(
 		pollInterval = 4 * time.Second
 	}
 	var lastKey string
+	notFoundRetries := 0
+	const maxInitialNotFoundRetries = 15
 	for {
 		detail, meta, err := client.GetDeployment(ctx, runID)
 		if err != nil {
-			// A freshly dispatched workflow run may briefly return 404 before GitHub indexes it.
-			if cliErr, ok := err.(*output.CLIError); ok && cliErr.Detail.Code == "runNotFound" {
+			// Freshly dispatched workflow runs (and their jobs/artifacts) can briefly return 404
+			// while GitHub Actions indexes the run.
+			if cliErr, ok := err.(*output.CLIError); ok &&
+				(cliErr.Detail.Code == "runNotFound" || cliErr.Detail.Code == "githubNotFound") &&
+				notFoundRetries < maxInitialNotFoundRetries {
+				notFoundRetries++
 				if sleepErr := sleepCtx(ctx, pollInterval); sleepErr != nil {
 					return nil, meta, output.TimeoutError(
 						fmt.Sprintf("timed out waiting for deployment run #%d to appear", runID),
@@ -46,6 +52,7 @@ func WatchDeployment(
 			}
 			return nil, meta, err
 		}
+		notFoundRetries = 0
 
 		conclusion := ""
 		if detail.Conclusion != nil {

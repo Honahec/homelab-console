@@ -130,3 +130,16 @@ func TestDeployPreservesVerifiedCaddyfileOnFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestContainerDiagnosticsHelpers(t *testing.T) {
+	ndjson := "{\"ID\":\"abc\",\"Name\":\"homelab-demo-app-1\",\"Service\":\"app\",\"State\":\"running\",\"Health\":\"unhealthy\"}\n" +
+		"{\"ID\":\"def\",\"Name\":\"homelab-demo-db-1\",\"Service\":\"db\",\"State\":\"running\",\"Health\":\"healthy\"}\n"
+	parsed := parseComposePSJSON(ndjson)
+	if len(parsed) != 2 || parsed[0].Health != "unhealthy" || parsed[1].Service != "db" {
+		t.Fatalf("parseComposePSJSON() = %+v", parsed)
+	}
+	logs := "2026-12-14 starting app\nopen /app/data/db.sqlite: permission denied\nshutting down\n"
+	if got := extractContainerErrorLine(logs); !strings.Contains(got, "permission denied") {
+		t.Fatalf("extractContainerErrorLine() = %q, want permission denied line", got)
+	}
+}

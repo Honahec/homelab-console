@@ -895,14 +895,24 @@ app.get("/api/deployments/:id", async (c) => {
   const { owner, repo, client } = target;
   const run = await deploymentRun(target, run_id);
   const attempt = run.run_attempt ?? 1;
+  const ignorePending404 = <T>(fallback: T) => (error: unknown): T => {
+    if (run.status !== "completed" && error instanceof Error && "status" in error && error.status === 404) {
+      return fallback;
+    }
+    throw error;
+  };
   const [jobs, artifacts, pulls] = await Promise.all([
-    client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 }),
-    client.paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
-      owner,
-      repo,
-      run_id,
-      per_page: 100,
-    }),
+    client
+      .paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs", { owner, repo, run_id, per_page: 100 })
+      .catch(ignorePending404([])),
+    client
+      .paginate("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
+        owner,
+        repo,
+        run_id,
+        per_page: 100,
+      })
+      .catch(ignorePending404([])),
     run.event === "workflow_dispatch" ? [] : client
       .request("GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls", {
         owner,
