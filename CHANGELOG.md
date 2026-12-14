@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.3.0
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Add the user-facing, agent-friendly `homelab` CLI and built-in stdio MCP server (`homelab mcp serve`) under `cli/`. It connects to your deployed Homelab Console Worker with an embedded CUE v0.17.0 validation and AST editing engine, `--dry-run` unified diffs, non-TTY JSON output with semantic exit codes, `--wait --stream` deployment watching and diagnosis, client-side `age` and `nacl` secret encryption, `homelab describe`, and an installable Agent Skill (`homelab agent install-skill`). [CLI guide](https://github.com/Honahec/homelab-console/blob/v3.3.0/docs/cli.md)
+- Add browser-approved PKCE CLI authorization and Bearer token authentication in the console Worker so `homelab auth login` reuses your existing GitHub App sign-in without configuring additional Worker secrets.
+- Publish cross-platform static CLI archives (`SHA256SUMS.txt` and shell completions) on GitHub Releases and sync the Homebrew Cask to `Honahec/homebrew-tap` (`brew install Honahec/tap/homelab`).
+
+### 中文
+
+- 新增面向用户与 AI Agent 的 `homelab` CLI 及内置 stdio MCP 服务（`homelab mcp serve`，位于 `cli/`）。它连接到已部署的 Homelab 控制台 Worker，内置 CUE v0.17.0 校验与 AST 结构化编辑、`--dry-run` 统一差异预览、非 TTY 自动 JSON 输出与语义化退出码、`--wait --stream` 部署追踪与故障诊断、客户端 `age` 与 `nacl` 加密、`homelab describe` 自描述及可安装的 Agent Skill（`homelab agent install-skill`）。[CLI 指南](https://github.com/Honahec/homelab-console/blob/v3.3.0/docs/cli.zh.md)
+- 在控制台 Worker 中新增浏览器确认的 PKCE CLI 授权与 Bearer 令牌认证，`homelab auth login` 直接复用已有的 GitHub App 登录流程，无需新增 Worker 密钥。
+- 在 GitHub Releases 自动发布多平台静态 CLI 压缩包（含 `SHA256SUMS.txt` 与 shell 补全），并同步更新 Homebrew Tap `Honahec/homebrew-tap`（`brew install Honahec/tap/homelab`）。
+
 ## v3.2.0
 
 <!-- private-deployment-files: true -->
