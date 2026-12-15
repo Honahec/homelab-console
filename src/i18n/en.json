@@ -314,6 +314,8 @@
     "stopNamedServices": "This stops the host’s Compose services ({{services}}) and revokes the deployment key. Volumes and backups are retained.",
     "configureTunnel": "Set up Cloudflare Tunnel",
     "reconfigureTunnel": "Reconfigure Cloudflare Tunnel",
+    "tunnelEnabled": "Cloudflare Tunnel enabled",
+    "tunnelEnabledDescription": "Environment reads connect directly to this host.",
     "configureTunnelForHostid": "Configure Cloudflare Tunnel for {{hostId}}",
     "tunnelDescription": "Read host environment values in one Worker request instead of waiting for GitHub Actions.",
     "tunnelActionsHeading": "What this setup will do",

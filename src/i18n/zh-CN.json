@@ -312,6 +312,8 @@
     "stopNamedServices": "将停止此主机的 Compose 服务（{{services}}），并撤销部署密钥。数据卷和备份保留。",
     "configureTunnel": "配置 Cloudflare Tunnel 直连",
     "reconfigureTunnel": "重新配置 Cloudflare Tunnel",
+    "tunnelEnabled": "已启用 Cloudflare Tunnel 直连",
+    "tunnelEnabledDescription": "读取环境变量将直接连接此主机。",
     "configureTunnelForHostid": "为 {{hostId}} 配置 Cloudflare Tunnel",
     "tunnelDescription": "通过一次 Worker 请求直接读取主机环境变量，无需等待 GitHub Actions。",
     "tunnelActionsHeading": "授权后将执行以下操作",

@@ -3,7 +3,8 @@ import { MessageError } from "@/i18n/message-error";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Cable, Plus, KeyRound, ServerOff } from "lucide-react";
+import { ArrowUpRight, Cable, CheckCircle2, Plus, KeyRound, ServerOff } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Status } from "./Status";
@@ -686,7 +687,17 @@ export function HostOperations({
           </div>
         )}
         {managed && host.metadata.lifecycle === "active" && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-3">
+            {ready && tunnel?.configured && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Badge variant="secondary" className="gap-1.5 font-normal">
+                  <CheckCircle2 aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {t("hosts.tunnelEnabled")}
+                </Badge>
+                <span>{t("hosts.tunnelEnabledDescription")}</span>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
             {ready && tunnel && (
               <Sheet
                 open={form === "tunnel" && !received}
@@ -840,6 +851,7 @@ export function HostOperations({
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
+            </div>
           </div>
         )}
         {managed && host.metadata.lifecycle === "retiring" && (
