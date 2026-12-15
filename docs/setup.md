@@ -4,7 +4,11 @@
 
 The console opens in English. Choose **中文** in the language selector to use Simplified Chinese. Your browser remembers the selection.
 
-## Configure GitHub sign-in
+## Required setup
+
+Complete these two steps to sign in and bind a private homelab repository.
+
+### Configure GitHub sign-in
 
 Register a GitHub App with expiring user access tokens. Set its callback to `https://<console-host>/api/auth/callback`. Keep the App’s client ID and generate a client secret for the Cloudflare installer. [GitHub Apps settings](https://github.com/settings/apps)
 
@@ -19,19 +23,23 @@ Under **Permissions & events → Repository permissions**, grant the permissions
 
 Open **Install App** and choose **Only select repositories**. Grant the App access to **both** the **console source repository** connected to Cloudflare (your installed copy or fork) and the **private homelab repository** you will manage. Add each repository once it exists. If they have different owners, allow installation on other accounts and install the App under each owner. The signed-in user also needs access to perform the operation. [Installed GitHub Apps](https://github.com/settings/installations)
 
-## Deploy and connect a project
+### Deploy and connect a project
 
 1. Choose **Deploy to Cloudflare** in the README, select GitHub and accept the detected build commands. Set the Worker secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_SECRET`. Generate the last value with `openssl rand -hex 32`. [Deploy from the README](../README.md)
 2. Set the App callback to the actual Worker hostname, add the newly created console source repository to the App installation and choose **Sign in with GitHub** in the console.
 3. Choose **Bind existing project** and enter the private repository’s `owner/repository` (default branch `main`), or choose **Create private project** to create one under your personal account. For a new project, use a GitHub plan that supports private environments. If initialization pauses for repository access, add the new repository to the App installation and choose **Continue initializing _owner/repository_**.
 
-## Authenticate Docker Hub image lookups
+## Optional setup
+
+Configure these features only when needed. Docker Hub lookups, private GHCR lookups, and operation logs run on Cloudflare Workers or GitHub Actions with no host resource overhead. Cloudflare Tunnel direct reads run two lightweight services on the target host.
+
+### Authenticate Docker Hub image lookups
 
 To use your Docker Hub account for `:latest` lookups, create a personal access token with **Repo Public Read-only** permission. In the console Worker’s **Settings → Variables and Secrets**, add your Docker ID as `DOCKERHUB_USERNAME` and the token as `DOCKERHUB_TOKEN`. Set both to **Secret**. [Create a Docker Hub token](https://docs.docker.com/security/access-tokens/personal-access-tokens/)
 
 Without `DOCKERHUB_TOKEN`, the Worker looks up public images anonymously. Docker Hub’s per-IP request limit still applies to authenticated requests. [Docker Hub limits](https://docs.docker.com/docker-hub/usage/)
 
-## Look up private GHCR images
+### Look up private GHCR images
 
 Enter a GHCR image ending in `:latest` to pin its current digest. To query private images directly from the Worker, create a classic GitHub personal access token with `read:packages` and access to the package. In the Worker's **Settings → Variables and Secrets**, add the token as the `GHCR_TOKEN` secret and its GitHub username as `GHCR_USERNAME`. The Worker uses that token for lookups by the signed-in account matching the username. [GitHub Container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
 
@@ -39,9 +47,21 @@ If the Worker cannot access the image, the console can run the lookup in the bou
 
 The Actions lookup runs in `production` and follows its required reviewers and wait timers. If it uses a custom deployment protection rule, use an authorized Worker token or enter the digest directly. [GitHub environment protection rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#interaction-with-protection-rules)
 
-## Read host environment values over Cloudflare Tunnel
+### Read host environment values over Cloudflare Tunnel
 
-Configure this per host to read its values in one Worker request. Merge the Starter update and deploy the host first. Run `cloudflared` on the same machine as the environment reader. [Workers VPC setup](https://developers.cloudflare.com/workers-vpc/get-started/)
+Configure this per host to read its values in one Worker request. Merge the Starter update and deploy the host first.
+
+**Estimated host footprint:** ~30–45 MB RAM total (~5 MB for `homelab-env-reader`, ~25–40 MB for `cloudflared`), ~50 MB disk for binaries, and negligible idle CPU.
+
+#### Automated setup in the console
+
+1. Open **Servers**, select an active managed host, and choose **Set up Cloudflare Tunnel**.
+2. Review the planned actions and enter your Cloudflare Account ID and a one-time API token with Account permissions **Cloudflare Tunnel: Edit**, **Connectivity Directory: Edit**, and **Workers Scripts: Edit**. The console uses the token once and never stores it.
+3. Select **Authorize and configure**. The console creates or reuses the Tunnel and HTTP VPC Service (`127.0.0.1:9786`), attaches the VPC binding and reader secret to the console Worker, encrypts the host tokens with the host's `age` key, and runs GitHub Actions to install and start `homelab-env-reader` and `homelab-cloudflared` on the host.
+
+#### Manual setup
+
+If you prefer to manage `cloudflared` and Worker bindings yourself, run `cloudflared` on the same machine as the environment reader. [Workers VPC setup](https://developers.cloudflare.com/workers-vpc/get-started/)
 
 1. On the host, install the updated CLI from its uploaded release. Generate a token with `openssl rand -hex 32` and save it to `/srv/homelab/env/.reader-token` with mode `0600`, owned by the account that can read the host environment files.
 
@@ -60,7 +80,7 @@ Configure this per host to read its values in one Worker request. Merge the Star
 
 The console checks repository write access and uses the direct read when the requested `main` revision has been uploaded to the host. The host encrypts the values for the browser. The console uses Actions for protected `production` environments and when the direct path is unavailable.
 
-## Configure operation logs and request traces
+### Configure operation logs and request traces
 
 In the console Worker's **Settings → Variables and Secrets**, add two secrets. Set `OBSERVABILITY_ACCOUNT_ID` to your Cloudflare account ID. Create an API token restricted to that account with **Workers Observability Write** permission and set it as `OBSERVABILITY_API_TOKEN`. Cloudflare requires this permission to query telemetry. The console filters results on the server for the verified project. [Cloudflare query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)
 
