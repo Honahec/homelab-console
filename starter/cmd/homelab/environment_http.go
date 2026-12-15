@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -17,6 +20,47 @@ import (
 var environmentHost = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 var environmentRevision = regexp.MustCompile(`^[0-9a-f]{40}$`)
 var environmentToken = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
+var tunnelTokenPattern = regexp.MustCompile(`^[A-Za-z0-9+/_=-]+$`)
+
+type tunnelTokenRequest struct {
+	Host        string `json:"host"`
+	Revision    string `json:"revision"`
+	ReaderToken string `json:"readerToken"`
+	TunnelToken string `json:"tunnelToken"`
+	ExpiresAt   int64  `json:"expiresAt"`
+}
+
+func writeTunnelTokens(args []string, input io.Reader) error {
+	flags := flag.NewFlagSet("write-tunnel-tokens", flag.ContinueOnError)
+	host := flags.String("host", "", "host ID")
+	revision := flags.String("revision", "", "authorized request revision")
+	root := flags.String("root", "/srv/homelab", "homelab root")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	var req tunnelTokenRequest
+	if err := json.NewDecoder(io.LimitReader(input, 16*1024)).Decode(&req); err != nil {
+		return errors.New("invalid encrypted tunnel setup request")
+	}
+	if !environmentHost.MatchString(*host) || len(*host) > 32 || !environmentRevision.MatchString(*revision) ||
+		req.Host != *host || req.Revision != *revision || time.Now().Unix() >= req.ExpiresAt {
+		return errors.New("tunnel setup request has expired or targets a different host or revision")
+	}
+	if !environmentToken.MatchString(req.ReaderToken) {
+		return errors.New("the environment reader token must contain 32 to 128 URL-safe characters")
+	}
+	if len(req.TunnelToken) < 32 || len(req.TunnelToken) > 4096 || !tunnelTokenPattern.MatchString(req.TunnelToken) {
+		return errors.New("invalid Cloudflare Tunnel token")
+	}
+	envDir := filepath.Join(*root, "env")
+	if err := os.MkdirAll(envDir, 0o700); err != nil {
+		return err
+	}
+	if err := replaceEnvFile(filepath.Join(envDir, ".reader-token"), req.ReaderToken+"\n"); err != nil {
+		return err
+	}
+	return replaceEnvFile(filepath.Join(envDir, ".tunnel-token"), req.TunnelToken+"\n")
+}
 
 func serveEnvironment(args []string) error {
 	flags := flag.NewFlagSet("serve-env", flag.ContinueOnError)

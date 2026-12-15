@@ -80,6 +80,8 @@ func main() {
 		err = exportProductionEnv(os.Args[2:], os.Stdin, os.Stdout)
 	case "serve-env":
 		err = serveEnvironment(os.Args[2:])
+	case "write-tunnel-tokens":
+		err = writeTunnelTokens(os.Args[2:], os.Stdin)
 	case "read-env":
 		err = readProductionEnv(os.Args[2:])
 	default:

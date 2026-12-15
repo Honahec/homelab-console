@@ -60,6 +60,13 @@ case "$OPERATION" in
     jq -n --arg host "$HOST_ID" --arg revision "$GITHUB_SHA" --rawfile ciphertext "$keydir/environment.age" \
       '{host:$host,revision:$revision,ciphertext:$ciphertext}' > "$RUNNER_TEMP/environment-result.json"
     ;;
+  setup-tunnel)
+    test -n "$ENVIRONMENT_PAYLOAD"
+    connect "$deploy_key" "$TARGET_USER" "${remote_sudo}bash -o pipefail -c 'candidate=\$(readlink -f /srv/homelab/candidate); cli=\$(dirname \"\$candidate\")/homelab; age --decrypt --identity /srv/homelab/env/age.identity | \"\$cli\" write-tunnel-tokens --host $HOST_ID --revision $GITHUB_SHA'" <<< "$ENVIRONMENT_PAYLOAD"
+    connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -s -- $HOST_ID" < ops/setup-tunnel.sh
+    jq -n --arg host "$HOST_ID" --arg revision "$GITHUB_SHA" \
+      '{host:$host,revision:$revision,state:"tunnel_configured"}' > "$RUNNER_TEMP/host-result.json"
+    ;;
   retire)
     connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -s -- $HOST_ID" < ops/retire-host.sh
     connect "$deploy_key" "$TARGET_USER" "sh -s -- $deploy_blob" < ops/revoke-host-key.sh

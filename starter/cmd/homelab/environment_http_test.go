@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEnvironmentHandlerChecksTokenHostAndCandidateRevision(t *testing.T) {
@@ -64,5 +66,57 @@ func TestEnvironmentHandlerChecksTokenHostAndCandidateRevision(t *testing.T) {
 				t.Fatal("expected the encryption subprocess output", err)
 			}
 		})
+	}
+}
+
+func TestWriteTunnelTokensValidatesAndWritesPrivateFiles(t *testing.T) {
+	root := t.TempDir()
+	revision := strings.Repeat("a", 40)
+	readerToken := "sample-reader-token-with-sufficient-length-32"
+	tunnelToken := "eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJ0dW5uZWwtaWQiLCJzIjoic2VjcmV0In0="
+	future := time.Now().Add(10 * time.Minute).Unix()
+	makeBody := func(host, rev, rt, tt string, exp int64) string {
+		return fmt.Sprintf(`{"host":%q,"revision":%q,"readerToken":%q,"tunnelToken":%q,"expiresAt":%d}`, host, rev, rt, tt, exp)
+	}
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"expired", makeBody("demo", revision, readerToken, tunnelToken, time.Now().Add(-time.Minute).Unix())},
+		{"wrong host", makeBody("other", revision, readerToken, tunnelToken, future)},
+		{"wrong revision", makeBody("demo", strings.Repeat("b", 40), readerToken, tunnelToken, future)},
+		{"short reader token", makeBody("demo", revision, "short", tunnelToken, future)},
+		{"invalid tunnel token", makeBody("demo", revision, readerToken, "has space\nline", future)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := writeTunnelTokens([]string{"--host", "demo", "--revision", revision, "--root", root}, strings.NewReader(tc.body))
+			if err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+	err := writeTunnelTokens(
+		[]string{"--host", "demo", "--revision", revision, "--root", root},
+		strings.NewReader(makeBody("demo", revision, readerToken, tunnelToken, future)),
+	)
+	if err != nil {
+		t.Fatalf("writeTunnelTokens failed: %v", err)
+	}
+	for name, want := range map[string]string{
+		".reader-token": readerToken + "\n",
+		".tunnel-token": tunnelToken + "\n",
+	} {
+		path := filepath.Join(root, "env", name)
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", name, err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s mode = %o, want 0600", name, info.Mode().Perm())
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Fatalf("%s content = %q (err=%v), want %q", name, string(got), err, want)
+		}
 	}
 }

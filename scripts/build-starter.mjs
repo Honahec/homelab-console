@@ -31,6 +31,7 @@ const paths = [
     "init-databases",
     "retire-host",
     "revoke-host-key",
+    "setup-tunnel",
     "verify",
   ].map((name) => `ops/${name}.sh`),
 ];

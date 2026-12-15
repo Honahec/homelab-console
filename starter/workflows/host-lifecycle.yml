@@ -16,7 +16,7 @@ on:
         description: Host operation
         required: true
         type: choice
-        options: [bootstrap, adopt, retire, environment, read-environment]
+        options: [bootstrap, adopt, retire, environment, read-environment, setup-tunnel]
       payload:
         description: Encrypted environment update or environment read request
         type: string
@@ -67,7 +67,7 @@ jobs:
               ($op == "bootstrap" and .lifecycle == "pending" and (.bootstrap == "debian" or .bootstrap == "ubuntu"))
               or ($op == "adopt" and .lifecycle == "active")
               or ($op == "retire" and .lifecycle == "retiring")
-              or (($op == "environment" or $op == "read-environment") and .lifecycle == "active")
+              or (($op == "environment" or $op == "read-environment" or $op == "setup-tunnel") and .lifecycle == "active")
             )
             | {profile: .bootstrap, privilege: .privilege}
           ')
