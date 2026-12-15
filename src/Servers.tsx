@@ -3,7 +3,7 @@ import { MessageError } from "@/i18n/message-error";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Plus, KeyRound, ServerOff } from "lucide-react";
+import { ArrowUpRight, Cable, Plus, KeyRound, ServerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Status } from "./Status";
@@ -228,7 +228,7 @@ export function HostOperations({
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [retirementConfirmation, setRetirementConfirmation] = useState("");
-  const [form, setForm] = useState<"adopt" | "bootstrap">();
+  const [form, setForm] = useState<"adopt" | "bootstrap" | "tunnel">();
   const enrollment = hostEnrollment(snapshot.files["config/" + hostId + ".cue"]);
   const storageKey = "credential-run:" + projectId + ":" + hostId + (enrollment ? ":" + enrollment : "");
   const [runId, setRunId] = useState<number | undefined>(
@@ -314,15 +314,33 @@ export function HostOperations({
     },
     onSuccess: track,
   });
+  const tunnelSetup = useMutation({
+    mutationFn: async (input: FormData) => {
+      const accountId = String(input.get("accountId") ?? "").trim();
+      const apiToken = String(input.get("apiToken") ?? "").trim();
+      const workerName = String(input.get("workerName") ?? "").trim();
+      return api<{ id: number }>(base + "/tunnel/setup", {
+        revision: snapshot.revision,
+        accountId,
+        apiToken,
+        ...(workerName ? { workerName } : {}),
+      });
+    },
+    onSuccess: (result) => {
+      setForm(undefined);
+      track(result);
+    },
+  });
   const current = operations.data?.runs[0];
   const pending = waiting || (current && current.status !== "completed");
-  const submitting = bootstrap.isPending || adoption.isPending;
+  const submitting = bootstrap.isPending || adoption.isPending || tunnelSetup.isPending;
   const busy = submitting || waiting;
-  function openForm(operation: "adopt" | "bootstrap", open: boolean) {
+  function openForm(operation: "adopt" | "bootstrap" | "tunnel", open: boolean) {
     if (submitting) return;
     if (open && !pending) {
       bootstrap.reset();
       adoption.reset();
+      tunnelSetup.reset();
       setRunId(undefined);
       setForm(operation);
     } else if (!open) setForm(undefined);
@@ -364,7 +382,9 @@ export function HostOperations({
     bootstrap: t("hosts.initializeServer"),
     retire: t("hosts.retireServer"),
     environment: t("hosts.updateEnvironmentVariables"),
+    "setup-tunnel": t("hosts.configureTunnel"),
   };
+  const tunnel = operations.data?.tunnel;
   const showTask = current && !busy && current.conclusion !== "success";
   const runUrl = current?.url ?? progress?.url;
 
@@ -390,7 +410,12 @@ export function HostOperations({
       <CardContent className="flex flex-col gap-4">
         <Issue
           error={
-            operations.error || action.error || propose.error || bootstrap.error || adoption.error
+            operations.error ||
+            action.error ||
+            propose.error ||
+            bootstrap.error ||
+            adoption.error ||
+            tunnelSetup.error
           }
         />
         {!form && submission}
@@ -661,7 +686,142 @@ export function HostOperations({
           </div>
         )}
         {managed && host.metadata.lifecycle === "active" && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {ready && tunnel && (
+              <Sheet
+                open={form === "tunnel" && !received}
+                onOpenChange={(open) => openForm("tunnel", open)}
+              >
+                <SheetTrigger
+                  render={
+                    <Button
+                      variant={tunnel.configured ? "outline" : "default"}
+                      disabled={tunnelSetup.isPending || pending || operations.isLoading}
+                    />
+                  }
+                >
+                  <Cable data-icon="inline-start" />
+                  {tunnel.configured
+                    ? t("hosts.reconfigureTunnel")
+                    : t("hosts.configureTunnel")}
+                </SheetTrigger>
+                <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+                  <SheetHeader>
+                    <SheetTitle>{t("hosts.configureTunnelForHostid", { hostId })}</SheetTitle>
+                    <SheetDescription>{t("hosts.tunnelDescription")}</SheetDescription>
+                  </SheetHeader>
+                  <form
+                    className="px-4 pb-6"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      tunnelSetup.mutate(new FormData(event.currentTarget));
+                    }}
+                  >
+                    <FieldGroup>
+                      <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                        <p className="font-medium text-foreground">{t("hosts.tunnelActionsHeading")}</p>
+                        <ol className="list-decimal space-y-1.5 pl-4 text-muted-foreground">
+                          <li>
+                            <Trans
+                              i18nKey="hosts.tunnelActionCloudflare"
+                              values={{
+                                tunnelName: tunnel.tunnelName,
+                                serviceName: tunnel.serviceName,
+                              }}
+                              components={{ code: <code className="wrap-anywhere text-foreground" /> }}
+                            />
+                          </li>
+                          <li>
+                            <Trans
+                              i18nKey="hosts.tunnelActionWorker"
+                              values={{
+                                bindingName: tunnel.bindingName,
+                                tokenSecretName: tunnel.tokenSecretName,
+                                workerName: tunnel.workerName,
+                              }}
+                              components={{ code: <code className="wrap-anywhere text-foreground" /> }}
+                            />
+                          </li>
+                          <li>
+                            <Trans
+                              i18nKey="hosts.tunnelActionHost"
+                              values={{ hostId }}
+                              components={{ code: <code className="wrap-anywhere text-foreground" /> }}
+                            />
+                          </li>
+                        </ol>
+                        <p className="border-t pt-2 text-xs text-muted-foreground">
+                          {t("hosts.tunnelResourceFootprint")}
+                        </p>
+                      </div>
+                      <Field>
+                        <FieldLabel htmlFor="tunnel-account-id">
+                          {t("hosts.cloudflareAccountId")}
+                        </FieldLabel>
+                        <Input
+                          id="tunnel-account-id"
+                          name="accountId"
+                          required
+                          pattern="[0-9a-fA-F]{32}"
+                          defaultValue={tunnel.accountId ?? ""}
+                          placeholder="0123456789abcdef0123456789abcdef"
+                          className="font-mono"
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="tunnel-api-token">
+                          {t("hosts.cloudflareApiToken")}
+                        </FieldLabel>
+                        <Input
+                          id="tunnel-api-token"
+                          name="apiToken"
+                          type="password"
+                          required
+                          autoComplete="off"
+                          aria-describedby="tunnel-api-token-help"
+                          className="font-mono"
+                        />
+                        <FieldDescription id="tunnel-api-token-help">
+                          {t("hosts.cloudflareApiTokenHelp")}{" "}
+                          <a
+                            href="https://dash.cloudflare.com/profile/api-tokens"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 underline underline-offset-4 hover:text-foreground"
+                          >
+                            {t("hosts.createCloudflareToken")}
+                            <ArrowUpRight aria-hidden="true" className="size-3" />
+                          </a>
+                        </FieldDescription>
+                      </Field>
+                      <details className="text-sm text-muted-foreground">
+                        <summary className="cursor-pointer">{t("hosts.tunnelAdvanced")}</summary>
+                        <div className="mt-3">
+                          <Field>
+                            <FieldLabel htmlFor="tunnel-worker-name">
+                              {t("hosts.cloudflareWorkerName")}
+                            </FieldLabel>
+                            <Input
+                              id="tunnel-worker-name"
+                              name="workerName"
+                              defaultValue={tunnel.workerName}
+                              pattern="[a-z0-9][a-z0-9-]{0,62}"
+                              className="font-mono"
+                            />
+                            <FieldDescription>{t("hosts.cloudflareWorkerNameHelp")}</FieldDescription>
+                          </Field>
+                        </div>
+                      </details>
+                      <Issue error={tunnelSetup.error || (waiting && operations.error)} />
+                      {submission}
+                      <Button type="submit" disabled={busy}>
+                        {t("hosts.authorizeAndConfigureTunnel")}
+                      </Button>
+                    </FieldGroup>
+                  </form>
+                </SheetContent>
+              </Sheet>
+            )}
             <AlertDialog>
               <AlertDialogTrigger render={<Button variant="outline" />}>
                 <ServerOff data-icon="inline-start" />

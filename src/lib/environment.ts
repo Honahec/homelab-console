@@ -7,12 +7,23 @@ import { validateInitialValue } from "@/lib/dotenv";
 
 import type { CredentialProgress, HostRun } from "../../shared/host-progress";
 
+export interface HostTunnelInfo {
+  configured: boolean;
+  bindingName: string;
+  tokenSecretName: string;
+  tunnelName: string;
+  serviceName: string;
+  workerName: string;
+  accountId?: string;
+}
+
 interface OperationState {
   runs: HostRun[];
   progress?: CredentialProgress | null;
   ready: boolean;
   recipient?: string;
   redeployed?: boolean;
+  tunnel?: HostTunnelInfo;
 }
 
 export function useHostOperations(

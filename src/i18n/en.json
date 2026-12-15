@@ -311,7 +311,24 @@
     "abandonBootstrap": "If you abandon initialization, sign in with your existing administrator account and remove the line matching the <file>.pub</file> file from <file>authorized_keys</file>. Delete <file>{{secret}}</file> from the private repository’s <file>production</file> environment if it was saved.",
     "verifyAge": "On other systems, install age with the system package manager and confirm the deployment account can run <command>age-keygen --version</command>.",
     "stopAllServices": "This stops the host’s Compose services and revokes the deployment key. Volumes and backups are retained.",
-    "stopNamedServices": "This stops the host’s Compose services ({{services}}) and revokes the deployment key. Volumes and backups are retained."
+    "stopNamedServices": "This stops the host’s Compose services ({{services}}) and revokes the deployment key. Volumes and backups are retained.",
+    "configureTunnel": "Set up Cloudflare Tunnel",
+    "reconfigureTunnel": "Reconfigure Cloudflare Tunnel",
+    "configureTunnelForHostid": "Configure Cloudflare Tunnel for {{hostId}}",
+    "tunnelDescription": "Read host environment values in one Worker request instead of waiting for GitHub Actions.",
+    "tunnelActionsHeading": "What this setup will do",
+    "tunnelActionCloudflare": "Create or reuse Cloudflare Tunnel <code>{{tunnelName}}</code> and HTTP VPC Service <code>{{serviceName}}</code> targeting <code>127.0.0.1:9786</code>.",
+    "tunnelActionWorker": "Attach VPC binding <code>{{bindingName}}</code> and secret <code>{{tokenSecretName}}</code> on Worker <code>{{workerName}}</code> while preserving existing bindings and secrets.",
+    "tunnelActionHost": "Encrypt the Tunnel and reader tokens with {{hostId}}’s age key, then install and start <code>homelab-env-reader</code> and <code>homelab-cloudflared</code> via GitHub Actions.",
+    "tunnelResourceFootprint": "Estimated host footprint: ~30–45 MB RAM (~5 MB for homelab-env-reader, ~25–40 MB for cloudflared), ~50 MB disk, negligible idle CPU.",
+    "cloudflareAccountId": "Cloudflare Account ID",
+    "cloudflareApiToken": "One-time Cloudflare API Token",
+    "cloudflareApiTokenHelp": "Used only for this request and never stored. Required Account permissions: Cloudflare Tunnel (Edit), Connectivity Directory (Edit), and Workers Scripts (Edit).",
+    "createCloudflareToken": "Create API token",
+    "tunnelAdvanced": "Optional Worker settings",
+    "cloudflareWorkerName": "Console Worker name (optional)",
+    "cloudflareWorkerNameHelp": "Defaults to this deployment’s Worker script name. Change it only if your Cloudflare Worker uses a different name.",
+    "authorizeAndConfigureTunnel": "Authorize and configure"
   },
   "environment": {
     "addVariable": "Add environment variable",
@@ -642,7 +659,12 @@
     "githubRateLimit": "GitHub rate limit reached. Retry later.",
     "githubNotFound": "GitHub could not find this resource. Check that it exists and the App installation can access its repository.",
     "githubPermissions": "GitHub denied access. Check the signed-in user’s access and the App permissions on this repository ({{permissions}}).",
-    "artifactUnavailable": "The GitHub job log or artifact is unavailable."
+    "artifactUnavailable": "The GitHub job log or artifact is unavailable.",
+    "tunnelSetupRequiresStarter": "Update the private project’s Starter before automating Cloudflare Tunnel setup.",
+    "tunnelSetupHostNotReady": "Initialize or adopt the server before configuring Cloudflare Tunnel access.",
+    "cloudflareDenied": "Cloudflare denied the request. Check the Account ID and API token permissions (Cloudflare Tunnel Edit, Connectivity Directory Edit, Workers Scripts Edit).",
+    "cloudflareWorkerNotFound": "Cloudflare could not find this console Worker in the selected account. Check the Account ID and Worker name.",
+    "cloudflareTunnelFailed": "Could not configure the Cloudflare Tunnel, VPC Service, or Worker bindings. Check the Cloudflare account and retry."
   },
   "serviceTabs": {
     "network": "Network",
@@ -674,6 +696,7 @@
     "POST hosts/:host/environment": "Write environment values",
     "POST hosts/:host/environment/read": "Request host environment values",
     "GET hosts/:host/environment/read/:id": "Check environment read",
+    "POST hosts/:host/tunnel/setup": "Configure Cloudflare Tunnel",
     "POST hosts/:host/retire": "Retire host",
     "POST hosts/:host/remove-unreachable": "Remove unreachable host",
     "POST hosts/:host/finish": "Finish host operation",

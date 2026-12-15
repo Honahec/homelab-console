@@ -309,7 +309,24 @@
     "abandonBootstrap": "如果决定放弃初始化，请用原有管理员账号从 <file>authorized_keys</file> 删除与本次 <file>.pub</file> 文件匹配的那一行。若已保存 <file>{{secret}}</file>，请从私库的 <file>production</file> 环境删除它。",
     "verifyAge": "其他系统请用系统包管理器安装 age，确保部署账号可以运行 <command>age-keygen --version</command>。",
     "stopAllServices": "将停止此主机的 Compose 服务，并撤销部署密钥。数据卷和备份保留。",
-    "stopNamedServices": "将停止此主机的 Compose 服务（{{services}}），并撤销部署密钥。数据卷和备份保留。"
+    "stopNamedServices": "将停止此主机的 Compose 服务（{{services}}），并撤销部署密钥。数据卷和备份保留。",
+    "configureTunnel": "配置 Cloudflare Tunnel 直连",
+    "reconfigureTunnel": "重新配置 Cloudflare Tunnel",
+    "configureTunnelForHostid": "为 {{hostId}} 配置 Cloudflare Tunnel",
+    "tunnelDescription": "通过一次 Worker 请求直接读取主机环境变量，无需等待 GitHub Actions。",
+    "tunnelActionsHeading": "授权后将执行以下操作",
+    "tunnelActionCloudflare": "在 Cloudflare 创建或复用 Tunnel <code>{{tunnelName}}</code> 及指向 <code>127.0.0.1:9786</code> 的 HTTP VPC Service <code>{{serviceName}}</code>。",
+    "tunnelActionWorker": "为控制台 Worker <code>{{workerName}}</code> 添加 VPC 绑定 <code>{{bindingName}}</code> 和密钥 <code>{{tokenSecretName}}</code>，保留已有绑定与密钥。",
+    "tunnelActionHost": "使用 {{hostId}} 的 age 公钥加密下发令牌，通过 GitHub Actions 在主机安装并启动 <code>homelab-env-reader</code> 与 <code>homelab-cloudflared</code> 服务。",
+    "tunnelResourceFootprint": "预计主机资源占用：常驻内存约 30–45 MB（homelab-env-reader 约 5 MB，cloudflared 约 25–40 MB），磁盘约 50 MB，空闲 CPU 可忽略。",
+    "cloudflareAccountId": "Cloudflare 账号 ID",
+    "cloudflareApiToken": "一次性 Cloudflare API 令牌",
+    "cloudflareApiTokenHelp": "仅用于本次配置，不会保存。所需账号权限：Cloudflare Tunnel（编辑）、Connectivity Directory（编辑）、Workers Scripts（编辑）。",
+    "createCloudflareToken": "创建 API 令牌",
+    "tunnelAdvanced": "可选 Worker 设置",
+    "cloudflareWorkerName": "控制台 Worker 名称（可选）",
+    "cloudflareWorkerNameHelp": "默认使用当前部署的 Worker 名称；仅在 Cloudflare 中修改过脚本名称时需要调整。",
+    "authorizeAndConfigureTunnel": "授权并配置"
   },
   "environment": {
     "addVariable": "添加环境变量",
@@ -639,7 +656,12 @@
     "githubRateLimit": "GitHub 请求已被限流，请稍后重试。",
     "githubNotFound": "GitHub 找不到此资源。请确认资源存在，且仓库已授权给该 GitHub App 安装。",
     "githubPermissions": "GitHub 拒绝访问。请检查当前用户的仓库访问权，以及 GitHub App 在该仓库的权限（{{permissions}}）。",
-    "artifactUnavailable": "无法读取 GitHub 作业日志或产物。"
+    "artifactUnavailable": "无法读取 GitHub 作业日志或产物。",
+    "tunnelSetupRequiresStarter": "请先更新私库的 Starter 部署文件，再使用自动配置 Cloudflare Tunnel。",
+    "tunnelSetupHostNotReady": "请先初始化或接管此服务器，再配置 Cloudflare Tunnel 直连。",
+    "cloudflareDenied": "Cloudflare 拒绝了请求。请检查账号 ID 与 API 令牌权限（Cloudflare Tunnel 编辑、Connectivity Directory 编辑、Workers Scripts 编辑）。",
+    "cloudflareWorkerNotFound": "在所选 Cloudflare 账号中找不到此控制台 Worker。请检查账号 ID 和 Worker 名称。",
+    "cloudflareTunnelFailed": "无法完成 Cloudflare Tunnel、VPC Service 或 Worker 绑定配置，请检查后重试。"
   },
   "serviceTabs": {
     "network": "网络",
@@ -671,6 +693,7 @@
     "POST hosts/:host/environment": "写入环境变量",
     "POST hosts/:host/environment/read": "请求主机环境变量",
     "GET hosts/:host/environment/read/:id": "查看环境变量读取进度",
+    "POST hosts/:host/tunnel/setup": "配置 Cloudflare Tunnel",
     "POST hosts/:host/retire": "下线主机",
     "POST hosts/:host/remove-unreachable": "移除不可达主机",
     "POST hosts/:host/finish": "完成主机操作",
