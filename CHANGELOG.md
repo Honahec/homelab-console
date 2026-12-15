@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.5.2
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Allow Cloudflare Tunnel direct environment reads when the private repository's `production` environment uses a deployment branch policy that explicitly permits `main` (while continuing to fall back to Actions when required reviewers, wait timers, custom protection rules, or non-`main` branch policies are active).
+- Display an explicit enabled status badge on configured hosts in **Servers → Host settings** so operators can immediately see that direct Cloudflare Tunnel environment reads are active.
+
+### 中文
+
+- 当私有仓库的 `production` 环境仅配置了允许 `main` 分支的部署分支策略（且无审批人、等待时间或自定义保护规则）时，放行 Cloudflare Tunnel 直连读取环境变量。
+- 在「服务器 → 主机设置」中为已配置的主机明确展示「已启用 Cloudflare Tunnel 直连」状态徽标，便于直观确认直连已生效。
+
 ## v3.5.1
 
 <!-- private-deployment-files: true -->
