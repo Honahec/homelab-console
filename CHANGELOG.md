@@ -1,5 +1,25 @@
 # Changelog
 
+## v3.5.0
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Automate Cloudflare Tunnel and Workers VPC setup for direct host environment reads from **Servers → Host settings** using a one-time Cloudflare API token (never stored), showing the planned actions and estimated host resource footprint before authorization.
+- Add the `setup-tunnel` Starter host lifecycle operation (`homelab write-tunnel-tokens` and `ops/setup-tunnel.sh`) to receive `age`-encrypted Tunnel and reader tokens and configure `homelab-env-reader` and `homelab-cloudflared` systemd services on managed hosts.
+- Separate required and optional steps in the setup guide, document host resource usage for optional features, and expand the README with architecture, CUE examples, CLI/MCP overview, and interactive console demo previews.
+- Update JavaScript, CLI Go SDK, and GitHub Actions dependencies.
+- To enable automated Cloudflare Tunnel setup in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 在「服务器 → 主机设置」中新增 Cloudflare Tunnel 与 Workers VPC 直连自动配置流程，使用一次性 Cloudflare API 令牌（不保存），并在授权前清晰展示将执行的操作清单与预计主机资源占用。
+- 在 Starter 中新增 `setup-tunnel` 主机运维操作（`homelab write-tunnel-tokens` 与 `ops/setup-tunnel.sh`），通过主机 `age` 公钥端到端加密下发 Tunnel 与读取令牌，并自动安装启动 `homelab-env-reader` 与 `homelab-cloudflared` systemd 服务。
+- 在安装指南中明确区分必选与可选配置并补充可选功能的主机资源占用说明，同时完善 README 架构说明、CUE 示例、CLI/MCP 概览与控制台交互预览。
+- 更新 JavaScript、CLI Go SDK 与 GitHub Actions 依赖版本。
+- 现有私库如需启用自动配置 Cloudflare Tunnel，请在升级 Homelab 控制台时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.4.0
 
 <!-- private-deployment-files: true -->
