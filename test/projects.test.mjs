@@ -77,6 +77,7 @@ test("VPC environment reads require repository write access and a matching unpro
   const ciphertext = "-----BEGIN AGE ENCRYPTED FILE-----\nexample\n-----END AGE ENCRYPTED FILE-----\n";
   const token = "sample-token-for-testing-environment-read";
   const environment = { protection_rules: [], deployment_branch_policy: null };
+  let branchPolicies = [];
   let customRules = 0;
   let canWrite = true;
   let serviceStatus = 200;
@@ -87,6 +88,8 @@ test("VPC environment reads require repository write access and a matching unpro
     if (key === "GET /repos/tester/lab/environments/production") return environment;
     if (key === "GET /repos/tester/lab/environments/production/deployment_protection_rules")
       return { total_count: customRules };
+    if (key === "GET /repos/tester/lab/environments/production/deployment-branch-policies")
+      return { total_count: branchPolicies.length, branch_policies: branchPolicies };
     if (key === "GET /repos/tester/lab/git/ref/heads%2Fmain") return { object: { sha: revision } };
     if (key === "GET /repos/tester/lab/contents/.github%2Fworkflows%2Fhost-lifecycle.yml")
       return { type: "file", encoding: "base64", content: btoa("read-environment") };
@@ -131,9 +134,19 @@ test("VPC environment reads require repository write access and a matching unpro
   assert.equal((await read()).status, 202);
   assert.equal(callsToHost, 1);
   customRules = 0;
+  environment.protection_rules.push({ type: "branch_policy" });
+  environment.deployment_branch_policy = { custom_branch_policies: true, protected_branches: false };
+  branchPolicies = [{ type: "branch", name: "release/*" }];
+  assert.equal((await read()).status, 202);
+  assert.equal(callsToHost, 1);
+  branchPolicies = [{ type: "branch", name: "main" }];
+  assert.equal((await read()).status, 200);
+  assert.equal(callsToHost, 2);
+  environment.protection_rules.length = 0;
+  environment.deployment_branch_policy = null;
   serviceStatus = 409;
   assert.equal((await read()).status, 202);
-  assert.equal(callsToHost, 2);
+  assert.equal(callsToHost, 3);
 });
 
 test("environment reads return only encrypted results from the requesting user's matching run", async (t) => {

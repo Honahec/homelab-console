@@ -23,8 +23,31 @@ export async function readEnvironmentViaVPC(
     client.request("GET /repos/{owner}/{repo}/environments/{environment_name}", production),
     client.request("GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules", production),
   ]).catch(() => []);
-  if (environment?.data.protection_rules?.length !== 0 ||
-      environment.data.deployment_branch_policy || rules?.data.total_count !== 0) return;
+  if (!environment || rules?.data.total_count !== 0) return;
+  const nonBranchRules = (environment.data.protection_rules ?? []).filter(
+    (rule) => rule.type !== "branch_policy",
+  );
+  if (nonBranchRules.length !== 0) return;
+
+  const branchPolicy = environment.data.deployment_branch_policy;
+  if (branchPolicy) {
+    if (branchPolicy.custom_branch_policies) {
+      const policies = await client
+        .request("GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies", production)
+        .catch(() => undefined);
+      const allowsMain = policies?.data.branch_policies?.some(
+        (policy) => policy.type === "branch" && (policy.name === "main" || policy.name === "*"),
+      );
+      if (!allowsMain) return;
+    } else if (branchPolicy.protected_branches) {
+      const mainBranch = await client
+        .request("GET /repos/{owner}/{repo}/branches/{branch}", { owner, repo, branch: "main" })
+        .catch(() => undefined);
+      if (!mainBranch?.data.protected) return;
+    } else {
+      return;
+    }
+  }
 
   if ((await mainRevision(client, owner, repo)) !== revision) {
     throw new ConsoleError(409, "The host configuration changed. Reload the server.", "staleServer");
