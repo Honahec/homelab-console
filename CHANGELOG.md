@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.5.3
+
+<!-- private-deployment-files: false -->
+
+### English
+
+- Preserve existing `vpc_service` bindings from the active Worker version during `scripts/deploy.mjs` deployments so console upgrades no longer clear Cloudflare Tunnel VPC Service bindings (`HOMELAB_ENV_*`).
+
+### 中文
+
+- 在 `scripts/deploy.mjs` 部署前自动从当前线上 Worker 版本继承已有的 `vpc_service` 绑定，避免升级控制台时覆盖清空 Cloudflare Tunnel 的 VPC Service 绑定（`HOMELAB_ENV_*`）。
+
 ## v3.5.2
 
 <!-- private-deployment-files: false -->
