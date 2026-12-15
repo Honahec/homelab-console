@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.5.1
+
+<!-- private-deployment-files: true -->
+
+### English
+
+- Fix `setup-tunnel` for hosts using `privilege: "direct"` (non-root accounts with passwordless `sudo` or unprivileged `systemd --user` services with linger enabled during host bootstrap).
+- Download `cloudflared` on the GitHub Actions runner and transfer it to the host over SSH when missing, preventing stalls on hosts with slow or restricted access to GitHub.
+- To apply these fixes in an existing private project, request a Starter migration PR from the console during or after the upgrade, then review and merge it.
+
+### 中文
+
+- 修复 `setup-tunnel` 在 `privilege: "direct"` 非 root 主机上因要求 root 权限而失败的问题：支持免密 `sudo` 安装系统服务，以及无 `sudo` 账号回退为 `systemd --user` 服务（并在主机初始化时默认启用 linger）。
+- 当目标主机未安装 `cloudflared` 时，改为在 GitHub Actions runner 上下载并通过 SSH 传输到主机，避免国内或受限网络主机直连 GitHub 下载卡住。
+- 现有私库如需应用此修复，请在升级 Homelab 控制台时或升级后通过控制台创建 Starter 迁移 PR，审阅后合并。
+
 ## v3.5.0
 
 <!-- private-deployment-files: true -->
