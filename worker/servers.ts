@@ -15,6 +15,12 @@ import {
 import type { Environment } from "./session.ts";
 import { hostEnrollment } from "../shared/host-enrollment.ts";
 import { ConsoleError } from "./console-error.ts";
+import {
+  consoleWorkerName,
+  hasHostTunnelBinding,
+  hostTunnelNames,
+  provisionCloudflareTunnel,
+} from "./cloudflare-tunnel.ts";
 import { readEnvironmentViaVPC } from "./host-environment.ts";
 import { redeployedAfterEnvironmentWrite } from "./environment-deployment.ts";
 
@@ -27,7 +33,7 @@ const hostId = z
   .refine((host) => !protectedFiles.has(host + ".cue"));
 type Repo = ReturnType<typeof repository>;
 const hostWorkflow = "host-lifecycle.yml";
-const operationSchema = z.enum(["bootstrap", "adopt", "retire", "environment", "read-environment"]);
+const operationSchema = z.enum(["bootstrap", "adopt", "retire", "environment", "read-environment", "setup-tunnel"]);
 type Operation = z.infer<typeof operationSchema>;
 
 function prefix(host: string) {
@@ -276,7 +282,9 @@ serverRoutes.get("/:host", async (c) => {
         if (!latest.has(run.display_title)) latest.set(run.display_title, run);
       }
       const credentials = [...latest.values()].filter(run =>
-        !run.display_title.startsWith("environment · ") && run.conclusion === "success");
+        !run.display_title.startsWith("environment · ") &&
+        !run.display_title.startsWith("setup-tunnel · ") &&
+        run.conclusion === "success");
       const stale = new Set(await Promise.all(credentials.map(async run =>
         await hostSourceAt(target, host, run.head_sha) === source ? "" : run.display_title
       )));
@@ -285,8 +293,10 @@ serverRoutes.get("/:host", async (c) => {
   }
   const isCredentialRun = (title: string) =>
     title === "bootstrap · " + host || title === "adopt · " + host;
+  const isTrackedProgressRun = (title: string) =>
+    isCredentialRun(title) || title === "setup-tunnel · " + host;
   const run = runId ? runs.find((item) => item.id === runId) : runs[0];
-  if (runId && !run && (progress === "ssh" || progress === "environment")) {
+  if (runId && !run && (progress === "ssh" || progress === "environment" || progress === "tunnel")) {
     // The dispatch ID may be readable before it appears in the workflow listing.
     const found = await client
       .request("GET /repos/{owner}/{repo}/actions/runs/{run_id}", {
@@ -300,10 +310,16 @@ serverRoutes.get("/:host", async (c) => {
       });
     if (found) {
       const item = found.data;
+      const matchesTitle =
+        progress === "ssh"
+          ? isTrackedProgressRun(item.display_title)
+          : progress === "tunnel"
+            ? item.display_title === "setup-tunnel · " + host
+            : item.display_title === "environment · " + host;
       if (
         item.path !== ".github/workflows/host-lifecycle.yml" ||
         item.head_branch !== defaultBranch ||
-        !(progress === "ssh" ? isCredentialRun(item.display_title) : item.display_title === "environment · " + host) ||
+        !matchesTitle ||
         (enrollment && hostEnrollment(await hostSourceAt(target, host, item.head_sha)) !== enrollment)
       )
         return c.json({ error: "任务与当前主机的操作不匹配。", code: "wrongHostOperation" }, 409);
@@ -313,7 +329,7 @@ serverRoutes.get("/:host", async (c) => {
   }
   const latest = runs[0];
   const progressRun =
-    progress === "ssh" && latest && isCredentialRun(latest.display_title)
+    progress === "ssh" && latest && isTrackedProgressRun(latest.display_title)
       ? latest
       : undefined;
   const [vars, jobs] = await Promise.all([
@@ -360,10 +376,20 @@ serverRoutes.get("/:host", async (c) => {
     ? await redeployedAfterEnvironmentWrite(target, host, writeRun, c.get("session").token)
       .catch(() => false)
     : undefined;
+  const tunnelNames = hostTunnelNames(c.get("project").id, host);
   return c.json({
     recipient,
     ready: Boolean(recipient && !vars[prefix(host) + "_BOOTSTRAP_USER"]),
     redeployed,
+    tunnel: {
+      configured: hasHostTunnelBinding(c, host),
+      ...tunnelNames,
+      workerName: consoleWorkerName(c),
+      accountId:
+        c.env.OBSERVABILITY_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(c.env.OBSERVABILITY_ACCOUNT_ID)
+          ? c.env.OBSERVABILITY_ACCOUNT_ID
+          : undefined,
+    },
     runs: runs.map((run) => ({
       id: run.id,
       title: run.display_title,
@@ -631,6 +657,81 @@ serverRoutes.post("/:host/environment", async (c) => {
     .parse(await c.req.json());
   return c.json(
     { id: await dispatch(repository(c), host, body.revision, "environment", body.payload) },
+    202,
+  );
+});
+
+serverRoutes.post("/:host/tunnel/setup", async (c) => {
+  const host = hostId.parse(c.req.param("host"));
+  const body = z
+    .object({
+      revision: revisionSchema,
+      accountId: z.string().trim().regex(/^[a-f0-9]{32}$/i),
+      apiToken: z.string().trim().min(16).max(512),
+      workerName: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
+    })
+    .parse(await c.req.json());
+
+  const target = repository(c);
+  const { client, owner, repo } = target;
+  if ((await mainRevision(client, owner, repo)) !== body.revision) {
+    throw new ConsoleError(409, "The host configuration changed. Reload the server.", "staleServer");
+  }
+  const workflow = await fileAt(target, ".github/workflows/" + hostWorkflow, body.revision)
+    .catch((error: unknown) => {
+      if (!missing(error)) throw error;
+      return undefined;
+    });
+  if (!workflow?.includes("setup-tunnel")) {
+    throw new ConsoleError(
+      409,
+      "Update the private project's Starter to automate Cloudflare Tunnel setup.",
+      "tunnelSetupRequiresStarter",
+    );
+  }
+  const vars = await environmentVariables(target);
+  const recipient = vars[prefix(host) + "_ENV_RECIPIENT"];
+  if (!recipient || !/^age1[0-9a-z]{58}$/.test(recipient)) {
+    throw new ConsoleError(
+      409,
+      "Initialize or adopt the server before configuring Cloudflare Tunnel access.",
+      "tunnelSetupHostNotReady",
+    );
+  }
+
+  const provisioned = await provisionCloudflareTunnel({
+    accountId: body.accountId,
+    apiToken: body.apiToken,
+    workerName: body.workerName || consoleWorkerName(c),
+    projectId: c.get("project").id,
+    host,
+  });
+
+  const { Encrypter, armor } = await import("age-encryption");
+  const encrypter = new Encrypter();
+  encrypter.addRecipient(recipient);
+  const payload = armor.encode(
+    await encrypter.encrypt(
+      JSON.stringify({
+        host,
+        revision: body.revision,
+        readerToken: provisioned.readerToken,
+        tunnelToken: provisioned.tunnelToken,
+        expiresAt: Math.floor(Date.now() / 1000) + 900,
+      }),
+    ),
+  );
+
+  const id = await dispatch(target, host, body.revision, "setup-tunnel", payload);
+  return c.json(
+    {
+      id,
+      url: `https://github.com/${owner}/${repo}/actions/runs/${id}`,
+      tunnelName: provisioned.tunnelName,
+      serviceName: provisioned.serviceName,
+      bindingName: provisioned.bindingName,
+      tokenSecretName: provisioned.tokenSecretName,
+    },
     202,
   );
 });

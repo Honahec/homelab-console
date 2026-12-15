@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { ConsoleError } from "./console-error.ts";
+import { hostTunnelNames } from "./cloudflare-tunnel.ts";
 import { mainRevision, type repository } from "./github.ts";
 import type { Environment } from "./session.ts";
 
@@ -11,9 +12,9 @@ export async function readEnvironmentViaVPC(
   payload: string,
 ) {
   const project = c.get("project");
-  const suffix = `${project.id}_${host.toUpperCase().replaceAll("-", "_")}`;
-  const service = c.env[`HOMELAB_ENV_${suffix}`];
-  const token = c.env[`HOMELAB_ENV_TOKEN_${suffix}`];
+  const { bindingName, tokenSecretName } = hostTunnelNames(project.id, host);
+  const service = c.env[bindingName];
+  const token = c.env[tokenSecretName];
   if (!service || typeof service !== "object" || typeof service.fetch !== "function" ||
       typeof token !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(token) || !c.get("canWriteProject")) return;
 

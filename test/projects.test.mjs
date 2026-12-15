@@ -1446,3 +1446,138 @@ test("a server with a reused ID ignores and rejects results from its previous re
   assert.equal((await finish.json()).code, "staleHostRun");
   assert.ok(calls.every(key => !key.startsWith("DELETE") && !key.startsWith("POST /repos")));
 });
+
+test("automated tunnel setup provisions Cloudflare Tunnel, VPC Service, Worker binding/secret, and dispatches encrypted host setup", async (t) => {
+  const { Decrypter, armor, generateX25519Identity, identityToRecipient } = await import("age-encryption");
+  const identity = await generateX25519Identity();
+  const recipient = await identityToRecipient(identity);
+  const revision = "a".repeat(40);
+  const accountId = "0123456789abcdef0123456789abcdef";
+  const apiToken = "cf-one-time-token-for-unit-test";
+  const tunnelToken = "eyJhIjoiMDEyMzQ1Njc4OSIsInQiOiJ0dW5uZWwtMSIsInMiOiJzZWNyZXQifQ==";
+  const workflow = ".github/workflows/host-lifecycle.yml";
+  let starterSupportsTunnel = true;
+  let storedSecret = null;
+  let patchedSettings = null;
+  let dispatchedPayload = null;
+
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const parsed = new URL(url);
+    const method = options.method ?? "GET";
+    const key = method + " " + parsed.pathname;
+    const json = (data, status = 200) => {
+      const response = Response.json(data, { status });
+      Object.defineProperty(response, "url", { value: String(url) });
+      return response;
+    };
+
+    if (parsed.hostname === "api.cloudflare.com") {
+      assert.equal(new Headers(options.headers).get("Authorization"), `Bearer ${apiToken}`);
+      if (key === `GET /client/v4/accounts/${accountId}/cfd_tunnel`) {
+        assert.equal(parsed.searchParams.get("name"), "homelab-env-9-demo");
+        return json({ success: true, result: [] });
+      }
+      if (key === `POST /client/v4/accounts/${accountId}/cfd_tunnel`) {
+        assert.deepEqual(JSON.parse(options.body), { name: "homelab-env-9-demo", config_src: "cloudflare" });
+        return json({ success: true, result: { id: "tun-123", name: "homelab-env-9-demo", token: tunnelToken } });
+      }
+      if (key === `GET /client/v4/accounts/${accountId}/connectivity/directory/services`) {
+        return json({ success: true, result: [] });
+      }
+      if (key === `POST /client/v4/accounts/${accountId}/connectivity/directory/services`) {
+        assert.deepEqual(JSON.parse(options.body), {
+          name: "homelab-env-9-demo",
+          type: "http",
+          http_port: 9786,
+          host: { ipv4: "127.0.0.1", network: { tunnel_id: "tun-123" } },
+        });
+        return json({ success: true, result: { service_id: "svc-456", name: "homelab-env-9-demo" } });
+      }
+      if (key === `GET /client/v4/accounts/${accountId}/workers/scripts/${manifest.name}/settings`) {
+        return json({
+          success: true,
+          result: {
+            bindings: [
+              { name: "ASSETS", type: "assets" },
+              { name: "SESSION_SECRET", type: "secret_text" },
+              { name: "HOMELAB_ENV_9_OTHER", type: "vpc_service", service_id: "svc-other" },
+            ],
+          },
+        });
+      }
+      if (key === `PATCH /client/v4/accounts/${accountId}/workers/scripts/${manifest.name}/settings`) {
+        assert.ok(options.body instanceof FormData);
+        patchedSettings = JSON.parse(options.body.get("settings"));
+        return json({ success: true, result: patchedSettings });
+      }
+      if (key === `PUT /client/v4/accounts/${accountId}/workers/scripts/${manifest.name}/secrets`) {
+        storedSecret = JSON.parse(options.body);
+        return json({ success: true, result: { name: storedSecret.name, type: "secret_text" } });
+      }
+      assert.fail("Unexpected Cloudflare request: " + key);
+    }
+
+    if (key === "GET /repos/tester/lab") return json({ ...meta, permissions: { push: true } });
+    if (key === "GET /repos/tester/lab/git/trees/main") return json(tree);
+    if (key === "GET /repos/tester/lab/git/ref/heads%2Fmain") return json({ object: { sha: revision } });
+    if (key === "GET /repos/tester/lab/contents/" + encodeURIComponent(workflow)) {
+      return json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from(starterSupportsTunnel ? "setup-tunnel" : "read-environment").toString("base64"),
+      });
+    }
+    if (key === "GET /repos/tester/lab/environments/production/variables") {
+      return json({ total_count: 1, variables: [{ name: "HOMELAB_DEMO_ENV_RECIPIENT", value: recipient }] });
+    }
+    if (key === "POST /repos/tester/lab/actions/workflows/host-lifecycle.yml/dispatches") {
+      const body = JSON.parse(options.body);
+      assert.equal(body.ref, "main");
+      assert.equal(body.inputs.host, "demo");
+      assert.equal(body.inputs.revision, revision);
+      assert.equal(body.inputs.operation, "setup-tunnel");
+      dispatchedPayload = body.inputs.payload;
+      return json({ workflow_run_id: 99 });
+    }
+    assert.fail("Unexpected GitHub request: " + key);
+  });
+
+  const request = await browser();
+  assert.equal((await request("projects/bind", { name: "tester/lab" })).status, 200);
+
+  starterSupportsTunnel = false;
+  const unsupported = await request("hosts/demo/tunnel/setup", { revision, accountId, apiToken }, "9");
+  assert.equal(unsupported.status, 409);
+  assert.equal((await unsupported.json()).code, "tunnelSetupRequiresStarter");
+
+  starterSupportsTunnel = true;
+  const response = await request("hosts/demo/tunnel/setup", { revision, accountId, apiToken }, "9");
+  const body = await response.json();
+  assert.equal(response.status, 202, JSON.stringify(body));
+  assert.equal(body.id, 99);
+  assert.equal(body.bindingName, "HOMELAB_ENV_9_DEMO");
+  assert.equal(body.tokenSecretName, "HOMELAB_ENV_TOKEN_9_DEMO");
+  assert.equal("readerToken" in body, false);
+  assert.equal("tunnelToken" in body, false);
+
+  assert.deepEqual(patchedSettings, {
+    bindings: [
+      { name: "ASSETS", type: "assets" },
+      { name: "HOMELAB_ENV_9_OTHER", type: "vpc_service", service_id: "svc-other" },
+      { name: "HOMELAB_ENV_9_DEMO", type: "vpc_service", service_id: "svc-456" },
+    ],
+    keep_bindings: ["secret_text", "secret_key"],
+  });
+  assert.equal(storedSecret.name, "HOMELAB_ENV_TOKEN_9_DEMO");
+  assert.equal(storedSecret.type, "secret_text");
+  assert.match(storedSecret.text, /^[0-9a-f]{64}$/);
+
+  const decrypter = new Decrypter();
+  decrypter.addIdentity(identity);
+  const decrypted = JSON.parse(await decrypter.decrypt(armor.decode(dispatchedPayload), "text"));
+  assert.equal(decrypted.host, "demo");
+  assert.equal(decrypted.revision, revision);
+  assert.equal(decrypted.readerToken, storedSecret.text);
+  assert.equal(decrypted.tunnelToken, tunnelToken);
+  assert.ok(decrypted.expiresAt > Math.floor(Date.now() / 1000));
+});
