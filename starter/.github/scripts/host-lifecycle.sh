@@ -63,6 +63,21 @@ case "$OPERATION" in
   setup-tunnel)
     test -n "$ENVIRONMENT_PAYLOAD"
     connect "$deploy_key" "$TARGET_USER" "${remote_sudo}bash -o pipefail -c 'candidate=\$(readlink -f /srv/homelab/candidate); cli=\$(dirname \"\$candidate\")/homelab; age --decrypt --identity /srv/homelab/env/age.identity | \"\$cli\" write-tunnel-tokens --host $HOST_ID --revision $GITHUB_SHA'" <<< "$ENVIRONMENT_PAYLOAD"
+    host_arch=$(connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -eu -c 'if command -v cloudflared >/dev/null 2>&1 || [ -x /srv/homelab/bin/cloudflared ]; then echo present; else uname -m; fi'" </dev/null)
+    if [ "$host_arch" != present ]; then
+      case "$host_arch" in
+        x86_64|amd64) cf_arch=amd64 ;;
+        aarch64|arm64) cf_arch=arm64 ;;
+        *)
+          echo "Unsupported CPU architecture for automatic cloudflared install: $host_arch" >&2
+          exit 1
+          ;;
+      esac
+      curl -fsSL --connect-timeout 15 --max-time 120 \
+        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${cf_arch}" \
+        -o "$keydir/cloudflared"
+      connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -eu -c 'mkdir -p /srv/homelab/bin && tmp=\$(mktemp /srv/homelab/bin/.cloudflared.XXXXXX) && trap \"rm -f \\\"\$tmp\\\"\" EXIT && cat > \"\$tmp\" && chmod 0755 \"\$tmp\" && mv \"\$tmp\" /srv/homelab/bin/cloudflared && trap - EXIT'" < "$keydir/cloudflared"
+    fi
     connect "$deploy_key" "$TARGET_USER" "${remote_sudo}sh -s -- $HOST_ID" < ops/setup-tunnel.sh
     jq -n --arg host "$HOST_ID" --arg revision "$GITHUB_SHA" \
       '{host:$host,revision:$revision,state:"tunnel_configured"}' > "$RUNNER_TEMP/host-result.json"

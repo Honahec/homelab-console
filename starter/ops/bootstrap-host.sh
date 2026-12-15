@@ -39,6 +39,9 @@ if ! id homelab >/dev/null 2>&1; then
   useradd --create-home --user-group --shell /bin/sh homelab
 fi
 usermod -a -G docker homelab
+if command -v loginctl >/dev/null 2>&1; then
+  loginctl enable-linger homelab 2>/dev/null || true
+fi
 root=/srv/homelab
 install -d -m 750 -o homelab -g "$(id -gn homelab)" "$root" "$root/releases" "$root/runtime" "$root/env"
 if [ ! -e "$root/env/$host.env" ]; then
